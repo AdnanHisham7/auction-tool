@@ -1,0 +1,597 @@
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Provider, useSelector, useDispatch } from 'react-redux';
+import { Toaster } from 'sonner';
+import { store, RootState, AppDispatch } from './store';
+import { fetchMeThunk, logout } from './store/slices/authSlice';
+import { AppLayout } from './components/layout/AppLayout';
+import { LoginPage, RegisterPage } from './pages/auth/AuthPages';
+import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { TournamentsPage, TournamentDetailPage } from './pages/tournaments/TournamentsPage';
+import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
+import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
+import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
+import { StatsPage } from './pages/stats/StatsPage';
+import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
+import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
+import { Spinner } from './components/ui';
+
+// ======================== Protected Route ========================
+const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({ children, roles }) => {
+  const { isAuthenticated, user } = useSelector((s: RootState) => s.auth);
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (roles && user && !roles.includes(user.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+};
+
+// ======================== Auth Guard (redirect if logged in) ========================
+const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated } = useSelector((s: RootState) => s.auth);
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+};
+
+// ======================== App Initializer ========================
+// This runs once on cold start (page load / refresh).
+// It ALWAYS calls fetchMeThunk when a stored token exists so that:
+//   1. The token is validated against the server before any page renders
+//   2. The user object is fully hydrated in the store
+//   3. If the token is expired/invalid the user is logged out cleanly
+//      instead of firing 401s on every page component simultaneously
+const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const dispatch = useDispatch<AppDispatch>();
+  const { isAuthenticated, accessToken } = useSelector((s: RootState) => s.auth);
+  const [initializing, setInitializing] = React.useState(true);
+  // Track whether this is the very first mount so we don't re-run on
+  // every login navigation (login already sets user in the store).
+  const hasInitialized = React.useRef(false);
+
+  useEffect(() => {
+    // Only run once per app lifecycle
+    if (hasInitialized.current) return;
+    hasInitialized.current = true;
+
+    if (isAuthenticated && accessToken) {
+      // Validate the stored token and refresh user data.
+      // If the token is expired the interceptor will refresh it;
+      // if that also fails, logout() will be dispatched and the user
+      // is redirected to /login — no 401 storm.
+      dispatch(fetchMeThunk())
+        .unwrap()
+        .catch(() => {
+          // fetchMeThunk failed even after interceptor retry → force logout
+          dispatch(logout());
+        })
+        .finally(() => setInitializing(false));
+    } else {
+      setInitializing(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Intentionally empty – runs once on mount only
+
+  if (initializing) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-pitch-900">
+        <div className="text-center space-y-4">
+          <div className="w-16 h-16 bg-volt-400 rounded-2xl flex items-center justify-center mx-auto">
+            <span className="font-display font-black text-pitch-900 text-xl">FP</span>
+          </div>
+          <Spinner size="md" />
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+};
+
+// ======================== Router ========================
+const AppRouter: React.FC = () => {
+  return (
+    <BrowserRouter>
+      <AppInitializer>
+        <Routes>
+          {/* Public routes */}
+          <Route path="/login" element={<AuthGuard><LoginPage /></AuthGuard>} />
+          <Route path="/register" element={<AuthGuard><RegisterPage /></AuthGuard>} />
+          <Route path="/register/:slug" element={<PublicRegistrationPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+          {/* Protected app routes */}
+          <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="dashboard" element={<DashboardPage />} />
+
+            <Route path="tournaments" element={<TournamentsPage />} />
+            <Route path="tournaments/:id" element={<TournamentDetailPage />} />
+            <Route path="tournaments/:id/edit" element={<TournamentEditPage />} />
+
+            <Route path="players" element={<PlayersPage />} />
+            <Route path="players/:id" element={<PlayerDetailPage />} />
+
+            <Route path="teams" element={<TeamsPage />} />
+            <Route path="teams/:id" element={<TeamDetailPage />} />
+
+            <Route path="auctions" element={<AuctionsPage />} />
+            <Route path="auctions/:id" element={<AuctionRoomPage />} />
+            <Route path="auctions/:id/results" element={<AuctionResultsPage />} />
+
+            <Route path="fixtures" element={<FixturesPage />} />
+
+            <Route path="stats" element={<StatsPage />} />
+
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+
+            <Route path="associations" element={<ProtectedRoute roles={['super_admin']}><AssociationsPage /></ProtectedRoute>} />
+            <Route path="users" element={<ProtectedRoute roles={['super_admin']}><UsersPage /></ProtectedRoute>} />
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AppInitializer>
+    </BrowserRouter>
+  );
+};
+
+// ======================== Stub pages for routes ========================
+const VerifyEmailPage: React.FC = () => {
+  const [status, setStatus] = React.useState<'loading' | 'success' | 'error'>('loading');
+  const location = useLocation();
+
+  useEffect(() => {
+    const token = new URLSearchParams(location.search).get('token');
+    if (!token) { setStatus('error'); return; }
+    import('./services/api').then(({ authApi }) => {
+      authApi.verifyEmail(token).then(() => setStatus('success')).catch(() => setStatus('error'));
+    });
+  }, [location.search]);
+
+  return (
+    <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
+      <div className="text-center max-w-sm">
+        {status === 'loading' && <Spinner size="lg" className="mx-auto" />}
+        {status === 'success' && (
+          <>
+            <div className="text-5xl mb-4">✅</div>
+            <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Email Verified!</h1>
+            <p className="text-slate-400 mb-6">Your account is now active.</p>
+            <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold">Sign In</a>
+          </>
+        )}
+        {status === 'error' && (
+          <>
+            <div className="text-5xl mb-4">❌</div>
+            <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Invalid Link</h1>
+            <p className="text-slate-400 mb-6">The verification link is invalid or expired.</p>
+            <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold">Back to Login</a>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ForgotPasswordPage: React.FC = () => {
+  const [email, setEmail] = React.useState('');
+  const [sent, setSent] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const { authApi } = await import('./services/api');
+      await authApi.forgotPassword(email);
+      setSent(true);
+    } catch {
+      setSent(true); // Don't reveal if email exists
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4">
+            <span className="font-display font-black text-pitch-900 text-xl">FP</span>
+          </div>
+          <h1 className="font-display font-black text-white text-2xl uppercase">Reset Password</h1>
+        </div>
+        <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
+          {sent ? (
+            <div className="text-center">
+              <div className="text-4xl mb-3">📧</div>
+              <p className="text-white font-bold mb-2">Check your email</p>
+              <p className="text-slate-400 text-sm">If that email exists, we've sent reset instructions.</p>
+              <a href="/login" className="text-volt-400 text-sm hover:underline mt-4 block">Back to login</a>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <p className="text-slate-400 text-sm mb-4">Enter your email address and we'll send you a link to reset your password.</p>
+              <input type="email" className="input w-full" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <button type="submit" className="btn-primary w-full py-3 rounded-xl text-sm" disabled={loading}>
+                {loading ? 'Sending...' : 'Send Reset Link'}
+              </button>
+              <a href="/login" className="text-slate-500 text-sm hover:text-white text-center block transition-colors">← Back to login</a>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ResetPasswordPage: React.FC = () => {
+  const location = useLocation();
+  const [password, setPassword] = React.useState('');
+  const [confirm, setConfirm] = React.useState('');
+  const [loading, setLoading] = React.useState(false);
+  const [done, setDone] = React.useState(false);
+
+  const token = new URLSearchParams(location.search).get('token') || '';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password !== confirm) { toast.error("Passwords don't match"); return; }
+    if (password.length < 8) { toast.error("Min 8 characters"); return; }
+    setLoading(true);
+    try {
+      const { authApi } = await import('./services/api');
+      await authApi.resetPassword(token, password);
+      setDone(true);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to reset password');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4">
+            <span className="font-display font-black text-pitch-900 text-xl">FP</span>
+          </div>
+          <h1 className="font-display font-black text-white text-2xl uppercase">New Password</h1>
+        </div>
+        <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
+          {done ? (
+            <div className="text-center">
+              <div className="text-4xl mb-3">✅</div>
+              <p className="text-white font-bold mb-2">Password Reset!</p>
+              <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block mt-4">Sign In</a>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <input type="password" className="input w-full" placeholder="New password (min 8 chars)" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input type="password" className="input w-full" placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+              <button type="submit" className="btn-primary w-full py-3 rounded-xl text-sm" disabled={loading}>
+                {loading ? 'Resetting...' : 'Reset Password'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const TournamentEditPage: React.FC = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [tournament, setTournament] = React.useState<any>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    import('./services/api').then(({ tournamentApi }) => {
+      tournamentApi.getById(id).then((r: any) => setTournament(r.data.data)).finally(() => setLoading(false));
+    });
+  }, [id]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const { tournamentApi } = await import('./services/api');
+      await tournamentApi.update(id!, tournament);
+      toast.success('Tournament updated!');
+      navigate(`/tournaments/${id}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
+  if (!tournament) return <div className="text-slate-400">Not found</div>;
+
+  return (
+    <div className="space-y-6 animate-fade-in max-w-2xl">
+      <div className="flex items-center gap-4">
+        <button onClick={() => navigate(-1)} className="text-slate-500 hover:text-white text-sm transition-colors">← Back</button>
+        <h1 className="font-display font-black text-white text-2xl uppercase">Edit Tournament</h1>
+      </div>
+      <div className="bg-pitch-800 border border-white/5 rounded-2xl p-6 space-y-4">
+        {[
+          ['name', 'Tournament Name', 'text'],
+          ['venue', 'Venue', 'text'],
+          ['description', 'Description', 'text'],
+          ['registrationDeadline', 'Registration Deadline', 'date'],
+          ['startDate', 'Start Date', 'date'],
+          ['endDate', 'End Date', 'date'],
+          ['maxTeams', 'Max Teams', 'number'],
+          ['entryFee', 'Entry Fee', 'number'],
+          ['prizePool', 'Prize Pool', 'number'],
+        ].map(([field, label, type]) => (
+          <div key={field as string}>
+            <label className="label">{label}</label>
+            <input
+              type={type as string}
+              className="input"
+              value={type === 'date' ? (tournament[field as string] ? tournament[field as string].split('T')[0] : '') : tournament[field as string] || ''}
+              onChange={(e) => setTournament((t: any) => ({ ...t, [field as string]: e.target.value }))}
+            />
+          </div>
+        ))}
+        <div className="flex gap-3 pt-4">
+          <button onClick={handleSave} disabled={saving} className="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold flex-1">
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+          <button onClick={() => navigate(-1)} className="btn-secondary px-6 py-2.5 rounded-xl text-sm font-bold">Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AuctionResultsPage: React.FC = () => {
+  const { id } = useParams();
+  const [results, setResults] = React.useState<any>(null);
+  const [loading, setLoading] = React.useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!id) return;
+    import('./services/api').then(({ auctionApi }) => {
+      auctionApi.getResults(id).then((r: any) => setResults(r.data.data)).finally(() => setLoading(false));
+    });
+  }, [id]);
+
+  if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
+  if (!results) return <div className="text-slate-400">Results not found</div>;
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex items-center gap-4">
+        <button onClick={() => navigate(-1)} className="text-slate-500 hover:text-white text-sm transition-colors">← Back</button>
+        <h1 className="font-display font-black text-white text-2xl uppercase">Auction Results</h1>
+      </div>
+
+      {/* Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          ['Total Players', results.summary?.totalPlayers, 'text-ice-400'],
+          ['Players Sold', results.summary?.soldPlayers, 'text-field-400'],
+          ['Unsold', results.summary?.unsoldPlayers, 'text-ember-400'],
+          ['Total Revenue', `₹${(results.summary?.totalRevenue / 1000)?.toFixed(0)}K`, 'text-volt-400'],
+        ].map(([label, value, color]) => (
+          <div key={label as string} className="bg-pitch-800 border border-white/5 rounded-2xl p-4 text-center">
+            <p className={`font-display font-black text-3xl leading-none ${color}`}>{value}</p>
+            <p className="text-xs text-slate-500 uppercase mt-1">{label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Manager Budgets */}
+      <div>
+        <h3 className="font-bold text-white mb-3">Manager Budgets</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {results.auction?.managerWallets?.map((w: any, i: number) => (
+            <div key={i} className="bg-pitch-800 border border-white/5 rounded-xl p-4">
+              <p className="font-bold text-white">{w.teamId?.name}</p>
+              <p className="text-xs text-slate-500 mb-3">{w.managerId?.firstName} {w.managerId?.lastName}</p>
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Budget</span>
+                  <span className="text-white font-mono">₹{w.initialBudget?.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Spent</span>
+                  <span className="text-ember-400 font-mono">₹{w.amountSpent?.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Remaining</span>
+                  <span className="text-field-400 font-mono font-bold">₹{w.remainingBudget?.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Players</span>
+                  <span className="text-volt-400 font-bold">{w.playersAcquired}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Sold players */}
+      <div>
+        <h3 className="font-bold text-white mb-3">Sold Players ({results.summary?.soldPlayers})</h3>
+        <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-white/5">
+                {['Player', 'Position', 'Category', 'Base Price', 'Sold Price', 'Manager'].map(h => (
+                  <th key={h} className="table-head">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {results.soldPlayers?.map((slot: any, i: number) => (
+                <tr key={i} className="table-row">
+                  <td className="table-cell">
+                    <div className="flex items-center gap-2">
+                      {slot.playerId?.photo ? <img src={slot.playerId.photo} className="w-8 h-8 rounded-lg object-cover" /> : <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400">{slot.playerId?.jerseyNumber || '?'}</div>}
+                      <span className="font-semibold text-white text-sm">{slot.playerId?.firstName} {slot.playerId?.lastName}</span>
+                    </div>
+                  </td>
+                  <td className="table-cell"><span className="badge badge-gray text-xs">{slot.playerId?.position}</span></td>
+                  <td className="table-cell"><span className="badge badge-blue text-xs">{slot.playerId?.category?.toUpperCase()}</span></td>
+                  <td className="table-cell font-mono text-slate-400 text-sm">₹{slot.playerId?.basePrice?.toLocaleString()}</td>
+                  <td className="table-cell font-mono font-bold text-volt-400">₹{slot.soldPrice?.toLocaleString()}</td>
+                  <td className="table-cell text-slate-300 text-sm">{slot.soldToManagerId?.firstName} {slot.soldToManagerId?.lastName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AssociationsPage: React.FC = () => {
+  const [associations, setAssociations] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  useEffect(() => {
+    import('./services/api').then(({ api }) => {
+      api.get('/associations').then((r: any) => setAssociations(r.data.data || [])).finally(() => setLoading(false));
+    }).catch(() => setLoading(false));
+  }, []);
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1></div>
+      {loading ? <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /></div>
+        : associations.length === 0
+          ? <div className="text-center py-12 text-slate-500">No associations found</div>
+          : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {associations.map((a: any) => (
+              <div key={a._id} className="bg-pitch-800 border border-white/5 rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-3">
+                  {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center text-xl">🏟️</div>}
+                  <div>
+                    <p className="font-bold text-white">{a.name}</p>
+                    <p className="text-xs text-slate-500">{a.country}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {a.isVerified ? <span className="badge badge-green text-xs">✓ Verified</span> : <span className="badge badge-gray text-xs">Pending</span>}
+                  {a.isActive ? <span className="badge badge-blue text-xs">Active</span> : <span className="badge badge-red text-xs">Inactive</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+      }
+    </div>
+  );
+};
+
+const UsersPage: React.FC = () => {
+  const [users, setUsers] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [search, setSearch] = React.useState('');
+  const [filterRole, setFilterRole] = React.useState('');
+
+  const load = React.useCallback(() => {
+    setLoading(true);
+    import('./services/api').then(({ userApi }) => {
+      userApi.list({ search, role: filterRole }).then((r: any) => setUsers(r.data.data || [])).finally(() => setLoading(false));
+    }).catch(() => setLoading(false));
+  }, [search, filterRole]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const roleColor: Record<string, string> = { super_admin: 'badge-gold', association: 'badge-yellow', manager: 'badge-blue', player: 'badge-green', scorer: 'badge-gray' };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Users</h1></div>
+      <div className="flex gap-3">
+        <input className="input flex-1" placeholder="Search users..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="input min-w-36" value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
+          <option value="">All Roles</option>
+          {['super_admin','association','manager','player','scorer'].map(r => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </div>
+      {loading ? <div className="space-y-2">{Array.from({length: 5}).map((_, i) => <div key={i} className="h-14 bg-pitch-700 animate-pulse rounded-xl" />)}</div>
+        : <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
+          <table className="w-full">
+            <thead><tr className="border-b border-white/5">{['User','Role','Email','Status','Joined'].map(h => <th key={h} className="table-head">{h}</th>)}</tr></thead>
+            <tbody>
+              {users.map((u: any) => (
+                <tr key={u._id} className="table-row">
+                  <td className="table-cell">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-pitch-600 flex items-center justify-center text-xs font-bold text-volt-400">{u.firstName?.[0]}{u.lastName?.[0]}</div>
+                      <span className="font-semibold text-white text-sm">{u.firstName} {u.lastName}</span>
+                    </div>
+                  </td>
+                  <td className="table-cell"><span className={`badge text-xs ${roleColor[u.role] || 'badge-gray'}`}>{u.role}</span></td>
+                  <td className="table-cell text-slate-400 text-sm">{u.email}</td>
+                  <td className="table-cell"><span className={`badge text-xs ${u.isActive ? 'badge-green' : 'badge-red'}`}>{u.isActive ? 'Active' : 'Inactive'}</span></td>
+                  <td className="table-cell text-slate-500 text-xs">{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  );
+};
+
+const NotFoundPage: React.FC = () => (
+  <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
+    <div className="text-center">
+      <p className="font-display font-black text-volt-400 text-8xl">404</p>
+      <h1 className="font-display font-black text-white text-3xl uppercase mt-2 mb-3">Page Not Found</h1>
+      <p className="text-slate-500 mb-6">The page you're looking for doesn't exist.</p>
+      <a href="/dashboard" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Go to Dashboard</a>
+    </div>
+  </div>
+);
+
+// ======================== Main App ========================
+const App: React.FC = () => {
+  return (
+    <Provider store={store}>
+      <AppRouter />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: '#161b22',
+            border: '1px solid rgba(255,255,255,0.1)',
+            color: '#f1f5f9',
+            fontSize: '14px',
+          },
+          classNames: {
+            success: 'border-field-400/30',
+            error: 'border-ember-400/30',
+            warning: 'border-volt-400/30',
+          },
+        }}
+      />
+    </Provider>
+  );
+};
+
+export default App;
