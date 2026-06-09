@@ -207,6 +207,7 @@ export const auctionApi = {
   start: (id: string) => api.post(`/auctions/${id}/start`),
   pause: (id: string) => api.post(`/auctions/${id}/pause`),
   resume: (id: string) => api.post(`/auctions/${id}/resume`),
+  restart: (id: string) => api.post(`/auctions/${id}/restart`),
   placeBid: (id: string, amount: number) => api.post(`/auctions/${id}/bid`, { amount }),
   skip: (id: string, reason?: string) => api.post(`/auctions/${id}/skip`, { reason }),
   end: (id: string) => api.post(`/auctions/${id}/end`),
