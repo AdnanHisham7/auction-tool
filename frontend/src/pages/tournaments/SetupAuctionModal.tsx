@@ -114,6 +114,16 @@ export const SetupAuctionModal: React.FC<SetupAuctionModalProps> = ({
       return;
     }
 
+    // Validate min players vs team count
+    const teamCount = managerBudgets.length;
+    const minRequired = teamCount * config.minPlayersPerManager;
+    if (selectedPlayerIds.length < minRequired) {
+      toast.error(
+        `Not enough players selected. With ${teamCount} teams × ${config.minPlayersPerManager} min players = ${minRequired} needed. You selected ${selectedPlayerIds.length}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -288,6 +298,25 @@ export const SetupAuctionModal: React.FC<SetupAuctionModalProps> = ({
                 <span className="text-sm text-slate-300">Unsold players return to player pool</span>
               </label>
             </div>
+          </div>
+
+          {/* Validation summary */}
+          {(() => {
+            const teamCount = managerBudgets.length;
+            const minNeeded = teamCount * config.minPlayersPerManager;
+            const isOk = selectedPlayerIds.length >= minNeeded;
+            return (
+              <div className={`rounded-xl p-3 border text-xs ${isOk ? 'bg-field-400/5 border-field-400/20 text-field-400' : 'bg-ember-400/10 border-ember-400/30 text-ember-300'}`}>
+                <span className="font-bold mr-1">{isOk ? '✓' : '✗'}</span>
+                {teamCount} teams × {config.minPlayersPerManager} min = {minNeeded} players required · You selected {selectedPlayerIds.length}
+                {!isOk && ` — select at least ${minNeeded - selectedPlayerIds.length} more`}
+              </div>
+            );
+          })()}
+
+          {/* Note: creating replaces any active/pending auction for this tournament */}
+          <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3 text-xs text-amber-300">
+            <span className="font-bold">Note:</span> Creating a new auction will cancel any existing pending/active auction for this tournament. Once an auction is <span className="font-bold">completed</span>, no new auction can be created — the tournament proceeds to fixtures.
           </div>
 
           {/* Actions */}

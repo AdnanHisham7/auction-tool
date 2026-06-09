@@ -1,7 +1,11 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { Zap, Timer, Users, TrendingUp, ArrowLeft, Play, Pause, SkipForward, Trophy, Wallet, ChevronRight, StopCircle, RefreshCw, AlertTriangle } from 'lucide-react';
+import {
+  Zap, Timer, Users, TrendingUp, ArrowLeft, Play, Pause, SkipForward,
+  Trophy, Wallet, ChevronRight, StopCircle, RefreshCw, AlertTriangle,
+  ShoppingBag, RotateCcw, CheckCircle2, User, ChevronDown, ChevronUp,
+} from 'lucide-react';
 import { auctionApi } from '../../services/api';
 import { RootState, AppDispatch } from '../../store';
 import { setAuction, tickCountdown, clearAuction, setSecondRound } from '../../store/slices/auctionSlice';
@@ -10,7 +14,6 @@ import { Auction, Player, ManagerWallet } from '../../types';
 import { Button, Badge, Card, Skeleton, Modal } from '../../components/ui';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
-import { formatDistanceToNow } from 'date-fns';
 
 // ======================== Countdown Ring ========================
 const CountdownRing: React.FC<{ seconds: number; total: number }> = ({ seconds, total }) => {
@@ -18,19 +21,13 @@ const CountdownRing: React.FC<{ seconds: number; total: number }> = ({ seconds, 
   const circumference = 2 * Math.PI * radius;
   const progress = total > 0 ? (seconds / total) * circumference : 0;
   const color = seconds <= 5 ? '#ff6b35' : seconds <= 10 ? '#ccff00' : '#00ff88';
-
   return (
     <div className="relative w-36 h-36 flex items-center justify-center">
       <svg className="absolute inset-0 -rotate-90" width="144" height="144">
         <circle cx="72" cy="72" r={radius} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="8" />
-        <circle
-          cx="72" cy="72" r={radius} fill="none"
-          stroke={color} strokeWidth="8"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference - progress}
-          strokeLinecap="round"
-          style={{ transition: 'stroke-dashoffset 1s linear, stroke 0.3s' }}
-        />
+        <circle cx="72" cy="72" r={radius} fill="none" stroke={color} strokeWidth="8"
+          strokeDasharray={circumference} strokeDashoffset={circumference - progress} strokeLinecap="round"
+          style={{ transition: 'stroke-dashoffset 1s linear, stroke 0.3s' }} />
       </svg>
       <div className="text-center z-10">
         <p className="font-display font-black text-4xl leading-none" style={{ color }}>{seconds}</p>
@@ -40,32 +37,22 @@ const CountdownRing: React.FC<{ seconds: number; total: number }> = ({ seconds, 
   );
 };
 
-// ======================== Player Card (Auction style) ========================
+// ======================== Player Card ========================
 const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecondRound?: boolean }> = ({ player, isActive, isSecondRound }) => {
   const positionColors: Record<string, string> = {
     GK: 'text-gold-400', CB: 'text-ice-400', RB: 'text-ice-400', LB: 'text-ice-400',
     DMF: 'text-field-400', CMF: 'text-field-400', AMF: 'text-field-400',
     CF: 'text-ember-400', RWF: 'text-ember-400', LWF: 'text-ember-400', SS: 'text-ember-400',
   };
-
   return (
-    <div className={clsx(
-      'relative aspect-[2/3] rounded-2xl overflow-hidden border transition-all duration-300',
-      isActive
-        ? 'border-volt-400/60 shadow-2xl shadow-volt-400/20 auction-live'
-        : 'border-white/10'
-    )}>
-      {/* Second round badge */}
+    <div className={clsx('relative aspect-[2/3] rounded-2xl overflow-hidden border transition-all duration-300',
+      isActive ? 'border-volt-400/60 shadow-2xl shadow-volt-400/20 auction-live' : 'border-white/10')}>
       {isSecondRound && (
         <div className="absolute top-0 left-0 right-0 z-30 bg-amber-500/90 py-1 text-center">
           <span className="text-[10px] font-black text-black uppercase tracking-wider">🔄 Second Round</span>
         </div>
       )}
-
-      {/* Background */}
       <div className="absolute inset-0 bg-gradient-to-br from-pitch-600 to-pitch-900" />
-
-      {/* Player photo */}
       {player.photo ? (
         <img src={player.photo} alt={`${player.firstName} ${player.lastName}`} className="absolute inset-0 w-full h-full object-cover object-top" />
       ) : (
@@ -73,11 +60,7 @@ const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecond
           <span className="font-display font-black text-[100px] leading-none text-white/5 select-none">{player.jerseyNumber || '?'}</span>
         </div>
       )}
-
-      {/* Overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-black/10" />
-
-      {/* Top row */}
       <div className="absolute top-3 left-3 right-3 z-20 flex items-start justify-between" style={{ top: isSecondRound ? '28px' : undefined }}>
         <div>
           <p className={clsx('text-xs font-black uppercase', positionColors[player.position] || 'text-slate-400')}>{player.position}</p>
@@ -90,25 +73,15 @@ const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecond
           <p className="font-display font-black text-3xl text-volt-400 leading-none">{player.skills?.overall || '-'}</p>
         </div>
       </div>
-
-      {/* Category badge */}
-      <div className="absolute top-3 right-3 z-30 -translate-y-0">
+      <div className="absolute top-3 right-3 z-30">
         <Badge variant={player.category === 'icon' ? 'gold' : player.category === 'A' ? 'red' : player.category === 'B' ? 'blue' : 'gray'} size="sm">
           {player.category?.toUpperCase()}
         </Badge>
       </div>
-
-      {/* Bottom info */}
       <div className="absolute bottom-0 left-0 right-0 z-20 p-3">
-        {/* Skills mini bars */}
         <div className="grid grid-cols-3 gap-1 mb-2">
-          {[
-            ['PAC', player.skills?.pace],
-            ['SHO', player.skills?.shooting],
-            ['PAS', player.skills?.passing],
-            ['DRI', player.skills?.dribbling],
-            ['DEF', player.skills?.defending],
-            ['PHY', player.skills?.physical],
+          {[['PAC', player.skills?.pace], ['SHO', player.skills?.shooting], ['PAS', player.skills?.passing],
+            ['DRI', player.skills?.dribbling], ['DEF', player.skills?.defending], ['PHY', player.skills?.physical],
           ].map(([k, v]) => v ? (
             <div key={k as string} className="text-center">
               <p className="text-[8px] text-white/40 uppercase">{k}</p>
@@ -124,10 +97,7 @@ const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecond
           {player.nationality && <p className="text-xs text-slate-500">{player.nationality}</p>}
         </div>
       </div>
-
-      {isActive && (
-        <div className="absolute inset-0 border-2 border-volt-400/30 rounded-2xl pointer-events-none animate-pulse-slow" />
-      )}
+      {isActive && <div className="absolute inset-0 border-2 border-volt-400/30 rounded-2xl pointer-events-none animate-pulse-slow" />}
     </div>
   );
 };
@@ -137,31 +107,27 @@ const BidHistory: React.FC<{ bids: any[] }> = ({ bids }) => (
   <div className="space-y-1.5 max-h-48 overflow-y-auto scrollbar-none">
     {bids.length === 0 ? (
       <p className="text-xs text-slate-600 text-center py-4">No bids yet</p>
-    ) : (
-      bids.map((bid, i) => (
-        <div key={i} className={clsx('flex items-center justify-between px-3 py-2 rounded-lg text-xs', i === 0 ? 'bg-volt-400/10 border border-volt-400/20' : 'bg-white/[0.02]')}>
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-volt-400 flex-shrink-0" />
-            <span className={clsx('font-semibold', i === 0 ? 'text-volt-400' : 'text-slate-300')}>{bid.managerName}</span>
-          </div>
-          <span className={clsx('font-mono font-bold', i === 0 ? 'text-volt-400' : 'text-slate-400')}>₹{bid.amount?.toLocaleString()}</span>
+    ) : bids.map((bid, i) => (
+      <div key={i} className={clsx('flex items-center justify-between px-3 py-2 rounded-lg text-xs',
+        i === 0 ? 'bg-volt-400/10 border border-volt-400/20' : 'bg-white/[0.02]')}>
+        <div className="flex items-center gap-2">
+          <div className="w-1.5 h-1.5 rounded-full bg-volt-400 flex-shrink-0" />
+          <span className={clsx('font-semibold', i === 0 ? 'text-volt-400' : 'text-slate-300')}>{bid.managerName}</span>
         </div>
-      ))
-    )}
+        <span className={clsx('font-mono font-bold', i === 0 ? 'text-volt-400' : 'text-slate-400')}>₹{bid.amount?.toLocaleString()}</span>
+      </div>
+    ))}
   </div>
 );
 
-// ======================== Manager Wallet Card ========================
+// ======================== Wallet Card ========================
 const WalletCard: React.FC<{ wallet: ManagerWallet; isCurrentBidder?: boolean }> = ({ wallet, isCurrentBidder }) => {
   const manager = wallet.managerId as any;
   const team = wallet.teamId as any;
   const budgetUsedPct = wallet.initialBudget > 0 ? (wallet.amountSpent / wallet.initialBudget) * 100 : 0;
-
   return (
-    <div className={clsx(
-      'p-3 rounded-xl border transition-all duration-200',
-      isCurrentBidder ? 'border-volt-400/50 bg-volt-400/5' : 'border-white/5 bg-pitch-800/50'
-    )}>
+    <div className={clsx('p-3 rounded-xl border transition-all duration-200',
+      isCurrentBidder ? 'border-volt-400/50 bg-volt-400/5' : 'border-white/5 bg-pitch-800/50')}>
       <div className="flex items-center justify-between mb-2">
         <div>
           <p className="text-xs font-bold text-white">{team?.name || 'Unknown Team'}</p>
@@ -184,7 +150,149 @@ const WalletCard: React.FC<{ wallet: ManagerWallet; isCurrentBidder?: boolean }>
   );
 };
 
-// ======================== End Auction Confirm Modal ========================
+// ======================== My Squad Panel ========================
+const MySquadPanel: React.FC<{ auction: Auction; userId: string }> = ({ auction, userId }) => {
+  const myWallet = auction.managerWallets?.find((w: ManagerWallet) => {
+    const mid = typeof w.managerId === 'object' ? (w.managerId as any)._id : w.managerId;
+    return mid === userId;
+  });
+
+  const mySoldSlots = auction.playerSlots?.filter((s: any) => {
+    const mid = typeof s.soldToManagerId === 'object' ? (s.soldToManagerId as any)?._id : s.soldToManagerId;
+    return s.status === 'sold' && mid === userId;
+  }) || [];
+
+  if (!myWallet) return null;
+
+  const team = (myWallet.teamId as any);
+  const budgetPct = myWallet.initialBudget > 0 ? (myWallet.remainingBudget / myWallet.initialBudget) * 100 : 0;
+
+  return (
+    <div className="space-y-3">
+      {/* Budget summary */}
+      <div className="bg-pitch-800 border border-white/5 rounded-xl p-3">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs font-bold text-white">{team?.name || 'My Team'}</p>
+          <span className="text-[10px] text-slate-500">{myWallet.playersAcquired} / {auction.config?.maxPlayersPerManager} players</span>
+        </div>
+        <div className="flex items-center justify-between text-xs mb-1.5">
+          <span className="text-slate-500">Remaining Budget</span>
+          <span className="font-mono font-bold text-field-400 text-sm">₹{myWallet.remainingBudget?.toLocaleString()}</span>
+        </div>
+        <div className="h-1.5 bg-pitch-700 rounded-full overflow-hidden">
+          <div className="h-full rounded-full transition-all duration-500"
+            style={{ width: `${budgetPct}%`, backgroundColor: budgetPct > 40 ? '#00ff88' : budgetPct > 20 ? '#ccff00' : '#ff6b35' }} />
+        </div>
+        <div className="flex justify-between mt-1 text-[10px] text-slate-600">
+          <span>₹{myWallet.amountSpent?.toLocaleString()} spent</span>
+          <span>of ₹{myWallet.initialBudget?.toLocaleString()}</span>
+        </div>
+      </div>
+
+      {/* My players */}
+      <div>
+        <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2 font-bold">
+          Players I Bought ({mySoldSlots.length})
+        </p>
+        {mySoldSlots.length === 0 ? (
+          <p className="text-xs text-slate-600 text-center py-4">No players bought yet</p>
+        ) : (
+          <div className="space-y-1.5 max-h-64 overflow-y-auto scrollbar-none">
+            {mySoldSlots.map((slot: any, i: number) => {
+              const p = slot.playerId as Player;
+              return (
+                <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-field-400/5 border border-field-400/10">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-3 h-3 text-field-400 flex-shrink-0" />
+                    <div>
+                      <p className="text-xs font-semibold text-white">{p?.firstName} {p?.lastName}</p>
+                      <p className="text-[10px] text-slate-500">{p?.position} · Cat {p?.category?.toUpperCase()}</p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-field-400">₹{slot.soldPrice?.toLocaleString()}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ======================== Association Sold Players Panel ========================
+const AssociationSoldPanel: React.FC<{ auction: Auction }> = ({ auction }) => {
+  const [expandedManager, setExpandedManager] = useState<string | null>(null);
+
+  const soldSlots = auction.playerSlots?.filter((s: any) => s.status === 'sold') || [];
+
+  // Group sold players by manager
+  const byManager = auction.managerWallets?.map((wallet: ManagerWallet) => {
+    const mid = typeof wallet.managerId === 'object' ? (wallet.managerId as any)._id : wallet.managerId;
+    const players = soldSlots.filter((s: any) => {
+      const smid = typeof s.soldToManagerId === 'object' ? (s.soldToManagerId as any)?._id : s.soldToManagerId;
+      return smid === mid;
+    });
+    return { wallet, players, mid };
+  }) || [];
+
+  return (
+    <div className="space-y-2">
+      <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">
+        Sold Players — {soldSlots.length} total
+      </p>
+      {byManager.map(({ wallet, players, mid }) => {
+        const manager = wallet.managerId as any;
+        const team = wallet.teamId as any;
+        const isExpanded = expandedManager === mid;
+        return (
+          <div key={mid} className="border border-white/5 rounded-xl overflow-hidden">
+            <button
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-pitch-800/60 hover:bg-pitch-700/50 transition-colors"
+              onClick={() => setExpandedManager(isExpanded ? null : mid)}
+            >
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: team?.primaryColor || '#00ff88' }} />
+                <div className="text-left">
+                  <p className="text-xs font-bold text-white">{team?.name || 'Unknown'}</p>
+                  <p className="text-[10px] text-slate-500">{manager?.firstName} {manager?.lastName}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold text-field-400">{players.length} players</span>
+                {isExpanded ? <ChevronUp className="w-3 h-3 text-slate-500" /> : <ChevronDown className="w-3 h-3 text-slate-500" />}
+              </div>
+            </button>
+            {isExpanded && (
+              <div className="p-2 space-y-1 bg-pitch-900/40">
+                {players.length === 0 ? (
+                  <p className="text-xs text-slate-600 text-center py-2">No players yet</p>
+                ) : players.map((slot: any, i: number) => {
+                  const p = slot.playerId as Player;
+                  return (
+                    <div key={i} className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-white/[0.02]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-slate-600 w-5">{p?.jerseyNumber || '#'}</span>
+                        <div>
+                          <p className="text-xs font-semibold text-white">{p?.firstName} {p?.lastName}</p>
+                          <p className="text-[10px] text-slate-500">{p?.position}</p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-field-400">₹{slot.soldPrice?.toLocaleString()}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {soldSlots.length === 0 && <p className="text-xs text-slate-600 text-center py-4">No players sold yet</p>}
+    </div>
+  );
+};
+
+// ======================== Confirm Modals ========================
 const EndAuctionModal: React.FC<{ isOpen: boolean; onClose: () => void; onConfirm: () => void; isLoading: boolean; remainingCount: number }> = ({
   isOpen, onClose, onConfirm, isLoading, remainingCount,
 }) => (
@@ -196,20 +304,39 @@ const EndAuctionModal: React.FC<{ isOpen: boolean; onClose: () => void; onConfir
           <p className="text-sm font-semibold text-ember-400 mb-1">This action cannot be undone</p>
           <p className="text-xs text-slate-400">
             {remainingCount > 0
-              ? `${remainingCount} player(s) still in queue will be marked as unsold. The auction will complete and tournament will move to fixture generation.`
+              ? `${remainingCount} player(s) still in queue will be marked as unsold. Tournament moves to fixture generation.`
               : 'The auction will be marked as complete.'}
           </p>
         </div>
       </div>
       <div className="flex gap-3 pt-1">
         <Button className="flex-1" variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button
-          className="flex-1 bg-ember-400 hover:bg-ember-500 border-ember-400"
-          isLoading={isLoading}
-          onClick={onConfirm}
-          icon={<StopCircle className="w-4 h-4" />}
-        >
+        <Button className="flex-1 bg-ember-400 hover:bg-ember-500 border-ember-400" isLoading={isLoading} onClick={onConfirm} icon={<StopCircle className="w-4 h-4" />}>
           End Auction
+        </Button>
+      </div>
+    </div>
+  </Modal>
+);
+
+const RestartAuctionModal: React.FC<{ isOpen: boolean; onClose: () => void; onConfirm: () => void; isLoading: boolean }> = ({
+  isOpen, onClose, onConfirm, isLoading,
+}) => (
+  <Modal isOpen={isOpen} onClose={onClose} title="Restart Auction" size="sm">
+    <div className="space-y-4">
+      <div className="flex items-start gap-3 bg-amber-400/10 border border-amber-400/30 rounded-xl p-4">
+        <RotateCcw className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm font-semibold text-amber-400 mb-1">Restart from scratch</p>
+          <p className="text-xs text-slate-400">
+            All bids, sold players and wallet changes will be reset. Players are reshuffled and the auction returns to Pending state. This cannot be undone.
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-3 pt-1">
+        <Button className="flex-1" variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button className="flex-1 bg-amber-500 hover:bg-amber-600 border-amber-500 text-black" isLoading={isLoading} onClick={onConfirm} icon={<RotateCcw className="w-4 h-4" />}>
+          Yes, Restart
         </Button>
       </div>
     </div>
@@ -230,6 +357,10 @@ export const AuctionRoomPage: React.FC = () => {
   const [showBudgetPanel, setShowBudgetPanel] = useState(false);
   const [showEndModal, setShowEndModal] = useState(false);
   const [isEndLoading, setIsEndLoading] = useState(false);
+  const [showRestartModal, setShowRestartModal] = useState(false);
+  const [isRestartLoading, setIsRestartLoading] = useState(false);
+  // Right panel tab: 'bids' | 'sold' | 'my_squad'
+  const [rightTab, setRightTab] = useState<'bids' | 'sold' | 'my_squad'>('bids');
   const countdownRef = useRef<ReturnType<typeof setTimeout>>();
 
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
@@ -237,7 +368,6 @@ export const AuctionRoomPage: React.FC = () => {
 
   useAuctionSocket(id);
 
-  // Load initial auction data
   useEffect(() => {
     if (!id) return;
     auctionApi.getById(id)
@@ -246,22 +376,18 @@ export const AuctionRoomPage: React.FC = () => {
         if (r.data.data.isSecondRound) dispatch(setSecondRound(true));
       })
       .catch(() => toast.error('Failed to load auction'));
-
     return () => { dispatch(clearAuction()); };
   }, [id, dispatch]);
 
-  // Tick countdown
   useEffect(() => {
-    countdownRef.current = setInterval(() => {
-      dispatch(tickCountdown());
-    }, 1000);
+    countdownRef.current = setInterval(() => { dispatch(tickCountdown()); }, 1000);
     return () => clearInterval(countdownRef.current);
   }, [dispatch]);
 
   const currentSlot = auction?.playerSlots?.[auction.currentPlayerIndex];
   const currentPlayer = currentSlot?.playerId as Player;
 
-  // Auto-update bid amount to next increment
+  // Bid amount defaults to current player's base price when player changes
   useEffect(() => {
     if (auction?.currentHighestBid && auction?.config?.baseBidIncrement) {
       setBidAmount(String(auction.currentHighestBid + auction.config.baseBidIncrement));
@@ -276,8 +402,25 @@ export const AuctionRoomPage: React.FC = () => {
     return mid === user?._id;
   });
 
-  const nextMinBid = (auction?.currentHighestBid || 0) + (auction?.config?.baseBidIncrement || 1000);
-  const canBid = isManager && auction?.status === 'active' && currentSlot?.status === 'active' && (myWallet?.remainingBudget || 0) >= nextMinBid;
+  // Starting bid for the current player (always its own base price if no bids yet)
+  const currentBasePrice = (currentPlayer as any)?.basePrice || 0;
+  const nextMinBid = auction?.currentHighestBid
+    ? auction.currentHighestBid + (auction?.config?.baseBidIncrement || 1000)
+    : currentBasePrice;
+
+  // Budget guard check for UI warning
+  const playersStillNeeded = Math.max(
+    0,
+    (auction?.config?.minPlayersPerManager || 0) - (myWallet?.playersAcquired || 0) - 1
+  );
+  const budgetAfterBid = (myWallet?.remainingBudget || 0) - Number(bidAmount || 0);
+  const budgetTooLow = isManager && Number(bidAmount) > 0 && budgetAfterBid < playersStillNeeded * currentBasePrice;
+
+  const canBid = isManager &&
+    auction?.status === 'active' &&
+    currentSlot?.status === 'active' &&
+    (myWallet?.remainingBudget || 0) >= nextMinBid &&
+    !budgetTooLow;
 
   const handleBid = useCallback(async () => {
     const amount = Number(bidAmount);
@@ -322,6 +465,22 @@ export const AuctionRoomPage: React.FC = () => {
     }
   };
 
+  const handleRestart = async () => {
+    if (!id) return;
+    setIsRestartLoading(true);
+    try {
+      const r = await auctionApi.restart(id);
+      dispatch(setAuction(r.data.data));
+      dispatch(setSecondRound(false));
+      toast.success('Auction restarted!');
+      setShowRestartModal(false);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to restart');
+    } finally {
+      setIsRestartLoading(false);
+    }
+  };
+
   if (!auction) return (
     <div className="flex items-center justify-center h-96">
       <div className="text-center">
@@ -337,20 +496,19 @@ export const AuctionRoomPage: React.FC = () => {
   const totalSlots = auction.playerSlots?.length || 0;
   const remainingCount = queuedCount + skippedCount + (currentSlot?.status === 'active' ? 1 : 0);
 
-  // Separate first-round queue from skipped-round queue
-  const firstRoundQueue = auction.playerSlots?.filter((s: any, idx: number) =>
-    !isSecondRound && s.status === 'queued' && idx > auction.currentPlayerIndex
-  ) || [];
-  const secondRoundQueue = auction.playerSlots?.filter((s: any) => s.status === 'skipped') || [];
+  // Tabs available for the right panel
+  const rightTabs = [
+    { key: 'bids', label: 'Bids', show: true },
+    { key: 'sold', label: `Sold (${soldCount})`, show: isAdmin },
+    { key: 'my_squad', label: 'My Squad', show: isManager },
+  ].filter(t => t.show);
 
   return (
     <div className="space-y-4 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="btn-ghost p-2 rounded-xl">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <button onClick={() => navigate(-1)} className="btn-ghost p-2 rounded-xl"><ArrowLeft className="w-5 h-5" /></button>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-display font-black text-white text-2xl uppercase tracking-tight">{auction.name}</h1>
@@ -366,9 +524,7 @@ export const AuctionRoomPage: React.FC = () => {
                 {isConnected ? 'Connected' : 'Reconnecting...'}
               </div>
               <span className="text-slate-600">·</span>
-              <span className="text-xs text-slate-500 flex items-center gap-1">
-                <Users className="w-3 h-3" />{participantCount} online
-              </span>
+              <span className="text-xs text-slate-500 flex items-center gap-1"><Users className="w-3 h-3" />{participantCount} online</span>
               <span className="text-slate-600">·</span>
               <span className="text-xs font-mono bg-pitch-700 px-2 py-0.5 rounded text-slate-400">#{auction.roomCode}</span>
             </div>
@@ -424,21 +580,23 @@ export const AuctionRoomPage: React.FC = () => {
               {isSecondRound ? 'Mark Unsold' : 'Skip Player'}
             </Button>
           )}
+          {/* Restart — available if not completed */}
+          {auction.status !== 'completed' && (
+            <Button size="sm" variant="ghost" className="text-amber-400 border-amber-400/30 hover:bg-amber-400/10"
+              icon={<RotateCcw className="w-4 h-4" />} onClick={() => setShowRestartModal(true)}>
+              Restart
+            </Button>
+          )}
           {['active', 'paused'].includes(auction.status) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-auto text-ember-400 border-ember-400/30 hover:bg-ember-400/10"
-              icon={<StopCircle className="w-4 h-4" />}
-              onClick={() => setShowEndModal(true)}
-            >
+            <Button size="sm" variant="ghost" className="ml-auto text-ember-400 border-ember-400/30 hover:bg-ember-400/10"
+              icon={<StopCircle className="w-4 h-4" />} onClick={() => setShowEndModal(true)}>
               End Auction
             </Button>
           )}
         </Card>
       )}
 
-      {/* Main auction layout */}
+      {/* Main layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* LEFT: Player queue */}
         <div className="space-y-3">
@@ -450,14 +608,13 @@ export const AuctionRoomPage: React.FC = () => {
               if (slot.status === 'sold' || slot.status === 'unsold' || slot.status === 'withdrawn') return null;
               const isSkippedSlot = slot.status === 'skipped';
               return (
-                <div key={idx} className={clsx(
-                  'flex items-center gap-3 p-3 rounded-xl border transition-all',
+                <div key={idx} className={clsx('flex items-center gap-3 p-3 rounded-xl border transition-all',
                   isCurrent ? 'border-volt-400/50 bg-volt-400/5' :
                   isSkippedSlot ? 'border-amber-400/30 bg-amber-400/5' :
-                  'border-white/5 bg-pitch-800/40'
-                )}>
+                  'border-white/5 bg-pitch-800/40')}>
                   <span className={clsx('text-xs font-mono font-bold w-6 text-right', isCurrent ? 'text-volt-400' : isSkippedSlot ? 'text-amber-400' : 'text-slate-600')}>{idx + 1}</span>
-                  {p?.photo ? <img src={p.photo} className="w-8 h-8 rounded-lg object-cover flex-shrink-0" /> : <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400 flex-shrink-0">{p?.jerseyNumber || '?'}</div>}
+                  {p?.photo ? <img src={p.photo} className="w-8 h-8 rounded-lg object-cover flex-shrink-0" /> :
+                    <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400 flex-shrink-0">{p?.jerseyNumber || '?'}</div>}
                   <div className="flex-1 min-w-0">
                     <p className={clsx('text-sm font-bold truncate', isCurrent ? 'text-volt-400' : isSkippedSlot ? 'text-amber-400' : 'text-white')}>{p?.firstName} {p?.lastName}</p>
                     <p className="text-[10px] text-slate-500">{p?.position} · ₹{p?.basePrice?.toLocaleString()}</p>
@@ -496,7 +653,7 @@ export const AuctionRoomPage: React.FC = () => {
                       <p className="font-display font-black text-3xl text-slate-600 leading-none">NO BID</p>
                       <p className="text-xs text-slate-600 mt-1">Base: ₹{currentPlayer.basePrice?.toLocaleString()}</p>
                       {isSecondRound && <p className="text-[10px] text-amber-400 mt-0.5">No bid = Unsold</p>}
-                      {!isSecondRound && <p className="text-[10px] text-amber-400 mt-0.5">No bid = Retry later</p>}
+                      {!isSecondRound && <p className="text-[10px] text-amber-400 mt-0.5">No bid = Retry 2nd round</p>}
                     </>
                   )}
                 </div>
@@ -508,7 +665,11 @@ export const AuctionRoomPage: React.FC = () => {
                   <div className="bg-pitch-800 border border-white/10 rounded-2xl p-4">
                     <div className="flex items-center gap-2 mb-3">
                       <p className="section-title">Place Bid</p>
-                      {myWallet && <span className="ml-auto text-xs text-field-400 font-bold">Balance: ₹{myWallet.remainingBudget?.toLocaleString()}</span>}
+                      {myWallet && (
+                        <span className="ml-auto text-xs text-field-400 font-bold">
+                          Balance: ₹{myWallet.remainingBudget?.toLocaleString()}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex gap-2 mb-3">
@@ -520,30 +681,36 @@ export const AuctionRoomPage: React.FC = () => {
                         min={nextMinBid}
                         step={auction.config?.baseBidIncrement}
                       />
-                      <Button
-                        onClick={handleBid}
-                        isLoading={isLoadingBid}
+                      <Button onClick={handleBid} isLoading={isLoadingBid}
                         disabled={!canBid || Number(bidAmount) < nextMinBid}
-                        icon={<Zap className="w-4 h-4" />}
-                        size="lg"
-                      >
+                        icon={<Zap className="w-4 h-4" />} size="lg">
                         BID
                       </Button>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 mb-2">
                       {[nextMinBid, nextMinBid + auction.config?.baseBidIncrement, nextMinBid + auction.config?.baseBidIncrement * 2].map((amt) => (
-                        <button
-                          key={amt}
-                          onClick={() => setBidAmount(String(amt))}
-                          className="flex-1 py-1.5 text-xs font-bold rounded-lg bg-pitch-700 border border-white/10 hover:border-volt-400/30 text-slate-300 hover:text-volt-400 transition-all"
-                        >
+                        <button key={amt} onClick={() => setBidAmount(String(amt))}
+                          className="flex-1 py-1.5 text-xs font-bold rounded-lg bg-pitch-700 border border-white/10 hover:border-volt-400/30 text-slate-300 hover:text-volt-400 transition-all">
                           ₹{(amt / 1000).toFixed(0)}K
                         </button>
                       ))}
                     </div>
 
-                    <p className="text-[10px] text-slate-600 mt-2 text-center">Min bid: ₹{nextMinBid?.toLocaleString()} · Increment: ₹{auction.config?.baseBidIncrement?.toLocaleString()}</p>
+                    {/* Budget guard warning */}
+                    {budgetTooLow && (
+                      <div className="flex items-center gap-2 bg-ember-400/10 border border-ember-400/30 rounded-lg px-3 py-2 mt-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-ember-400 flex-shrink-0" />
+                        <p className="text-[11px] text-ember-300">
+                          Bidding this amount would leave you unable to buy {playersStillNeeded} more required player(s).
+                        </p>
+                      </div>
+                    )}
+
+                    <p className="text-[10px] text-slate-600 mt-2 text-center">
+                      Min bid: ₹{nextMinBid?.toLocaleString()} · Increment: ₹{auction.config?.baseBidIncrement?.toLocaleString()}
+                      {playersStillNeeded > 0 && ` · Must keep budget for ${playersStillNeeded} more player(s)`}
+                    </p>
                   </div>
                 </div>
               )}
@@ -562,6 +729,14 @@ export const AuctionRoomPage: React.FC = () => {
               </div>
               <p className="text-slate-400">Waiting for auctioneer to start...</p>
             </div>
+          ) : auction.status === 'paused' ? (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 border-2 border-amber-400/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Pause className="w-8 h-8 text-amber-400/70" />
+              </div>
+              <p className="text-amber-400 font-bold">Auction Paused</p>
+              <p className="text-slate-500 text-sm mt-1">Timer is frozen. Waiting to resume...</p>
+            </div>
           ) : (
             <div className="text-center py-12">
               <p className="text-slate-500">No active player</p>
@@ -569,55 +744,39 @@ export const AuctionRoomPage: React.FC = () => {
           )}
         </div>
 
-        {/* RIGHT: Bid history + sold players */}
-        <div className="space-y-4">
-          <div>
-            <p className="section-title mb-2">Recent Bids</p>
+        {/* RIGHT: Tabbed panel */}
+        <div className="space-y-3">
+          {/* Tabs */}
+          <div className="flex gap-1 bg-pitch-800 rounded-xl p-1">
+            {rightTabs.map(tab => (
+              <button key={tab.key}
+                onClick={() => setRightTab(tab.key as any)}
+                className={clsx('flex-1 text-xs font-bold py-1.5 rounded-lg transition-all',
+                  rightTab === tab.key
+                    ? 'bg-pitch-600 text-white'
+                    : 'text-slate-500 hover:text-slate-300')}>
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {rightTab === 'bids' && (
             <Card className="p-3">
+              <p className="section-title mb-2">Recent Bids</p>
               <BidHistory bids={recentBids} />
             </Card>
-          </div>
+          )}
 
-          <div>
-            <p className="section-title mb-2">Sold Players ({soldCount})</p>
-            <div className="space-y-1.5 max-h-48 overflow-y-auto scrollbar-none">
-              {auction.playerSlots?.filter((s: any) => s.status === 'sold').map((slot: any, i: number) => {
-                const p = slot.playerId as Player;
-                return (
-                  <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-field-400/5 border border-field-400/10">
-                    <div className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-field-400" />
-                      <span className="text-xs font-semibold text-white">{p?.firstName} {p?.lastName}</span>
-                      <Badge variant="gray" size="sm">{p?.position}</Badge>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-field-400">₹{slot.soldPrice?.toLocaleString()}</span>
-                  </div>
-                );
-              })}
-              {soldCount === 0 && <p className="text-xs text-slate-600 text-center py-3">No players sold yet</p>}
-            </div>
-          </div>
+          {rightTab === 'sold' && isAdmin && (
+            <Card className="p-3">
+              <AssociationSoldPanel auction={auction} />
+            </Card>
+          )}
 
-          {/* Skipped players (awaiting second round) */}
-          {skippedCount > 0 && !isSecondRound && (
-            <div>
-              <p className="section-title mb-2 text-amber-400">Awaiting 2nd Round ({skippedCount})</p>
-              <div className="space-y-1.5 max-h-32 overflow-y-auto scrollbar-none">
-                {auction.playerSlots?.filter((s: any) => s.status === 'skipped').map((slot: any, i: number) => {
-                  const p = slot.playerId as Player;
-                  return (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-amber-400/5 border border-amber-400/10">
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                        <span className="text-xs font-semibold text-amber-200">{p?.firstName} {p?.lastName}</span>
-                        <Badge variant="gray" size="sm">{p?.position}</Badge>
-                      </div>
-                      <span className="text-[10px] text-amber-400">No bids</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          {rightTab === 'my_squad' && isManager && user?._id && (
+            <Card className="p-3">
+              <MySquadPanel auction={auction} userId={user._id} />
+            </Card>
           )}
         </div>
       </div>
@@ -628,24 +787,18 @@ export const AuctionRoomPage: React.FC = () => {
           {auction.managerWallets?.map((wallet: ManagerWallet, i: number) => {
             const mid = typeof wallet.managerId === 'object' ? (wallet.managerId as any)._id : wallet.managerId;
             return (
-              <WalletCard
-                key={i}
-                wallet={wallet}
-                isCurrentBidder={mid === auction.currentHighestBidderId}
-              />
+              <WalletCard key={i} wallet={wallet}
+                isCurrentBidder={mid === auction.currentHighestBidderId} />
             );
           })}
         </div>
       </Modal>
 
-      {/* End Auction Modal */}
-      <EndAuctionModal
-        isOpen={showEndModal}
-        onClose={() => setShowEndModal(false)}
-        onConfirm={handleForceEnd}
-        isLoading={isEndLoading}
-        remainingCount={remainingCount}
-      />
+      <EndAuctionModal isOpen={showEndModal} onClose={() => setShowEndModal(false)}
+        onConfirm={handleForceEnd} isLoading={isEndLoading} remainingCount={remainingCount} />
+
+      <RestartAuctionModal isOpen={showRestartModal} onClose={() => setShowRestartModal(false)}
+        onConfirm={handleRestart} isLoading={isRestartLoading} />
     </div>
   );
 };
@@ -663,8 +816,7 @@ export const AuctionsPage: React.FC = () => {
       try {
         const { tournamentApi, auctionApi } = await import('../../services/api');
         const fn = (user?.role === 'association' || user?.role === 'super_admin')
-          ? tournamentApi.list
-          : tournamentApi.listPublic;
+          ? tournamentApi.list : tournamentApi.listPublic;
         const res = await fn({});
         const tournaments: any[] = res.data.data || [];
         const tournsWithAuction = tournaments.filter((t: any) => t.auctionId);
@@ -678,11 +830,7 @@ export const AuctionsPage: React.FC = () => {
           .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
           .map((r) => r.value);
         setAuctions(loaded);
-      } catch {
-        // ignore
-      } finally {
-        setLoading(false);
-      }
+      } catch { /* ignore */ } finally { setLoading(false); }
     };
     load();
   }, [user?.role]);
@@ -718,12 +866,8 @@ export const AuctionsPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {auctions.map((auction) => (
-            <Card
-              key={auction._id}
-              className="overflow-hidden cursor-pointer group"
-              hover
-              onClick={() => navigate(`/auctions/${auction._id}`)}
-            >
+            <Card key={auction._id} className="overflow-hidden cursor-pointer group" hover
+              onClick={() => navigate(`/auctions/${auction._id}`)}>
               <div className="p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div>
