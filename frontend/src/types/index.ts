@@ -197,7 +197,7 @@ export type AuctionStatus = 'pending' | 'active' | 'paused' | 'completed' | 'can
 export interface AuctionPlayerSlot {
   playerId: Player;
   order: number;
-  status: 'queued' | 'active' | 'sold' | 'unsold' | 'withdrawn' | 'unavailable';
+  status: 'queued' | 'active' | 'sold' | 'unsold' | 'withdrawn' | 'unavailable' | 'skipped';
   soldPrice?: number;
   soldToManagerId?: string;
   startedAt?: string;

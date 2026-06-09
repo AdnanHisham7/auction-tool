@@ -146,6 +146,7 @@ export const TeamsTab: React.FC<{ tournamentId: string; isAdmin?: boolean }> = (
 export const FixturesTab: React.FC<{ tournamentId: string; isAdmin: boolean }> = ({ tournamentId, isAdmin }) => {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate()
 
   useEffect(() => {
     fixtureApi.listByTournament(tournamentId, { limit: 30 })

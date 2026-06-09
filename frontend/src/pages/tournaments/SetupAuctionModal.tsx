@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { X, Plus, Trash2, Users, DollarSign, Clock, Zap } from 'lucide-react';
-import { Modal, Button, Input, Select, Badge, Spinner } from '../../components/ui';
+import { Modal, Button, Input, Select, Badge, Spinner, BadgeVariant } from '../../components/ui';
 import { auctionApi, playerApi, teamApi } from '../../services/api';
 import { RootState } from '../../store';
 import { toast } from 'sonner';
@@ -149,9 +149,14 @@ export const SetupAuctionModal: React.FC<SetupAuctionModalProps> = ({
   };
 
   // Helper to get player category badge color
-  const categoryColor: Record<string, string> = {
-    icon: 'gold', A: 'red', B: 'blue', C: 'gray', D: 'gray', emerging: 'green',
-  };
+  const categoryColor: Record<string, BadgeVariant> = {
+  icon: 'gold', 
+  A: 'red', 
+  B: 'blue', 
+  C: 'gray', 
+  D: 'gray', 
+  emerging: 'green',
+};
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Setup Auction" size="xl">

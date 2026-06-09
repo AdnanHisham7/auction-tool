@@ -126,16 +126,24 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 );
 
 // ===================== Badge =====================
+export type BadgeVariant = 'green' | 'blue' | 'yellow' | 'red' | 'gray' | 'gold' | 'purple';
+
 interface BadgeProps {
-  variant?: 'green' | 'blue' | 'yellow' | 'red' | 'gray' | 'gold' | 'purple';
+  variant?: BadgeVariant; // Updated from string
   size?: 'sm' | 'md';
   children: React.ReactNode;
   className?: string;
   dot?: boolean;
 }
 
-export const Badge: React.FC<BadgeProps> = ({ variant = 'gray', size = 'md', children, className, dot }) => {
-  const variants = {
+export const Badge: React.FC<BadgeProps> = ({ 
+  variant = 'gray', 
+  size = 'md', 
+  children, 
+  className, 
+  dot 
+}) => {
+  const variants: Record<BadgeVariant, string> = {
     green: 'bg-field-400/10 text-field-400 border border-field-400/20',
     blue: 'bg-ice-400/10 text-ice-400 border border-ice-400/20',
     yellow: 'bg-volt-400/10 text-volt-400 border border-volt-400/20',
@@ -144,15 +152,23 @@ export const Badge: React.FC<BadgeProps> = ({ variant = 'gray', size = 'md', chi
     gold: 'bg-gold-400/10 text-gold-400 border border-gold-400/20',
     purple: 'bg-purple-400/10 text-purple-400 border border-purple-400/20',
   };
-  const dotColors = {
-    green: 'bg-field-400', blue: 'bg-ice-400', yellow: 'bg-volt-400',
-    red: 'bg-ember-400', gray: 'bg-slate-400', gold: 'bg-gold-400', purple: 'bg-purple-400',
+
+  const dotColors: Record<BadgeVariant, string> = {
+    green: 'bg-field-400', 
+    blue: 'bg-ice-400', 
+    yellow: 'bg-volt-400',
+    red: 'bg-ember-400', 
+    gray: 'bg-slate-400', 
+    gold: 'bg-gold-400', 
+    purple: 'bg-purple-400',
   };
+
   return (
     <span className={clsx(
       'inline-flex items-center gap-1.5 rounded-full font-semibold',
       size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-xs',
-      variants[variant], className
+      variants[variant], 
+      className
     )}>
       {dot && <span className={clsx('w-1.5 h-1.5 rounded-full', dotColors[variant])} />}
       {children}
