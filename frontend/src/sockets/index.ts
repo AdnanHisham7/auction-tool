@@ -45,8 +45,21 @@ export const getSocket = () => globalSocket;
 
 export const useAuctionSocket = (auctionId: string | undefined) => {
   const dispatch = useDispatch<AppDispatch>();
+  const { user } = useSelector((s: RootState) => s.auth);
+  const userRole = user?.role;
+
   const accessToken = useSelector((s: RootState) => s.auth.accessToken);
   const socketRef = useRef<Socket | null>(null);
+
+  const playSoldSound = () => {
+    const audio = new Audio('/sounds/sold.mp3');
+    audio.play().catch(err => console.log("Audio playback blocked or failed:", err));
+  };
+
+  const playBidSound = () => {
+    const audio = new Audio('/sounds/bid-alert.mp3');
+    audio.play().catch(err => console.log("Audio playback blocked or failed:", err));
+  };
 
   useEffect(() => {
     if (!auctionId) return;
@@ -110,6 +123,10 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
     });
 
     socket.on('auction:bid', (data: any) => {
+      if (userRole === 'association' || userRole === 'super_admin') {
+        playBidSound();
+      }
+      
       dispatch(updateBid({
         managerId: data.managerId,
         managerName: data.managerName,
@@ -126,6 +143,8 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
     });
 
     socket.on('auction:playerSold', (data: any) => {
+      playSoldSound();
+      
       dispatch(playerSold({
         playerId: data.playerId,
         soldPrice: data.soldPrice,
