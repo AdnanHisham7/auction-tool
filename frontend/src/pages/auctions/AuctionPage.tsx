@@ -650,7 +650,7 @@ export const AuctionRoomPage: React.FC = () => {
                   <p className="section-title mb-1">Current Bid</p>
                   {auction.currentHighestBid ? (
                     <>
-                      <p className="font-display font-black text-4xl text-volt-400 leading-none">₹{(auction.currentHighestBid / 1000).toFixed(0)}K</p>
+                      <p className="font-display font-black text-4xl text-volt-400 leading-none">₹{auction.currentHighestBid}K</p>
                       <p className="text-xs text-slate-400 mt-1 font-semibold">{auction.currentBidderName}</p>
                     </>
                   ) : (
@@ -697,7 +697,7 @@ export const AuctionRoomPage: React.FC = () => {
                       {[nextMinBid, nextMinBid + auction.config?.baseBidIncrement, nextMinBid + auction.config?.baseBidIncrement * 2].map((amt) => (
                         <button key={amt} onClick={() => setBidAmount(String(amt))}
                           className="flex-1 py-1.5 text-xs font-bold rounded-lg bg-pitch-700 border border-white/10 hover:border-volt-400/30 text-slate-300 hover:text-volt-400 transition-all">
-                          ₹{(amt / 1000).toFixed(0)}K
+                          ₹{amt}K
                         </button>
                       ))}
                     </div>
