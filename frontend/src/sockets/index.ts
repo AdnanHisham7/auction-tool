@@ -113,6 +113,7 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
       dispatch(updateBid({
         managerId: data.managerId,
         managerName: data.managerName,
+        teamName: data.teamName || '',
         amount: data.amount,
         nextMinBid: data.nextMinBid,
         timestamp: data.timestamp,

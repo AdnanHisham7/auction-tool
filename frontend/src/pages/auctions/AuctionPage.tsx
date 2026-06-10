@@ -110,11 +110,16 @@ const BidHistory: React.FC<{ bids: any[] }> = ({ bids }) => (
     ) : bids.map((bid, i) => (
       <div key={i} className={clsx('flex items-center justify-between px-3 py-2 rounded-lg text-xs',
         i === 0 ? 'bg-volt-400/10 border border-volt-400/20' : 'bg-white/[0.02]')}>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="w-1.5 h-1.5 rounded-full bg-volt-400 flex-shrink-0" />
-          <span className={clsx('font-semibold', i === 0 ? 'text-volt-400' : 'text-slate-300')}>{bid.managerName}</span>
+          <div className="min-w-0">
+            <p className={clsx('font-bold truncate leading-tight', i === 0 ? 'text-volt-400' : 'text-white')}>{bid.teamName || bid.managerName}</p>
+            {bid.teamName && (
+              <p className={clsx('text-[10px] truncate leading-tight', i === 0 ? 'text-volt-400/70' : 'text-slate-500')}>{bid.managerName}</p>
+            )}
+          </div>
         </div>
-        <span className={clsx('font-mono font-bold', i === 0 ? 'text-volt-400' : 'text-slate-400')}>₹{bid.amount?.toLocaleString()}</span>
+        <span className={clsx('font-mono font-bold flex-shrink-0 ml-2', i === 0 ? 'text-volt-400' : 'text-slate-400')}>₹{bid.amount?.toLocaleString()}</span>
       </div>
     ))}
   </div>
@@ -650,7 +655,7 @@ export const AuctionRoomPage: React.FC = () => {
                   <p className="section-title mb-1">Current Bid</p>
                   {auction.currentHighestBid ? (
                     <>
-                      <p className="font-display font-black text-4xl text-volt-400 leading-none">₹{auction.currentHighestBid}K</p>
+                      <p className="font-display font-black text-4xl text-volt-400 leading-none">₹{(auction.currentHighestBid / 1000).toFixed(0)}K</p>
                       <p className="text-xs text-slate-400 mt-1 font-semibold">{auction.currentBidderName}</p>
                     </>
                   ) : (
@@ -697,7 +702,7 @@ export const AuctionRoomPage: React.FC = () => {
                       {[nextMinBid, nextMinBid + auction.config?.baseBidIncrement, nextMinBid + auction.config?.baseBidIncrement * 2].map((amt) => (
                         <button key={amt} onClick={() => setBidAmount(String(amt))}
                           className="flex-1 py-1.5 text-xs font-bold rounded-lg bg-pitch-700 border border-white/10 hover:border-volt-400/30 text-slate-300 hover:text-volt-400 transition-all">
-                          ₹{amt}K
+                          ₹{(amt / 1000).toFixed(0)}K
                         </button>
                       ))}
                     </div>

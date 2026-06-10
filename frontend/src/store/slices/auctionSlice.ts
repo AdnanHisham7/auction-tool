@@ -4,6 +4,7 @@ import { Auction, AuctionPlayerSlot, ManagerWallet } from '../../types';
 interface BidEvent {
   managerId: string;
   managerName: string;
+  teamName: string;
   amount: number;
   nextMinBid: number;
   timestamp: string;
@@ -55,6 +56,7 @@ const auctionSlice = createSlice({
         state.auction.currentHighestBid = action.payload.amount;
         state.auction.currentBidderName = action.payload.managerName;
         state.auction.currentHighestBidderId = action.payload.managerId;
+        (state.auction as any).currentBidderTeamName = action.payload.teamName;
         state.auction.totalBids += 1;
       }
       state.recentBids = [action.payload, ...state.recentBids.slice(0, 49)];
