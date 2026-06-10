@@ -210,7 +210,11 @@ export const StandingsTab: React.FC<{ tournamentId: string }> = ({ tournamentId 
   if (loading) return <Skeleton className="h-40" />;
   if (!standings.length) return <EmptyState icon="📊" title="No standings yet" />;
 
-  return (
+  // 1. Check if the tournament uses a group configuration based on the records
+  const hasGroups = standings.some((s: any) => s.groupId);
+
+  // Helper function to render a standalone standings table matrix
+  const renderTable = (tableData: any[]) => (
     <Card className="overflow-hidden">
       <table className="w-full">
         <thead>
@@ -221,7 +225,7 @@ export const StandingsTab: React.FC<{ tournamentId: string }> = ({ tournamentId 
           </tr>
         </thead>
         <tbody>
-          {standings.map((s: any, i: number) => (
+          {tableData.map((s: any, i: number) => (
             <tr key={s.teamId} className="table-row">
               <td className="table-cell font-bold text-slate-500">{i + 1}</td>
               <td className="table-cell">
@@ -248,6 +252,33 @@ export const StandingsTab: React.FC<{ tournamentId: string }> = ({ tournamentId 
       </table>
     </Card>
   );
+
+  // 2. Render multi-table configuration if groups are present
+  if (hasGroups) {
+    // Group items by groupName (or custom fallback string)
+    const groupedStandings = standings.reduce((acc: Record<string, any[]>, item: any) => {
+      const groupName = item.groupName || 'Unassigned Group';
+      if (!acc[groupName]) acc[groupName] = [];
+      acc[groupName].push(item);
+      return acc;
+    }, {});
+
+    return (
+      <div className="space-y-8">
+        {Object.entries(groupedStandings).map(([groupLabel, groupTeams]) => (
+          <div key={groupLabel} className="space-y-3">
+            <h3 className="font-display font-black text-white text-xl uppercase tracking-wider pl-1 border-l-2 border-volt-400">
+              {groupLabel}
+            </h3>
+            {renderTable(groupTeams)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // 3. Fallback layout if it's a standard single-bracket league format
+  return renderTable(standings);
 };
 
 // ======================== Auction Tab ========================
