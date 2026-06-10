@@ -90,12 +90,16 @@ const auctionSlice = createSlice({
         state.auction.currentHighestBidderId = undefined;
       }
     },
-    playerActivated: (state, action: PayloadAction<{ playerIndex: number; isSecondRound?: boolean }>) => {
+    playerActivated: (state, action: PayloadAction<{ playerIndex: number; basePrice?: number; isSecondRound?: boolean }>) => {
       if (state.auction) {
         state.auction.currentPlayerIndex = action.payload.playerIndex;
         state.auction.currentHighestBid = undefined;
         state.auction.currentBidderName = undefined;
         state.auction.currentHighestBidderId = undefined;
+        // Store this player's base price as the bid floor on the local state
+        if (action.payload.basePrice !== undefined) {
+          (state.auction as any).currentPlayerBasePrice = action.payload.basePrice;
+        }
         // Mark the newly activated slot as active
         const slot = state.auction.playerSlots[action.payload.playerIndex];
         if (slot && (slot.status === 'queued' || slot.status === 'skipped')) {

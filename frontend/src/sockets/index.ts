@@ -139,7 +139,7 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
     });
 
     socket.on('auction:playerActivated', (data: any) => {
-      dispatch(playerActivated({ playerIndex: data.playerIndex, isSecondRound: data.isSecondRound }));
+      dispatch(playerActivated({ playerIndex: data.playerIndex, basePrice: data.basePrice, isSecondRound: data.isSecondRound }));
     });
 
     socket.on('auction:playerSkipped', (data: any) => {

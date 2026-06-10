@@ -389,10 +389,13 @@ export const AuctionRoomPage: React.FC = () => {
 
   // Bid amount defaults to current player's base price when player changes
   useEffect(() => {
+    // Use currentPlayerBasePrice from the auction doc (set via $set when player is activated)
+    // as the definitive floor — never fall back to previous player's bid data.
+    const floor = (auction as any)?.currentPlayerBasePrice || currentPlayer?.basePrice || 0;
     if (auction?.currentHighestBid && auction?.config?.baseBidIncrement) {
       setBidAmount(String(auction.currentHighestBid + auction.config.baseBidIncrement));
-    } else if (currentPlayer?.basePrice) {
-      setBidAmount(String(currentPlayer.basePrice));
+    } else {
+      setBidAmount(String(floor));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auction?.currentHighestBid, auction?.currentPlayerIndex]);
@@ -402,8 +405,10 @@ export const AuctionRoomPage: React.FC = () => {
     return mid === user?._id;
   });
 
-  // Starting bid for the current player (always its own base price if no bids yet)
-  const currentBasePrice = (currentPlayer as any)?.basePrice || 0;
+  // Starting bid floor — always derived from currentPlayerBasePrice (set on the doc when
+  // player is activated using $set, so it survives player transitions reliably).
+  // Never use the previous player's currentHighestBid as a fallback.
+  const currentBasePrice = (auction as any)?.currentPlayerBasePrice || (currentPlayer as any)?.basePrice || 0;
   const nextMinBid = auction?.currentHighestBid
     ? auction.currentHighestBid + (auction?.config?.baseBidIncrement || 1000)
     : currentBasePrice;
