@@ -143,8 +143,10 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
     });
 
     socket.on('auction:playerSold', (data: any) => {
-      playSoldSound();
-      
+      if (userRole === 'association' || userRole === 'super_admin') {
+        playSoldSound();
+      }
+
       dispatch(playerSold({
         playerId: data.playerId,
         soldPrice: data.soldPrice,
