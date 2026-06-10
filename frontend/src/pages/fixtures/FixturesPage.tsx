@@ -438,7 +438,8 @@ const GenerateFixturesModal: React.FC<{ isOpen: boolean; onClose: () => void; to
   setIsLoading(true);
   try {
     // Dynamically choose correct routing path
-    const fn = isLeagueFormat ? fixtureApi.generateLeague : fixtureApi.generateGroupStage;
+    // const fn = isLeagueFormat ? fixtureApi.generateLeague : fixtureApi.generateGroupStage;
+    const fn = fixtureApi.generateGroupStage;
     
     const res = await fn({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
     toast.success(`${res.data.data.length} fixtures generated!`);
