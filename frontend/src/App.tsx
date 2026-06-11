@@ -16,7 +16,7 @@ import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
-import { Search } from 'lucide-react'; // Added search icon
+import { Search, ArrowUp, ArrowDown } from 'lucide-react'; // Added search icon
 import { auctionApi } from './services/api';
 
 // ======================== Protected Route ========================
@@ -363,11 +363,20 @@ const TournamentEditPage: React.FC = () => {
   );
 };
 
+// Define the available column keys for sorting
+type SortKey = 'player' | 'position' | 'category' | 'basePrice' | 'soldPrice' | 'manager';
+type SortDirection = 'asc' | 'desc' | null;
+
 export const AuctionResultsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [results, setResults] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(''); // State for input
+  
+  // Sorting State
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>(null);
+
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -381,7 +390,7 @@ export const AuctionResultsPage: React.FC = () => {
   if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
   if (!results) return <div className="text-slate-400">Results not found</div>;
 
-  // Filter logic: matches name, position, or buyer manager name
+  // 1. Filter logic: matches name, position, or buyer manager name
   const filteredSoldPlayers = results.soldPlayers?.filter((slot: any) => {
     const query = searchQuery.toLowerCase().trim();
     if (!query) return true;
@@ -402,6 +411,74 @@ export const AuctionResultsPage: React.FC = () => {
       `${managerFirst} ${managerLast}`.includes(query)
     );
   }) || [];
+
+  // 2. Sort logic applied over filtered results
+  const sortedAndFilteredPlayers = [...filteredSoldPlayers].sort((a: any, b: any) => {
+    if (!sortKey || !sortDirection) return 0;
+
+    let valueA: any = '';
+    let valueB: any = '';
+
+    // Extract correct values based on depth of data structure
+    switch (sortKey) {
+      case 'player':
+        valueA = `${a.playerId?.firstName || ''} ${a.playerId?.lastName || ''}`.toLowerCase();
+        valueB = `${b.playerId?.firstName || ''} ${b.playerId?.lastName || ''}`.toLowerCase();
+        break;
+      case 'position':
+        valueA = (a.playerId?.position || '').toLowerCase();
+        valueB = (b.playerId?.position || '').toLowerCase();
+        break;
+      case 'category':
+        valueA = (a.playerId?.category || '').toLowerCase();
+        valueB = (b.playerId?.category || '').toLowerCase();
+        break;
+      case 'basePrice':
+        valueA = a.playerId?.basePrice || 0;
+        valueB = b.playerId?.basePrice || 0;
+        break;
+      case 'soldPrice':
+        valueA = a.soldPrice || 0;
+        valueB = b.soldPrice || 0;
+        break;
+      case 'manager':
+        valueA = `${a.soldToManagerId?.firstName || ''} ${a.soldToManagerId?.lastName || ''}`.toLowerCase();
+        valueB = `${b.soldToManagerId?.firstName || ''} ${b.soldToManagerId?.lastName || ''}`.toLowerCase();
+        break;
+      default:
+        return 0;
+    }
+
+    if (valueA < valueB) return sortDirection === 'asc' ? -1 : 1;
+    if (valueA > valueB) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  // 3. Handle header interaction
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDirection === 'asc') {
+        setSortDirection('desc');
+      } else if (sortDirection === 'desc') {
+        // Reset sorting altogether on 3rd click cycle
+        setSortKey(null);
+        setSortDirection(null);
+      }
+    } else {
+      setSortKey(key);
+      setSortDirection('asc');
+    }
+  };
+
+  // Configuration mapping table headers to key properties
+  const headers: { label: string; key: SortKey }[] = [
+    { label: 'Player', key: 'player' },
+    { label: 'Position', key: 'position' },
+    { label: 'Category', key: 'category' },
+    { label: 'Base Price', key: 'basePrice' },
+    { label: 'Sold Price', key: 'soldPrice' },
+    { label: 'Manager', key: 'manager' },
+  ];
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -426,6 +503,7 @@ export const AuctionResultsPage: React.FC = () => {
       </div>
 
       {/* Manager Budgets */}
+      {/* ... keeping your pristine manager grid intact ... */}
       <div>
         <h3 className="font-bold text-white mb-3">Manager Budgets</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -458,7 +536,6 @@ export const AuctionResultsPage: React.FC = () => {
 
       {/* Sold players section */}
       <div>
-        {/* Dynamic header with Search Bar side-by-side */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <h3 className="font-bold text-white">
             Sold Players ({filteredSoldPlayers.length !== results.soldPlayers?.length 
@@ -466,7 +543,6 @@ export const AuctionResultsPage: React.FC = () => {
               : results.summary?.soldPlayers})
           </h3>
           
-          {/* Search Input Container */}
           <div className="relative w-full sm:w-64">
             <span className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500">
               <Search className="w-4 h-4" />
@@ -485,20 +561,35 @@ export const AuctionResultsPage: React.FC = () => {
           <table className="w-full">
             <thead>
               <tr className="border-b border-white/5">
-                {['Player', 'Position', 'Category', 'Base Price', 'Sold Price', 'Manager'].map(h => (
-                  <th key={h} className="table-head text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">{h}</th>
+                {headers.map(h => (
+                  <th 
+                    key={h.key} 
+                    onClick={() => handleSort(h.key)}
+                    className="table-head text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider cursor-pointer select-none hover:bg-white/[0.02] hover:text-white transition-colors group"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {h.label}
+                      <span className="text-slate-500 group-hover:text-slate-300 transition-colors">
+                        {sortKey === h.key ? (
+                          sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-volt-400" /> : <ArrowDown className="w-3.5 h-3.5 text-volt-400" />
+                        ) : (
+                          <span className="opacity-0 group-hover:opacity-100 text-[10px] ml-0.5">↕</span>
+                        )}
+                      </span>
+                    </div>
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {filteredSoldPlayers.length === 0 ? (
+              {sortedAndFilteredPlayers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-xs text-slate-500">
                     No matching players found.
                   </td>
                 </tr>
               ) : (
-                filteredSoldPlayers.map((slot: any, i: number) => (
+                sortedAndFilteredPlayers.map((slot: any, i: number) => (
                   <tr key={i} className="table-row border-b border-white/[0.02] last:border-0 hover:bg-white/[0.01] transition-colors">
                     <td className="table-cell px-4 py-3">
                       <div className="flex items-center gap-2">
