@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Provider, useSelector, useDispatch } from 'react-redux';
@@ -16,6 +16,8 @@ import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
+import { Search } from 'lucide-react'; // Added search icon
+import { auctionApi } from './services/api';
 
 // ======================== Protected Route ========================
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({ children, roles }) => {
@@ -361,21 +363,45 @@ const TournamentEditPage: React.FC = () => {
   );
 };
 
-const AuctionResultsPage: React.FC = () => {
-  const { id } = useParams();
-  const [results, setResults] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
+export const AuctionResultsPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const [results, setResults] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState(''); // State for input
   const navigate = useNavigate();
 
   useEffect(() => {
     if (!id) return;
-    import('./services/api').then(({ auctionApi }) => {
-      auctionApi.getResults(id).then((r: any) => setResults(r.data.data)).finally(() => setLoading(false));
-    });
+    auctionApi.getResults(id)
+      .then((r: any) => setResults(r.data.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [id]);
 
   if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
   if (!results) return <div className="text-slate-400">Results not found</div>;
+
+  // Filter logic: matches name, position, or buyer manager name
+  const filteredSoldPlayers = results.soldPlayers?.filter((slot: any) => {
+    const query = searchQuery.toLowerCase().trim();
+    if (!query) return true;
+
+    const firstName = slot.playerId?.firstName?.toLowerCase() || '';
+    const lastName = slot.playerId?.lastName?.toLowerCase() || '';
+    const position = slot.playerId?.position?.toLowerCase() || '';
+    const managerFirst = slot.soldToManagerId?.firstName?.toLowerCase() || '';
+    const managerLast = slot.soldToManagerId?.lastName?.toLowerCase() || '';
+
+    return (
+      firstName.includes(query) ||
+      lastName.includes(query) ||
+      `${firstName} ${lastName}`.includes(query) ||
+      position.includes(query) ||
+      managerFirst.includes(query) ||
+      managerLast.includes(query) ||
+      `${managerFirst} ${managerLast}`.includes(query)
+    );
+  }) || [];
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -430,34 +456,70 @@ const AuctionResultsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Sold players */}
+      {/* Sold players section */}
       <div>
-        <h3 className="font-bold text-white mb-3">Sold Players ({results.summary?.soldPlayers})</h3>
+        {/* Dynamic header with Search Bar side-by-side */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <h3 className="font-bold text-white">
+            Sold Players ({filteredSoldPlayers.length !== results.soldPlayers?.length 
+              ? `${filteredSoldPlayers.length} of ${results.soldPlayers?.length}` 
+              : results.summary?.soldPlayers})
+          </h3>
+          
+          {/* Search Input Container */}
+          <div className="relative w-full sm:w-64">
+            <span className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500">
+              <Search className="w-4 h-4" />
+            </span>
+            <input
+              type="text"
+              placeholder="Search players or managers..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-1.5 text-xs bg-pitch-800 text-white placeholder-slate-500 border border-white/5 focus:border-volt-400/40 rounded-xl transition-all outline-none"
+            />
+          </div>
+        </div>
+
         <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="border-b border-white/5">
                 {['Player', 'Position', 'Category', 'Base Price', 'Sold Price', 'Manager'].map(h => (
-                  <th key={h} className="table-head">{h}</th>
+                  <th key={h} className="table-head text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {results.soldPlayers?.map((slot: any, i: number) => (
-                <tr key={i} className="table-row">
-                  <td className="table-cell">
-                    <div className="flex items-center gap-2">
-                      {slot.playerId?.photo ? <img src={slot.playerId.photo} className="w-8 h-8 rounded-lg object-cover" /> : <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400">{slot.playerId?.jerseyNumber || '?'}</div>}
-                      <span className="font-semibold text-white text-sm">{slot.playerId?.firstName} {slot.playerId?.lastName}</span>
-                    </div>
+              {filteredSoldPlayers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-8 text-xs text-slate-500">
+                    No matching players found.
                   </td>
-                  <td className="table-cell"><span className="badge badge-gray text-xs">{slot.playerId?.position}</span></td>
-                  <td className="table-cell"><span className="badge badge-blue text-xs">{slot.playerId?.category?.toUpperCase()}</span></td>
-                  <td className="table-cell font-mono text-slate-400 text-sm">₹{slot.playerId?.basePrice?.toLocaleString()}</td>
-                  <td className="table-cell font-mono font-bold text-volt-400">₹{slot.soldPrice?.toLocaleString()}</td>
-                  <td className="table-cell text-slate-300 text-sm">{slot.soldToManagerId?.firstName} {slot.soldToManagerId?.lastName}</td>
                 </tr>
-              ))}
+              ) : (
+                filteredSoldPlayers.map((slot: any, i: number) => (
+                  <tr key={i} className="table-row border-b border-white/[0.02] last:border-0 hover:bg-white/[0.01] transition-colors">
+                    <td className="table-cell px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        {slot.playerId?.photo ? (
+                          <img src={slot.playerId.photo} className="w-8 h-8 rounded-lg object-cover" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400">
+                            {slot.playerId?.jerseyNumber || '?'}
+                          </div>
+                        )}
+                        <span className="font-semibold text-white text-sm">{slot.playerId?.firstName} {slot.playerId?.lastName}</span>
+                      </div>
+                    </td>
+                    <td className="table-cell px-4 py-3"><span className="badge badge-gray text-xs">{slot.playerId?.position}</span></td>
+                    <td className="table-cell px-4 py-3"><span className="badge badge-blue text-xs">{slot.playerId?.category?.toUpperCase()}</span></td>
+                    <td className="table-cell px-4 py-3 font-mono text-slate-400 text-sm">₹{slot.playerId?.basePrice?.toLocaleString()}</td>
+                    <td className="table-cell px-4 py-3 font-mono font-bold text-volt-400">₹{slot.soldPrice?.toLocaleString()}</td>
+                    <td className="table-cell px-4 py-3 text-slate-300 text-sm">{slot.soldToManagerId?.firstName} {slot.soldToManagerId?.lastName}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

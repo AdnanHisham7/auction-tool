@@ -562,7 +562,7 @@ export const AuctionRoomPage: React.FC = () => {
       </div>
 
       {/* Second round banner */}
-      {isSecondRound && (
+      {isSecondRound && auction.status !== 'completed' && (
         <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl p-3 flex items-center gap-3">
           <RefreshCw className="w-4 h-4 text-amber-400 flex-shrink-0 animate-spin" style={{ animationDuration: '3s' }} />
           <div>

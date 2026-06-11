@@ -545,7 +545,7 @@ export const TeamDetailPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono text-field-400">₹{((p.soldPrice || p.basePrice) / 1000).toFixed(0)}K</span>
+                  <span className="text-[10px] font-mono text-field-400">₹{(p.soldPrice || p.basePrice)}</span>
                   {team.captainId === p._id && <Crown className="w-3 h-3 text-gold-400" />}
                   <span className={clsx('font-display font-black text-sm', p.skills?.overall >= 80 ? 'text-volt-400' : 'text-slate-400')}>{p.skills?.overall}</span>
                 </div>
