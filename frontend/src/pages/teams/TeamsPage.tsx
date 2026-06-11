@@ -380,9 +380,13 @@ export const TeamDetailPage: React.FC = () => {
       teamApi.getById(id),
       statsApi.getTeamStats(id),
     ]).then(([tRes, sRes]) => {
-      setTeam(tRes.data.data);
+      const teamData = tRes.data.data;
+      setTeam(teamData);
       setTeamStats(sRes.data.data);
-      setCaptainId(tRes.data.data.captainId || '');
+
+      // Extract the string ID from the populated object safely
+      const capId = typeof teamData.captainId === 'object' ? teamData.captainId?._id : teamData.captainId;
+      setCaptainId(capId || '');
     }).catch(() => toast.error('Failed to load team')).finally(() => setLoading(false));
   }, [id]);
 
@@ -546,7 +550,10 @@ export const TeamDetailPage: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono text-field-400">₹{(p.soldPrice || p.basePrice)}</span>
-                  {team.captainId === p._id && <Crown className="w-3 h-3 text-gold-400" />}
+                  {/* Check if captainId exists as an object and match its _id field */}
+                  {(team.captainId?._id === p._id || team.captainId === p._id) && (
+                    <Crown className="w-3 h-3 text-gold-400" />
+                  )}
                   <span className={clsx('font-display font-black text-sm', p.skills?.overall >= 80 ? 'text-volt-400' : 'text-slate-400')}>{p.skills?.overall}</span>
                 </div>
               </div>
