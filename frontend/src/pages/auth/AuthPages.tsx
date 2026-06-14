@@ -94,9 +94,22 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        <p className="text-center text-xs text-slate-600 mt-6">
+       <div className="mt-6 text-center space-y-1">
+        <p className="text-xs text-slate-600">
           Protected by enterprise-grade security
         </p>
+        <p className="text-[10px] text-slate-700 tracking-wide">
+          Engineered by{' '}
+          <a 
+            href="https://noxwing.site" 
+            target="_blank" 
+            rel="noopener noreferrer" 
+            className="text-slate-500 hover:text-volt-400 font-medium transition-colors duration-200 underline underline-offset-2 decoration-slate-800 hover:decoration-volt-400"
+          >
+            Noxwing
+          </a>
+        </p>
+      </div>
       </div>
     </div>
   );
