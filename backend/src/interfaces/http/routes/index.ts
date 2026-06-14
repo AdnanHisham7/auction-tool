@@ -29,7 +29,6 @@ tournamentRouter.get('/slug/:slug', TournamentController.getBySlug);
 // Returns: full tournament data + matches by stage + group standings + stats
 // ──────────────────────────────────────────────────────────────────────────────
 import { FixtureService } from '../../../application/services/fixture.service';
-import { StatsService } from '../../../application/services/stats.service';
 import { TournamentService } from '../../../application/services/tournament.service';
 import { sendSuccess } from '../../../utils/response';
 

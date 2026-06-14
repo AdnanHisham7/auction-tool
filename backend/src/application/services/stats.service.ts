@@ -41,7 +41,7 @@ export class StatsService {
           pipeline: [{ $project: { firstName: 1, lastName: 1, jerseyNumber: 1, photo: 1, position: 1 } }],
         },
       },
-      { $unwind: { path: '$player', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$player', preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: 'teams',
@@ -51,7 +51,7 @@ export class StatsService {
           pipeline: [{ $project: { name: 1, shortName: 1, logo: 1, primaryColor: 1 } }],
         },
       },
-      { $unwind: { path: '$team', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$team', preserveNullAndEmptyArrays: true } },
       {
         $project: {
           playerId: '$_id',
@@ -99,7 +99,7 @@ export class StatsService {
           pipeline: [{ $project: { firstName: 1, lastName: 1, jerseyNumber: 1, photo: 1, position: 1 } }],
         },
       },
-      { $unwind: { path: '$player', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$player', preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: 'teams',
@@ -109,7 +109,7 @@ export class StatsService {
           pipeline: [{ $project: { name: 1, shortName: 1, logo: 1 } }],
         },
       },
-      { $unwind: { path: '$team', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$team', preserveNullAndEmptyArrays: true } },
       {
         $project: {
           playerId: '$_id',
@@ -152,7 +152,7 @@ export class StatsService {
           pipeline: [{ $project: { firstName: 1, lastName: 1, jerseyNumber: 1, photo: 1, position: 1 } }],
         },
       },
-      { $unwind: { path: '$player', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$player', preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: 'teams',
@@ -162,7 +162,7 @@ export class StatsService {
           pipeline: [{ $project: { name: 1, shortName: 1 } }],
         },
       },
-      { $unwind: { path: '$team', preserveNullAndEmpty: true } },
+      { $unwind: { path: '$team', preserveNullAndEmptyArrays: true } },
       {
         $project: {
           playerId: '$_id', playerName: 1, count: 1, player: 1, teamId: 1, teamName: '$team.name',

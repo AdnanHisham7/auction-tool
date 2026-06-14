@@ -16,6 +16,7 @@ export interface IAuction extends Document {
     categoryLimits?: Map<string, number>;
   };
   playerSlots: Array<{
+    toObject(): any;
     playerId: mongoose.Types.ObjectId;
     order: number;
     status: PlayerAuctionStatus;
