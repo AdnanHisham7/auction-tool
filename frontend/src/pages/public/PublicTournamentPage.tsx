@@ -532,8 +532,10 @@ export const PublicTournamentPage: React.FC = () => {
         </div>
 
         {/* Identity row wrapped with z-15 to stay above the backdrop image elements */}
-        <div className="flex items-end gap-4 mb-6 flex-wrap md:flex-nowrap relative z-10 max-w-[70%] sm:max-w-full">
-          <div className="w-24 h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
+        <div className="relative z-10 mb-6 flex flex-col items-center text-center gap-4 w-full pr-0 md:flex-row md:items-end md:text-left md:gap-5 md:pr-48">
+  
+          {/* Tournament Logo Container */}
+          <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
             <img 
               src={t.logo || '/default-logo.jpg'} 
               className="w-full h-full object-contain rounded-2xl" 
@@ -543,12 +545,16 @@ export const PublicTournamentPage: React.FC = () => {
               }}
             />
           </div>
-          <div className="min-w-0 pb-1 flex-1">
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="text-[10px] text-volt-400 font-semibold uppercase tracking-widest bg-volt-400/10 px-2 py-0.5 rounded-full border border-volt-400/20">
+
+          {/* Text Content Area */}
+          <div className="min-w-0 flex-1 w-full">
+            
+            {/* Badges Layout Row */}
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-2 md:justify-start">
+              <span className="text-[10px] text-volt-400 font-semibold uppercase tracking-widest bg-volt-400/10 px-2.5 py-0.5 rounded-full border border-volt-400/20 whitespace-nowrap">
                 {FORMAT_LABEL[t.format] || t.format}
               </span>
-              <span className={clsx('text-[10px] font-semibold px-2 py-0.5 rounded-full border', {
+              <span className={clsx('text-[10px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap', {
                 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20': t.status === 'ongoing',
                 'bg-blue-500/15 text-blue-400 border-blue-500/20': t.status === 'registration_open',
                 'bg-amber-500/15 text-amber-400 border-amber-500/20': t.status === 'completed',
@@ -557,11 +563,27 @@ export const PublicTournamentPage: React.FC = () => {
                 {t.status?.replace(/_/g, ' ')}
               </span>
             </div>
-            <h1 className="font-black text-2xl md:text-4xl text-white uppercase leading-tight tracking-tight break-words">{t.name}</h1>
-            <div className="flex items-center gap-3 mt-1.5 text-xs text-slate-400">
-              {t.venue && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{t.venue}</span>}
-              {t.startDate && <span>{format(new Date(t.startDate), 'MMM d')} – {t.endDate ? format(new Date(t.endDate), 'MMM d, yyyy') : '?'}</span>}
+
+            {/* Tournament Title */}
+            <h1 className="font-black text-2xl md:text-4xl text-white uppercase leading-tight tracking-tight break-words max-w-full">
+              {t.name}
+            </h1>
+
+            {/* Metadata Subtitle Row */}
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-2 text-xs text-slate-400 md:justify-start">
+              {t.venue && (
+                <span className="flex items-center gap-1.5 min-w-0 max-w-full">
+                  <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="truncate">{t.venue}</span>
+                </span>
+              )}
+              {t.startDate && (
+                <span className="whitespace-nowrap bg-white/5 px-2 py-0.5 rounded text-[11px] md:bg-transparent md:p-0 md:text-xs">
+                  {format(new Date(t.startDate), 'MMM d')} – {t.endDate ? format(new Date(t.endDate), 'MMM d, yyyy') : '?'}
+                </span>
+              )}
             </div>
+
           </div>
         </div>
 
@@ -698,21 +720,28 @@ export const PublicTournamentPage: React.FC = () => {
           <div className="space-y-5 pb-16">
             <div className="flex gap-3 flex-wrap">
               <select
-                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40"
+                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40 bg-[#0a0f14]"
                 value={filterStage}
                 onChange={e => setFilterStage(e.target.value)}
               >
-                <option value="">All Stages</option>
-                {allStages?.map(s => <option key={s} value={s}>{STAGE_LABEL[s] || s}</option>)}
+                <option value="" className="bg-[#0a0f14] text-white">All Stages</option>
+                {allStages?.map(s => (
+                  <option key={s} value={s} className="bg-[#0a0f14] text-white">
+                    {STAGE_LABEL[s] || s}
+                  </option>
+                ))}
               </select>
+
               <select
-                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40"
+                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40 bg-[#0a0f14]"
                 value={filterStatus}
                 onChange={e => setFilterStatus(e.target.value)}
               >
-                <option value="">All Statuses</option>
+                <option value="" className="bg-[#0a0f14] text-white">All Statuses</option>
                 {['scheduled', 'live', 'completed', 'postponed', 'cancelled'].map(s => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s} className="bg-[#0a0f14] text-white uppercase">
+                    {s}
+                  </option>
                 ))}
               </select>
             </div>
