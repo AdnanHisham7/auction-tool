@@ -79,23 +79,25 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
           { value: 'round_robin', label: 'Round Robin / League' },
           { value: 'hybrid', label: 'Hybrid Format' },
         ]} {...register('format')} />
-        <div className="grid grid-cols-2 gap-4">
+        
+        {/* Responsive Grid layouts within Modals */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input label="Max Teams" type="number" error={errors.maxTeams?.message} {...register('maxTeams', { valueAsNumber: true })} />
           <Input label="Venue" placeholder="City Stadium" {...register('venue')} />
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Registration Deadline" type="date" error={errors.registrationDeadline?.message} {...register('registrationDeadline')} />
           <Input label="Start Date" type="date" error={errors.startDate?.message} {...register('startDate')} />
           <Input label="End Date" type="date" error={errors.endDate?.message} {...register('endDate')} />
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Entry Fee" type="number" placeholder="0" {...register('entryFee', { valueAsNumber: true })} />
           <Input label="Prize Pool" type="number" placeholder="0" {...register('prizePool', { valueAsNumber: true })} />
           <Select label="Currency" options={[{ value: 'INR', label: 'INR ₹' }, { value: 'USD', label: 'USD $' }]} {...register('currency')} />
         </div>
-        <div className="flex gap-3 pt-2">
-          <Button type="submit" isLoading={isLoading} className="flex-1">Create Tournament</Button>
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
+          <Button type="submit" isLoading={isLoading} className="w-full sm:flex-1">Create Tournament</Button>
         </div>
       </form>
     </Modal>
@@ -126,25 +128,25 @@ export const TournamentsPage: React.FC = () => {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex items-start justify-between">
+    <div className="space-y-6 animate-fade-in px-4 sm:px-0">
+      <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
         <div>
           <p className="section-title mb-1">Competition</p>
           <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Tournaments</h1>
           <p className="text-sm text-slate-500 mt-0.5">{tournaments.length} tournaments</p>
         </div>
         {(user?.role === 'association' || user?.role === 'super_admin') && (
-          <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowCreate(true)}>New Tournament</Button>
+          <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowCreate(true)} className="w-full sm:w-auto">New Tournament</Button>
         )}
       </div>
 
-      <Card className="p-4 flex flex-wrap gap-3">
-        <input className="input flex-1 min-w-48" placeholder="Search tournaments..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="input min-w-40" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+      <Card className="p-4 flex flex-col sm:flex-row flex-wrap gap-3">
+        <input className="input w-full sm:flex-1 min-w-0 sm:min-w-48" placeholder="Search tournaments..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="input w-full sm:w-auto sm:min-w-40" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
           <option value="">All Statuses</option>
           {Object.entries(statusLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-        <select className="input min-w-40" value={filterFormat} onChange={(e) => setFilterFormat(e.target.value)}>
+        <select className="input w-full sm:w-auto sm:min-w-40" value={filterFormat} onChange={(e) => setFilterFormat(e.target.value)}>
           <option value="">All Formats</option>
           {Object.entries(formatLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -158,7 +160,7 @@ export const TournamentsPage: React.FC = () => {
           action={(user?.role === 'association') ? <Button onClick={() => setShowCreate(true)}>Create Tournament</Button> : undefined}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {tournaments.map((t) => (
             <Card key={t._id} className="overflow-hidden cursor-pointer group" hover glow onClick={() => navigate(`/tournaments/${t._id}`)}>
               <div className="h-28 bg-gradient-to-br from-pitch-600 to-pitch-800 relative overflow-hidden">
@@ -238,7 +240,7 @@ export const TournamentDetailPage: React.FC = () => {
     } catch (err: any) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
-  if (loading) return <div className="space-y-4"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
+  if (loading) return <div className="space-y-4 px-4 sm:px-0"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
   if (!tournament) return <EmptyState icon="❌" title="Tournament not found" />;
 
   const tabs = [
@@ -252,26 +254,30 @@ export const TournamentDetailPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="relative rounded-2xl overflow-hidden">
+    <div className="space-y-6 animate-fade-in px-4 sm:px-0">
+      
+      {/* 1. HERO BANNER - Shifted layout mechanics for Mobile */}
+      <div className="relative rounded-2xl overflow-hidden min-h-[16rem] md:min-h-0 md:h-48">
         {tournament.banner
-          ? <img src={tournament.banner} alt={tournament.name} className="w-full h-48 object-cover" />
-          : <div className="w-full h-48 bg-gradient-to-br from-pitch-700 to-pitch-800 flex items-center justify-center"><Trophy className="w-20 h-20 text-white/10" /></div>
+          ? <img src={tournament.banner} alt={tournament.name} className="absolute inset-0 w-full h-full object-cover" />
+          : <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-pitch-700 to-pitch-800 flex items-center justify-center"><Trophy className="w-20 h-20 text-white/10" /></div>
         }
-        <div className="absolute inset-0 bg-gradient-to-t from-pitch-900 via-pitch-900/60 to-transparent" />
-        <div className="absolute bottom-0 left-0 right-0 p-6 flex items-end justify-between">
+        <div className="absolute inset-0 bg-gradient-to-t from-pitch-900 via-pitch-900/80 to-transparent md:via-pitch-900/60" />
+        
+        {/* Changed from items-end to items-start/flex-col on mobile */}
+        <div className="absolute inset-0 p-4 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4 justify-end">
           <div>
-            <Badge variant={statusColor[tournament.status] || 'gray'} dot className="mb-2">{statusLabel[tournament.status]}</Badge>
-            <h1 className="font-display font-black text-white text-4xl uppercase tracking-tight leading-none">{tournament.name}</h1>
-            <p className="text-slate-400 mt-1">{formatLabel[tournament.format]} · {(tournament.associationId as any)?.name}</p>
+            <Badge variant={statusColor[tournament.status] || 'gray'} dot className="mb-2 w-fit">{statusLabel[tournament.status]}</Badge>
+            <h1 className="font-display font-black text-white text-2xl sm:text-4xl uppercase tracking-tight leading-tight md:leading-none">{tournament.name}</h1>
+            <p className="text-slate-400 text-xs sm:text-sm mt-1">{formatLabel[tournament.format]} · {(tournament.associationId as any)?.name}</p>
           </div>
-          <div className="flex items-center gap-2">
-            {/* Public page link — anyone with this URL can view full tournament details without logging in */}
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {tournament.slug && (
               <Button
                 variant="secondary"
                 size="sm"
                 icon={<Share2 className="w-4 h-4" />}
+                className="flex-1 md:flex-none justify-center"
                 onClick={() => {
                   const url = `${window.location.origin}/t/${tournament.slug}`;
                   navigator.clipboard?.writeText(url).then(() => toast.success('Public link copied!')).catch(() => {});
@@ -282,61 +288,65 @@ export const TournamentDetailPage: React.FC = () => {
               </Button>
             )}
             {tournament.qrCodeUrl && (
-              <Button variant="secondary" size="sm" icon={<QrCode className="w-4 h-4" />} onClick={() => setShowQR(true)}>QR Code</Button>
+              <Button variant="secondary" size="sm" icon={<QrCode className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => setShowQR(true)}>QR Code</Button>
             )}
             {isAdmin && (
-              <Button variant="secondary" size="sm" icon={<Edit className="w-4 h-4" />} onClick={() => navigate(`/tournaments/${id}/edit`)}>Edit</Button>
+              <Button variant="secondary" size="sm" icon={<Edit className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => navigate(`/tournaments/${id}/edit`)}>Edit</Button>
             )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {/* 2. STAT CARDS GRID - Configured grid breakouts */}
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Registered Teams" value={`${tournament.registeredTeams}/${tournament.maxTeams}`} icon={<Shield className="w-5 h-5" />} color="volt" />
         <StatCard label="Total Players" value={stats?.stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
         <StatCard label="Start Date" value={format(new Date(tournament.startDate), 'MMM d')} icon={<Calendar className="w-5 h-5" />} color="field" />
         <StatCard label="Prize Pool" value={tournament.prizePool ? `₹${(tournament.prizePool / 1000).toFixed(0)}K` : 'TBD'} icon={<Trophy className="w-5 h-5" />} color="gold" />
       </div>
 
+      {/* 3. ADMIN ACTION CARD - Made flex properties warp vertically */}
       {isAdmin && (
         <Card className="p-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="section-title mb-1">Tournament Status</p>
               <p className="text-sm text-slate-300">Current: <span className="text-volt-400 font-semibold">{statusLabel[tournament.status]}</span></p>
             </div>
-            <div className="flex gap-2 flex-wrap">
-              {tournament.status === 'draft' && <Button size="sm" onClick={() => updateStatus('registration_open')}>Open Registration</Button>}
-              {tournament.status === 'registration_open' && <Button size="sm" onClick={() => updateStatus('registration_closed')}>Close Registration</Button>}
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+              {tournament.status === 'draft' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_open')}>Open Registration</Button>}
+              {tournament.status === 'registration_open' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_closed')}>Close Registration</Button>}
               {tournament.status === 'registration_closed' && (
                 <>
                   {!tournament.auctionId
-                    ? <Button size="sm" onClick={() => setShowSetupAuction(true)}>Setup Auction</Button>
-                    : <Button size="sm" onClick={() => setActiveTab('auction')}>Manage Auction</Button>
+                    ? <Button size="sm" className="w-full sm:w-auto" onClick={() => setShowSetupAuction(true)}>Setup Auction</Button>
+                    : <Button size="sm" className="w-full sm:w-auto" onClick={() => setActiveTab('auction')}>Manage Auction</Button>
                   }
-                  <Button size="sm" variant="secondary" onClick={() => updateStatus('fixture_generation')}>Skip to Fixtures</Button>
+                  <Button size="sm" variant="secondary" className="w-full sm:w-auto" onClick={() => updateStatus('fixture_generation')}>Skip to Fixtures</Button>
                 </>
               )}
               {['auction_pending', 'auction_active'].includes(tournament.status) && tournament.auctionId && (
-                <Button size="sm" onClick={() => setActiveTab('auction')}>Go to Auction Room</Button>
+                <Button size="sm" className="w-full sm:w-auto" onClick={() => setActiveTab('auction')}>Go to Auction Room</Button>
               )}
               {tournament.status === 'fixture_generation' && (
                 <>
-                  <Button size="sm" onClick={() => { setActiveTab('fixtures'); navigate('/fixtures'); }}>Generate Fixtures</Button>
-                  <Button size="sm" variant="secondary" onClick={() => updateStatus('ongoing')}>Start Tournament</Button>
+                  <Button size="sm" className="w-full sm:w-auto" onClick={() => { setActiveTab('fixtures'); navigate('/fixtures'); }}>Generate Fixtures</Button>
+                  <Button size="sm" variant="secondary" className="w-full sm:w-auto" onClick={() => updateStatus('ongoing')}>Start Tournament</Button>
                 </>
               )}
-              {tournament.status === 'ongoing' && <Button size="sm" onClick={() => updateStatus('completed')}>Complete</Button>}
+              {tournament.status === 'ongoing' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('completed')}>Complete</Button>}
               {!['completed', 'cancelled'].includes(tournament.status) && (
-                <Button size="sm" variant="danger" onClick={() => updateStatus('cancelled')}>Cancel</Button>
+                <Button size="sm" variant="danger" className="w-full sm:w-auto" onClick={() => updateStatus('cancelled')}>Cancel</Button>
               )}
             </div>
           </div>
         </Card>
       )}
 
+      {/* Your built-in <Tabs /> component should handle overflow internal styling (like using horizontal scroll wrappers) */}
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
+      {/* 4. OVERVIEW CARDS - Stack grids cleanly */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card className="p-5">
@@ -350,9 +360,9 @@ export const TournamentDetailPage: React.FC = () => {
                 ['Venue', tournament.venue || 'TBD'],
                 ['Entry Fee', tournament.entryFee ? `₹${tournament.entryFee.toLocaleString()}` : 'Free'],
               ].map(([k, v]) => (
-                <div key={k as string} className="flex items-center justify-between">
-                  <dt className="text-xs text-slate-500">{k}</dt>
-                  <dd className="text-sm font-semibold text-white">{v}</dd>
+                <div key={k as string} className="flex items-center justify-between gap-2">
+                  <dt className="text-xs text-slate-500 shrink-0">{k}</dt>
+                  <dd className="text-sm font-semibold text-white text-right truncate max-w-[65%]">{v}</dd>
                 </div>
               ))}
             </dl>
@@ -373,7 +383,7 @@ export const TournamentDetailPage: React.FC = () => {
             {tournament.description && (
               <div className="mt-4 pt-4 border-t border-white/5">
                 <p className="text-xs text-slate-500 mb-2">Description</p>
-                <p className="text-sm text-slate-300">{tournament.description}</p>
+                <p className="text-sm text-slate-300 break-words">{tournament.description}</p>
               </div>
             )}
           </Card>
@@ -388,13 +398,14 @@ export const TournamentDetailPage: React.FC = () => {
       {activeTab === 'fixtures' && id && <FixturesTab tournamentId={id} isAdmin={isAdmin} />}
       {activeTab === 'standings' && id && <StandingsTab tournamentId={id} />}
 
+      {/* QR MODAL - Centered wrapper configurations */}
       <Modal isOpen={showQR} onClose={() => setShowQR(false)} title="Tournament QR Code" size="sm">
-        <div className="text-center space-y-4">
+        <div className="text-center space-y-4 px-2">
           <p className="text-sm text-slate-400">Share this QR code for player registration</p>
-          <div className="bg-white p-4 rounded-xl inline-block">
-            <QRCode value={`${window.location.origin}/register/${tournament.slug}`} size={200} />
+          <div className="bg-white p-4 rounded-xl inline-block max-w-full">
+            <QRCode value={`${window.location.origin}/register/${tournament.slug}`} size={180} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
           </div>
-          <p className="text-xs text-slate-500 font-mono">{window.location.origin}/register/{tournament.slug}</p>
+          <p className="text-xs text-slate-500 font-mono break-all bg-pitch-900 p-2 rounded border border-white/5">{window.location.origin}/register/{tournament.slug}</p>
           <Button onClick={() => {
             const link = document.createElement('a');
             link.download = `${tournament.slug}-qr.png`;
@@ -410,7 +421,6 @@ export const TournamentDetailPage: React.FC = () => {
         tournamentId={id!}
         tournamentName={tournament.name}
         onSuccess={(auctionId) => {
-          // Optionally redirect to the auction room
           navigate(`/auctions/${auctionId}`);
         }}
       />

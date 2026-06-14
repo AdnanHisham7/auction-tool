@@ -307,12 +307,23 @@ const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standin
 );
 
 // Tournament Bracket visual
+
 const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[] }> = ({
   matchesByStage, allStages,
 }) => {
   const knockoutStages = allStages
     .filter(s => s !== 'group_stage' && s !== 'league')
     .sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b));
+
+  // State to manage the active stage for mobile view tabs
+  const [activeStage, setActiveStage] = useState<string>('');
+
+  // Set initial active stage once stages are loaded
+  useEffect(() => {
+    if (knockoutStages.length > 0 && !activeStage) {
+      setActiveStage(knockoutStages[0]);
+    }
+  }, [knockoutStages, activeStage]);
 
   if (knockoutStages.length === 0) return null;
 
@@ -321,9 +332,43 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
       <h2 className="font-black text-white text-xl uppercase mb-4 flex items-center gap-2">
         <Trophy className="w-5 h-5 text-volt-400" /> Tournament Bracket
       </h2>
-      <div className="overflow-x-auto pb-4">
+
+      {/* 1. MOBILE RESPONSIVE TABS (Visible only on small screens) */}
+      <div className="flex md:hidden border-b border-white/10 mb-4 overflow-x-auto no-scrollbar whitespace-nowrap">
+        {knockoutStages.map((stage) => (
+          <button
+            key={stage}
+            onClick={() => setActiveStage(stage)}
+            className={`flex-1 py-2.5 px-4 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center min-w-[120px] ${
+              activeStage === stage
+                ? 'text-volt-400 border-volt-400'
+                : 'text-slate-400 border-transparent hover:text-white'
+            }`}
+          >
+            {STAGE_LABEL[stage] || stage}
+          </button>
+        ))}
+      </div>
+
+      {/* 2. MOBILE MATCH VIEW (Shows only the selected stage's matches) */}
+      <div className="block md:hidden">
+        {activeStage && (
+          <div className="space-y-3">
+            {(matchesByStage[activeStage] || []).length > 0 ? (
+              (matchesByStage[activeStage] || []).map((match: any) => (
+                <MatchCard key={match._id} match={match} />
+              ))
+            ) : (
+              <p className="text-sm text-slate-500 text-center py-4">No matches scheduled</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 3. DESKTOP BRACKET VIEW (Hidden on mobile, falls back to horizontal layout) */}
+      <div className="hidden md:block overflow-x-auto pb-4">
         <div className="flex gap-6 min-w-max">
-          {knockoutStages.map(stage => (
+          {knockoutStages.map((stage) => (
             <div key={stage} className="flex flex-col gap-4" style={{ minWidth: 280 }}>
               <p className="text-xs font-black uppercase tracking-widest text-center text-slate-400 pb-1 border-b border-white/5">
                 {STAGE_LABEL[stage] || stage}

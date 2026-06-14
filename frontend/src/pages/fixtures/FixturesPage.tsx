@@ -455,7 +455,7 @@ const EnterResultModal: React.FC<{
                     <div className="flex gap-1">
                       <input type="number" min={1} max={120} className="input text-xs w-full" placeholder="Min" value={event.minute}
                         onChange={e => updateEvent(i, { minute: Number(e.target.value) })} />
-                      <input type="number" min={1} max={15} className="input text-xs w-12" placeholder="+'"
+                      <input type="number" min={1} max={15} className="input text-xs w-full" placeholder="+'"
                         value={event.extraMinute ?? ''}
                         onChange={e => updateEvent(i, { extraMinute: e.target.value ? Number(e.target.value) : undefined })} />
                     </div>

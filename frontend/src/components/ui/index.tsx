@@ -332,7 +332,6 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({ value, max = 100, colo
   );
 };
 
-// ===================== Tabs =====================
 interface TabsProps {
   tabs: Array<{ id: string; label: string; icon?: React.ReactNode; count?: number }>;
   activeTab: string;
@@ -340,27 +339,38 @@ interface TabsProps {
 }
 
 export const Tabs: React.FC<TabsProps> = ({ tabs, activeTab, onChange }) => (
-  <div className="flex gap-1 bg-pitch-800 rounded-xl p-1 border border-white/5">
-    {tabs.map((tab) => (
-      <button
-        key={tab.id}
-        onClick={() => onChange(tab.id)}
-        className={clsx(
-          'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 flex-1 justify-center',
-          activeTab === tab.id
-            ? 'bg-volt-400 text-pitch-900'
-            : 'text-slate-400 hover:text-white hover:bg-white/5'
-        )}
-      >
-        {tab.icon}
-        {tab.label}
-        {tab.count !== undefined && (
-          <span className={clsx('text-xs rounded-full px-1.5 py-0.5', activeTab === tab.id ? 'bg-pitch-900/30' : 'bg-white/10')}>
-            {tab.count}
-          </span>
-        )}
-      </button>
-    ))}
+  <div className="overflow-x-auto overflow-y-hidden -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
+    <div className="flex gap-1 bg-pitch-800 rounded-xl p-1 border border-white/5 min-w-max sm:min-w-0 sm:w-full">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          onClick={() => onChange(tab.id)}
+          className={clsx(
+            /* Changed `flex-1` to `sm:flex-1` so tabs expand naturally on desktop 
+              but remain dynamic and readable on mobile without squishing text.
+              Added `whitespace-nowrap` to prevent tab words from breaking onto new lines.
+            */
+            'flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 sm:flex-1 justify-center whitespace-nowrap',
+            activeTab === tab.id
+              ? 'bg-volt-400 text-pitch-900 shadow-sm'
+              : 'text-slate-400 hover:text-white hover:bg-white/5'
+          )}
+        >
+          {tab.icon}
+          {tab.label}
+          {tab.count !== undefined && (
+            <span 
+              className={clsx(
+                'text-xs rounded-full px-1.5 py-0.5 font-bold', 
+                activeTab === tab.id ? 'bg-pitch-900/20 text-pitch-900' : 'bg-white/10 text-slate-300'
+              )}
+            >
+              {tab.count}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
   </div>
 );
 
