@@ -45,12 +45,25 @@ export const LoginPage: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4">
-            <Trophy className="w-8 h-8 text-pitch-900" />
+        <div className="text-center mb-8 flex flex-col items-center">
+          {/* Premium Brand Logo Wrapper */}
+          <div className="w-16 h-16 md:w-20 md:h-20 mb-3 flex items-center justify-center select-none pointer-events-none">
+            <img 
+              src="/logo.png" 
+              alt="Noxphere Logo" 
+              className="w-full h-full object-contain filter drop-shadow-[0_4px_15px_rgba(255,255,255,0.05)]"
+            />
           </div>
-          <h1 className="font-display text-4xl font-black text-white uppercase tracking-tight">Noxphere</h1>
-          <p className="text-slate-500 mt-1 text-sm">Tournament & Auction Management</p>
+          
+          {/* Brand Name Typography */}
+          <h1 className="font-display text-3xl md:text-4xl font-black text-volt-400 uppercase tracking-tight leading-none">
+            Noxphere
+          </h1>
+          
+          {/* Brand Metadata Subtitle */}
+          <p className="text-slate-500 font-medium text-xs tracking-wider uppercase mt-2">
+            Tournament & Auction Management
+          </p>
         </div>
 
         <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">

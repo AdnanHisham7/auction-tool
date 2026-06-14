@@ -80,12 +80,23 @@ export const AppLayout: React.FC = () => {
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-volt-400 flex items-center justify-center flex-shrink-0">
-            <span className="text-pitch-900 font-display font-black text-sm">FP</span>
+          {/* Compact Brand Logo Container */}
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 select-none pointer-events-none">
+            <img 
+              src="/logo.png" 
+              alt="Noxphere Logo" 
+              className="w-full h-full object-contain filter drop-shadow-[0_2px_8px_rgba(255,255,255,0.05)]"
+            />
           </div>
+          
+          {/* Brand Text Elements */}
           <div>
-            <p className="font-display font-black text-white text-lg leading-none tracking-tight">NOXPHERE</p>
-            <p className="text-[10px] text-slate-500 uppercase tracking-widest">Management System</p>
+            <p className="font-display font-black text-white text-lg leading-none tracking-tight">
+              NOXPHERE
+            </p>
+            <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">
+              Management System
+            </p>
           </div>
         </div>
       </div>
