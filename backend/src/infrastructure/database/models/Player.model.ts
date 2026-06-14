@@ -34,6 +34,16 @@ export interface IPlayer extends Document {
   bio?: string;
   isActive: boolean;
   isDeleted: boolean;
+  matchStats: {
+    goals: number;
+    assists: number;
+    ownGoals: number;
+    yellowCards: number;
+    redCards: number;
+    penaltyGoals: number;
+    penaltyMissed: number;
+    matchesPlayed: number;
+  };
 }
 
 const PlayerSchema = new Schema<IPlayer>(
@@ -80,6 +90,16 @@ const PlayerSchema = new Schema<IPlayer>(
     bio: { type: String },
     isActive: { type: Boolean, default: true },
     isDeleted: { type: Boolean, default: false },
+    matchStats: {
+      goals:         { type: Number, default: 0 },
+      assists:       { type: Number, default: 0 },
+      ownGoals:      { type: Number, default: 0 },
+      yellowCards:   { type: Number, default: 0 },
+      redCards:      { type: Number, default: 0 },
+      penaltyGoals:  { type: Number, default: 0 },
+      penaltyMissed: { type: Number, default: 0 },
+      matchesPlayed: { type: Number, default: 0 },
+    },
   },
   { timestamps: true }
 );

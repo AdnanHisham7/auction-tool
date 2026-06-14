@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { MatchModel } from '../../infrastructure/database/models/Match.model';
 import { TeamModel } from '../../infrastructure/database/models/Match.model';
+import { PlayerModel } from '../../infrastructure/database/models/Player.model';
 import { AppError } from '../../utils/response';
 
 /**
@@ -310,9 +311,8 @@ export class StatsService {
     const topCsTeam = topCsTeamId ? await TeamModel.findById(topCsTeamId).select('name logo').lean() : null;
 
     // Find GK of that team
-    const Player = mongoose.model('Player') as any;
     const goldenGloveCandidate = topCsTeamId
-      ? await Player.findOne({ teamId: topCsTeamId, position: 'GK', isDeleted: false })
+      ? await PlayerModel.findOne({ teamId: topCsTeamId, position: 'GK', isDeleted: false })
           .select('firstName lastName photo jerseyNumber')
           .lean()
       : null;
@@ -387,9 +387,8 @@ export class StatsService {
       }
     }
 
-    const Player = mongoose.model('Player') as any;
-    const player = await Player.findById(playerId)
-      .select('firstName lastName jerseyNumber position category photo teamId')
+    const player = await PlayerModel.findById(playerId)
+      .select('firstName lastName jerseyNumber position category photo teamId matchStats')
       .populate('teamId', 'name shortName logo primaryColor')
       .lean();
 

@@ -1,6 +1,7 @@
 import { MatchModel } from '../../infrastructure/database/models/Match.model';
 import { TeamModel } from '../../infrastructure/database/models/Match.model';
 import { TournamentModel } from '../../infrastructure/database/models/Tournament.model';
+import { PlayerModel } from '../../infrastructure/database/models/Player.model';
 import { AppError } from '../../utils/response';
 import { addDays } from 'date-fns';
 import mongoose from 'mongoose';
@@ -603,39 +604,59 @@ export class FixtureService {
   }
 
   private static async processMatchEvents(events: any[], tournamentId: string) {
-    const PlayerStatModel = mongoose.model('PlayerStat') as any;
-    const PlayerModel = mongoose.model('Player') as any;
+    // PlayerModel is imported at top of file
+
+    // Track which players we've already counted matchesPlayed for in this batch
+    const matchesPlayedCounted = new Set<string>();
 
     for (const event of events) {
-      if (!event.playerId) continue;
+      // ── Primary player ──────────────────────────────────────────────────────
+      if (event.playerId) {
+        const pid = event.playerId.toString();
+        const inc: Record<string, number> = {};
 
-      // Increment matchesPlayed once per player per match (tracked by first event of that player)
-      const update: Record<string, number> = {};
+        // Only increment matchesPlayed once per player per result-save
+        if (!matchesPlayedCounted.has(pid)) {
+          inc['matchStats.matchesPlayed'] = 1;
+          matchesPlayedCounted.add(pid);
+        }
 
-      if (event.type === 'goal' || event.type === 'penalty_goal') {
-        update['stats.goals'] = 1;
-      } else if (event.type === 'own_goal') {
-        update['stats.ownGoals'] = 1;
-      } else if (event.type === 'yellow_card') {
-        update['stats.yellowCards'] = 1;
-      } else if (event.type === 'red_card' || event.type === 'yellow_red_card') {
-        update['stats.redCards'] = 1;
+        if (event.type === 'goal') {
+          inc['matchStats.goals'] = 1;
+        } else if (event.type === 'penalty_goal') {
+          inc['matchStats.goals'] = 1;
+          inc['matchStats.penaltyGoals'] = 1;
+        } else if (event.type === 'own_goal') {
+          inc['matchStats.ownGoals'] = 1;
+        } else if (event.type === 'yellow_card') {
+          inc['matchStats.yellowCards'] = 1;
+        } else if (event.type === 'red_card' || event.type === 'yellow_red_card') {
+          inc['matchStats.redCards'] = 1;
+        } else if (event.type === 'penalty_missed') {
+          inc['matchStats.penaltyMissed'] = 1;
+        }
+
+        if (Object.keys(inc).length > 0) {
+          await PlayerModel.findByIdAndUpdate(event.playerId, { $inc: inc }).catch(() => {
+            // Silently ignore if player ID is invalid/not found — don't fail the result save
+          });
+        }
       }
 
-      if (event.secondaryPlayerId && (event.type === 'goal' || event.type === 'penalty_goal')) {
-        await PlayerStatModel.findOneAndUpdate(
-          { playerId: event.secondaryPlayerId, tournamentId },
-          { $inc: { 'stats.assists': 1 } },
-          { upsert: true }
-        );
-      }
+      // ── Secondary player (assist / player coming on in sub) ─────────────────
+      if (
+        event.secondaryPlayerId &&
+        (event.type === 'goal' || event.type === 'penalty_goal')
+      ) {
+        const sid = event.secondaryPlayerId.toString();
+        const inc: Record<string, number> = { 'matchStats.assists': 1 };
 
-      if (Object.keys(update).length > 0) {
-        await PlayerStatModel.findOneAndUpdate(
-          { playerId: event.playerId, tournamentId },
-          { $inc: update },
-          { upsert: true }
-        );
+        if (!matchesPlayedCounted.has(sid)) {
+          inc['matchStats.matchesPlayed'] = 1;
+          matchesPlayedCounted.add(sid);
+        }
+
+        await PlayerModel.findByIdAndUpdate(event.secondaryPlayerId, { $inc: inc }).catch(() => {});
       }
     }
   }
@@ -697,8 +718,6 @@ export class FixtureService {
   static async getPlayersForMatch(matchId: string) {
     const match = await MatchModel.findById(matchId).lean();
     if (!match) throw new AppError('Match not found', 404);
-
-    const PlayerModel = mongoose.model('Player') as any;
 
     const [homePlayers, awayPlayers] = await Promise.all([
       PlayerModel.find({ teamId: match.homeTeamId, isDeleted: false, isActive: true })
