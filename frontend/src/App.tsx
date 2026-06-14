@@ -12,11 +12,12 @@ import { TournamentsPage, TournamentDetailPage } from './pages/tournaments/Tourn
 import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
+import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
-import { Search, ArrowUp, ArrowDown } from 'lucide-react'; // Added search icon
+import { Search, ArrowUp, ArrowDown } from 'lucide-react';
 import { auctionApi } from './services/api';
 
 // ======================== Protected Route ========================
@@ -35,7 +36,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> 
   return <>{children}</>;
 };
 
-// ======================== Auth Guard (redirect if logged in) ========================
+// ======================== Auth Guard ========================
 const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useSelector((s: RootState) => s.auth);
   if (isAuthenticated) return <Navigate to="/dashboard" replace />;
@@ -43,42 +44,26 @@ const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 // ======================== App Initializer ========================
-// This runs once on cold start (page load / refresh).
-// It ALWAYS calls fetchMeThunk when a stored token exists so that:
-//   1. The token is validated against the server before any page renders
-//   2. The user object is fully hydrated in the store
-//   3. If the token is expired/invalid the user is logged out cleanly
-//      instead of firing 401s on every page component simultaneously
 const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const dispatch = useDispatch<AppDispatch>();
   const { isAuthenticated, accessToken } = useSelector((s: RootState) => s.auth);
   const [initializing, setInitializing] = React.useState(true);
-  // Track whether this is the very first mount so we don't re-run on
-  // every login navigation (login already sets user in the store).
   const hasInitialized = React.useRef(false);
 
   useEffect(() => {
-    // Only run once per app lifecycle
     if (hasInitialized.current) return;
     hasInitialized.current = true;
 
     if (isAuthenticated && accessToken) {
-      // Validate the stored token and refresh user data.
-      // If the token is expired the interceptor will refresh it;
-      // if that also fails, logout() will be dispatched and the user
-      // is redirected to /login — no 401 storm.
       dispatch(fetchMeThunk())
         .unwrap()
-        .catch(() => {
-          // fetchMeThunk failed even after interceptor retry → force logout
-          dispatch(logout());
-        })
+        .catch(() => { dispatch(logout()); })
         .finally(() => setInitializing(false));
     } else {
       setInitializing(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Intentionally empty – runs once on mount only
+  }, []);
 
   if (initializing) {
     return (
@@ -102,7 +87,7 @@ const AppRouter: React.FC = () => {
     <BrowserRouter>
       <AppInitializer>
         <Routes>
-          {/* Public routes */}
+          {/* ─── Fully public routes (no auth required) ─── */}
           <Route path="/login" element={<AuthGuard><LoginPage /></AuthGuard>} />
           <Route path="/register" element={<AuthGuard><RegisterPage /></AuthGuard>} />
           <Route path="/register/:slug" element={<PublicRegistrationPage />} />
@@ -110,7 +95,17 @@ const AppRouter: React.FC = () => {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-          {/* Protected app routes */}
+          {/*
+           * PUBLIC TOURNAMENT PAGE
+           * Accessible at: /t/:slug
+           * No authentication required — anyone with the link can view this.
+           * Shows: tournament info, all fixtures (by stage), group standings,
+           *        knockout bracket (with TBD slots), top scorers & assists,
+           *        full match events timeline.
+           */}
+          <Route path="/t/:slug" element={<PublicTournamentPage />} />
+
+          {/* ─── Protected app routes ─── */}
           <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
@@ -147,7 +142,8 @@ const AppRouter: React.FC = () => {
   );
 };
 
-// ======================== Stub pages for routes ========================
+// ======================== Stub pages ========================
+
 const VerifyEmailPage: React.FC = () => {
   const [status, setStatus] = React.useState<'loading' | 'success' | 'error'>('loading');
   const location = useLocation();
@@ -198,7 +194,7 @@ const ForgotPasswordPage: React.FC = () => {
       await authApi.forgotPassword(email);
       setSent(true);
     } catch {
-      setSent(true); // Don't reveal if email exists
+      setSent(true);
     } finally {
       setLoading(false);
     }
@@ -243,7 +239,6 @@ const ResetPasswordPage: React.FC = () => {
   const [confirm, setConfirm] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [done, setDone] = React.useState(false);
-
   const token = new URLSearchParams(location.search).get('token') || '';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -363,7 +358,6 @@ const TournamentEditPage: React.FC = () => {
   );
 };
 
-// Define the available column keys for sorting
 type SortKey = 'player' | 'position' | 'category' | 'basePrice' | 'soldPrice' | 'manager';
 type SortDirection = 'asc' | 'desc' | null;
 
@@ -371,12 +365,9 @@ export const AuctionResultsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [results, setResults] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState(''); // State for input
-  
-  // Sorting State
+  const [searchQuery, setSearchQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>(null);
-
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -390,94 +381,48 @@ export const AuctionResultsPage: React.FC = () => {
   if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
   if (!results) return <div className="text-slate-400">Results not found</div>;
 
-  // 1. Filter logic: matches name, position, or buyer manager name
   const filteredSoldPlayers = results.soldPlayers?.filter((slot: any) => {
     const query = searchQuery.toLowerCase().trim();
     if (!query) return true;
-
     const firstName = slot.playerId?.firstName?.toLowerCase() || '';
     const lastName = slot.playerId?.lastName?.toLowerCase() || '';
     const position = slot.playerId?.position?.toLowerCase() || '';
     const managerFirst = slot.soldToManagerId?.firstName?.toLowerCase() || '';
     const managerLast = slot.soldToManagerId?.lastName?.toLowerCase() || '';
-
-    return (
-      firstName.includes(query) ||
-      lastName.includes(query) ||
-      `${firstName} ${lastName}`.includes(query) ||
-      position.includes(query) ||
-      managerFirst.includes(query) ||
-      managerLast.includes(query) ||
-      `${managerFirst} ${managerLast}`.includes(query)
-    );
+    return firstName.includes(query) || lastName.includes(query) ||
+      `${firstName} ${lastName}`.includes(query) || position.includes(query) ||
+      managerFirst.includes(query) || managerLast.includes(query) ||
+      `${managerFirst} ${managerLast}`.includes(query);
   }) || [];
 
-  // 2. Sort logic applied over filtered results
   const sortedAndFilteredPlayers = [...filteredSoldPlayers].sort((a: any, b: any) => {
     if (!sortKey || !sortDirection) return 0;
-
-    let valueA: any = '';
-    let valueB: any = '';
-
-    // Extract correct values based on depth of data structure
+    let valueA: any = '', valueB: any = '';
     switch (sortKey) {
-      case 'player':
-        valueA = `${a.playerId?.firstName || ''} ${a.playerId?.lastName || ''}`.toLowerCase();
-        valueB = `${b.playerId?.firstName || ''} ${b.playerId?.lastName || ''}`.toLowerCase();
-        break;
-      case 'position':
-        valueA = (a.playerId?.position || '').toLowerCase();
-        valueB = (b.playerId?.position || '').toLowerCase();
-        break;
-      case 'category':
-        valueA = (a.playerId?.category || '').toLowerCase();
-        valueB = (b.playerId?.category || '').toLowerCase();
-        break;
-      case 'basePrice':
-        valueA = a.playerId?.basePrice || 0;
-        valueB = b.playerId?.basePrice || 0;
-        break;
-      case 'soldPrice':
-        valueA = a.soldPrice || 0;
-        valueB = b.soldPrice || 0;
-        break;
-      case 'manager':
-        valueA = `${a.soldToManagerId?.firstName || ''} ${a.soldToManagerId?.lastName || ''}`.toLowerCase();
-        valueB = `${b.soldToManagerId?.firstName || ''} ${b.soldToManagerId?.lastName || ''}`.toLowerCase();
-        break;
-      default:
-        return 0;
+      case 'player': valueA = `${a.playerId?.firstName || ''} ${a.playerId?.lastName || ''}`.toLowerCase(); valueB = `${b.playerId?.firstName || ''} ${b.playerId?.lastName || ''}`.toLowerCase(); break;
+      case 'position': valueA = (a.playerId?.position || '').toLowerCase(); valueB = (b.playerId?.position || '').toLowerCase(); break;
+      case 'category': valueA = (a.playerId?.category || '').toLowerCase(); valueB = (b.playerId?.category || '').toLowerCase(); break;
+      case 'basePrice': valueA = a.playerId?.basePrice || 0; valueB = b.playerId?.basePrice || 0; break;
+      case 'soldPrice': valueA = a.soldPrice || 0; valueB = b.soldPrice || 0; break;
+      case 'manager': valueA = `${a.soldToManagerId?.firstName || ''} ${a.soldToManagerId?.lastName || ''}`.toLowerCase(); valueB = `${b.soldToManagerId?.firstName || ''} ${b.soldToManagerId?.lastName || ''}`.toLowerCase(); break;
+      default: return 0;
     }
-
     if (valueA < valueB) return sortDirection === 'asc' ? -1 : 1;
     if (valueA > valueB) return sortDirection === 'asc' ? 1 : -1;
     return 0;
   });
 
-  // 3. Handle header interaction
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
-      if (sortDirection === 'asc') {
-        setSortDirection('desc');
-      } else if (sortDirection === 'desc') {
-        // Reset sorting altogether on 3rd click cycle
-        setSortKey(null);
-        setSortDirection(null);
-      }
-    } else {
-      setSortKey(key);
-      setSortDirection('asc');
-    }
+      if (sortDirection === 'asc') setSortDirection('desc');
+      else { setSortKey(null); setSortDirection(null); }
+    } else { setSortKey(key); setSortDirection('asc'); }
   };
 
-  // Configuration mapping table headers to key properties
   const headers: { label: string; key: SortKey }[] = [
-    { label: 'Player', key: 'player' },
-    { label: 'Position', key: 'position' },
-    { label: 'Category', key: 'category' },
-    { label: 'Base Price', key: 'basePrice' },
-    { label: 'Sold Price', key: 'soldPrice' },
-    { label: 'Manager', key: 'manager' },
+    { label: 'Player', key: 'player' }, { label: 'Position', key: 'position' },
+    { label: 'Category', key: 'category' }, { label: 'Base Price', key: 'basePrice' },
+    { label: 'Sold Price', key: 'soldPrice' }, { label: 'Manager', key: 'manager' },
   ];
 
   return (
@@ -486,8 +431,6 @@ export const AuctionResultsPage: React.FC = () => {
         <button onClick={() => navigate(-1)} className="text-slate-500 hover:text-white text-sm transition-colors">← Back</button>
         <h1 className="font-display font-black text-white text-2xl uppercase">Auction Results</h1>
       </div>
-
-      {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           ['Total Players', results.summary?.totalPlayers, 'text-ice-400'],
@@ -501,9 +444,6 @@ export const AuctionResultsPage: React.FC = () => {
           </div>
         ))}
       </div>
-
-      {/* Manager Budgets */}
-      {/* ... keeping your pristine manager grid intact ... */}
       <div>
         <h3 className="font-bold text-white mb-3">Manager Budgets</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -512,69 +452,43 @@ export const AuctionResultsPage: React.FC = () => {
               <p className="font-bold text-white">{w.teamId?.name}</p>
               <p className="text-xs text-slate-500 mb-3">{w.managerId?.firstName} {w.managerId?.lastName}</p>
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Budget</span>
-                  <span className="text-white font-mono">₹{w.initialBudget?.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Spent</span>
-                  <span className="text-ember-400 font-mono">₹{w.amountSpent?.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Remaining</span>
-                  <span className="text-field-400 font-mono font-bold">₹{w.remainingBudget?.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Players</span>
-                  <span className="text-volt-400 font-bold">{w.playersAcquired}</span>
-                </div>
+                {[['Budget', w.initialBudget, 'text-white'], ['Spent', w.amountSpent, 'text-ember-400'], ['Remaining', w.remainingBudget, 'text-field-400'], ['Players', w.playersAcquired, 'text-volt-400']].map(([l, v, c]) => (
+                  <div key={l as string} className="flex justify-between text-xs">
+                    <span className="text-slate-500">{l}</span>
+                    <span className={`font-mono font-bold ${c}`}>{typeof v === 'number' && (l as string) !== 'Players' ? `₹${(v as number).toLocaleString()}` : v}</span>
+                  </div>
+                ))}
               </div>
             </div>
           ))}
         </div>
       </div>
-
-      {/* Sold players section */}
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <h3 className="font-bold text-white">
-            Sold Players ({filteredSoldPlayers.length !== results.soldPlayers?.length 
-              ? `${filteredSoldPlayers.length} of ${results.soldPlayers?.length}` 
+            Sold Players ({filteredSoldPlayers.length !== results.soldPlayers?.length
+              ? `${filteredSoldPlayers.length} of ${results.soldPlayers?.length}`
               : results.summary?.soldPlayers})
           </h3>
-          
           <div className="relative w-full sm:w-64">
-            <span className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500">
-              <Search className="w-4 h-4" />
-            </span>
-            <input
-              type="text"
-              placeholder="Search players or managers..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 text-xs bg-pitch-800 text-white placeholder-slate-500 border border-white/5 focus:border-volt-400/40 rounded-xl transition-all outline-none"
-            />
+            <span className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500"><Search className="w-4 h-4" /></span>
+            <input type="text" placeholder="Search players or managers..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-1.5 text-xs bg-pitch-800 text-white placeholder-slate-500 border border-white/5 focus:border-volt-400/40 rounded-xl transition-all outline-none" />
           </div>
         </div>
-
         <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="border-b border-white/5">
                 {headers.map(h => (
-                  <th 
-                    key={h.key} 
-                    onClick={() => handleSort(h.key)}
-                    className="table-head text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider cursor-pointer select-none hover:bg-white/[0.02] hover:text-white transition-colors group"
-                  >
+                  <th key={h.key} onClick={() => handleSort(h.key)}
+                    className="table-head text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider cursor-pointer select-none hover:bg-white/[0.02] hover:text-white transition-colors group">
                     <div className="flex items-center gap-1.5">
                       {h.label}
                       <span className="text-slate-500 group-hover:text-slate-300 transition-colors">
-                        {sortKey === h.key ? (
-                          sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-volt-400" /> : <ArrowDown className="w-3.5 h-3.5 text-volt-400" />
-                        ) : (
-                          <span className="opacity-0 group-hover:opacity-100 text-[10px] ml-0.5">↕</span>
-                        )}
+                        {sortKey === h.key
+                          ? sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-volt-400" /> : <ArrowDown className="w-3.5 h-3.5 text-volt-400" />
+                          : <span className="opacity-0 group-hover:opacity-100 text-[10px] ml-0.5">↕</span>}
                       </span>
                     </div>
                   </th>
@@ -583,34 +497,24 @@ export const AuctionResultsPage: React.FC = () => {
             </thead>
             <tbody>
               {sortedAndFilteredPlayers.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-8 text-xs text-slate-500">
-                    No matching players found.
+                <tr><td colSpan={6} className="text-center py-8 text-xs text-slate-500">No matching players found.</td></tr>
+              ) : sortedAndFilteredPlayers.map((slot: any, i: number) => (
+                <tr key={i} className="table-row border-b border-white/[0.02] last:border-0 hover:bg-white/[0.01] transition-colors">
+                  <td className="table-cell px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      {slot.playerId?.photo
+                        ? <img src={slot.playerId.photo} className="w-8 h-8 rounded-lg object-cover" />
+                        : <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400">{slot.playerId?.jerseyNumber || '?'}</div>}
+                      <span className="font-semibold text-white text-sm">{slot.playerId?.firstName} {slot.playerId?.lastName}</span>
+                    </div>
                   </td>
+                  <td className="table-cell px-4 py-3"><span className="badge badge-gray text-xs">{slot.playerId?.position}</span></td>
+                  <td className="table-cell px-4 py-3"><span className="badge badge-blue text-xs">{slot.playerId?.category?.toUpperCase()}</span></td>
+                  <td className="table-cell px-4 py-3 font-mono text-slate-400 text-sm">₹{slot.playerId?.basePrice?.toLocaleString()}</td>
+                  <td className="table-cell px-4 py-3 font-mono font-bold text-volt-400">₹{slot.soldPrice?.toLocaleString()}</td>
+                  <td className="table-cell px-4 py-3 text-slate-300 text-sm">{slot.soldToManagerId?.firstName} {slot.soldToManagerId?.lastName}</td>
                 </tr>
-              ) : (
-                sortedAndFilteredPlayers.map((slot: any, i: number) => (
-                  <tr key={i} className="table-row border-b border-white/[0.02] last:border-0 hover:bg-white/[0.01] transition-colors">
-                    <td className="table-cell px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        {slot.playerId?.photo ? (
-                          <img src={slot.playerId.photo} className="w-8 h-8 rounded-lg object-cover" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-lg bg-pitch-600 flex items-center justify-center text-xs text-slate-400">
-                            {slot.playerId?.jerseyNumber || '?'}
-                          </div>
-                        )}
-                        <span className="font-semibold text-white text-sm">{slot.playerId?.firstName} {slot.playerId?.lastName}</span>
-                      </div>
-                    </td>
-                    <td className="table-cell px-4 py-3"><span className="badge badge-gray text-xs">{slot.playerId?.position}</span></td>
-                    <td className="table-cell px-4 py-3"><span className="badge badge-blue text-xs">{slot.playerId?.category?.toUpperCase()}</span></td>
-                    <td className="table-cell px-4 py-3 font-mono text-slate-400 text-sm">₹{slot.playerId?.basePrice?.toLocaleString()}</td>
-                    <td className="table-cell px-4 py-3 font-mono font-bold text-volt-400">₹{slot.soldPrice?.toLocaleString()}</td>
-                    <td className="table-cell px-4 py-3 text-slate-300 text-sm">{slot.soldToManagerId?.firstName} {slot.soldToManagerId?.lastName}</td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
@@ -632,7 +536,8 @@ const AssociationsPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1></div>
-      {loading ? <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /></div>
+      {loading
+        ? <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /></div>
         : associations.length === 0
           ? <div className="text-center py-12 text-slate-500">No associations found</div>
           : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -640,10 +545,7 @@ const AssociationsPage: React.FC = () => {
               <div key={a._id} className="bg-pitch-800 border border-white/5 rounded-2xl p-5">
                 <div className="flex items-center gap-3 mb-3">
                   {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center text-xl">🏟️</div>}
-                  <div>
-                    <p className="font-bold text-white">{a.name}</p>
-                    <p className="text-xs text-slate-500">{a.country}</p>
-                  </div>
+                  <div><p className="font-bold text-white">{a.name}</p><p className="text-xs text-slate-500">{a.country}</p></div>
                 </div>
                 <div className="flex items-center gap-2">
                   {a.isVerified ? <span className="badge badge-green text-xs">✓ Verified</span> : <span className="badge badge-gray text-xs">Pending</span>}
@@ -681,13 +583,14 @@ const UsersPage: React.FC = () => {
         <input className="input flex-1" placeholder="Search users..." value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="input min-w-36" value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
           <option value="">All Roles</option>
-          {['super_admin','association','manager','player','scorer'].map(r => <option key={r} value={r}>{r}</option>)}
+          {['super_admin', 'association', 'manager', 'player', 'scorer'].map(r => <option key={r} value={r}>{r}</option>)}
         </select>
       </div>
-      {loading ? <div className="space-y-2">{Array.from({length: 5}).map((_, i) => <div key={i} className="h-14 bg-pitch-700 animate-pulse rounded-xl" />)}</div>
+      {loading
+        ? <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-14 bg-pitch-700 animate-pulse rounded-xl" />)}</div>
         : <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
           <table className="w-full">
-            <thead><tr className="border-b border-white/5">{['User','Role','Email','Status','Joined'].map(h => <th key={h} className="table-head">{h}</th>)}</tr></thead>
+            <thead><tr className="border-b border-white/5">{['User', 'Role', 'Email', 'Status', 'Joined'].map(h => <th key={h} className="table-head">{h}</th>)}</tr></thead>
             <tbody>
               {users.map((u: any) => (
                 <tr key={u._id} className="table-row">

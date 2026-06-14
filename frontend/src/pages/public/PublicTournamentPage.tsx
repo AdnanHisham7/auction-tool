@@ -1,0 +1,877 @@
+import React, { useEffect, useState, useMemo } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
+import { MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home } from 'lucide-react';
+import { tournamentApi } from '../../services/api';
+import { clsx } from 'clsx';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface PublicData {
+  tournament: any;
+  matchesByStage: Record<string, any[]>;
+  groupStandings: Record<string, any[]>;
+  allStages: string[];
+  totalMatches: number;
+  completedMatches: number;
+  scorers: any[];
+  assists: any[];
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const STAGE_ORDER = [
+  'group_stage', 'league', 'round_of_32', 'round_of_16',
+  'quarter_final', 'semi_final', 'third_place', 'final',
+];
+
+const STAGE_LABEL: Record<string, string> = {
+  group_stage: 'Group Stage', league: 'League', round_of_32: 'Round of 32',
+  round_of_16: 'Round of 16', quarter_final: 'Quarter Final',
+  semi_final: 'Semi Final', third_place: '3rd Place', final: 'Final 🏆',
+};
+
+const EVENT_ICON: Record<string, string> = {
+  goal: '⚽', penalty_goal: '🎯', own_goal: '🙈',
+  yellow_card: '🟨', red_card: '🟥', yellow_red_card: '🟨🟥',
+  substitution: '🔄', penalty_missed: '❌',
+};
+
+const FORMAT_LABEL: Record<string, string> = {
+  franchise_league: 'Franchise League',
+  knockout: 'Knockout',
+  group_knockout: 'Group + Knockout',
+  round_robin: 'Round Robin',
+  hybrid: 'Hybrid',
+};
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const statusBadge = (status: string) => {
+  const map: Record<string, string> = {
+    scheduled: 'bg-blue-500/15 text-blue-400 border-blue-500/20',
+    live: 'bg-red-500/15 text-red-400 border-red-500/20 animate-pulse',
+    completed: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20',
+    postponed: 'bg-amber-500/15 text-amber-400 border-amber-500/20',
+    cancelled: 'bg-slate-500/15 text-slate-400 border-slate-500/20',
+  };
+  return map[status] || map.scheduled;
+};
+
+const progressColor = (pct: number) =>
+  pct === 100 ? 'bg-emerald-500' : pct > 50 ? 'bg-volt-400' : 'bg-blue-500';
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+const TeamChip: React.FC<{ team: any; align?: 'left' | 'right'; tbd?: boolean; tbdLabel?: string }> = ({
+  team, align = 'left', tbd, tbdLabel,
+}) => {
+  if (tbd) return (
+    <div className={clsx('flex items-center gap-2', align === 'right' && 'flex-row-reverse')}>
+      <div className="w-8 h-8 rounded-lg bg-amber-400/10 border border-amber-400/20 flex items-center justify-center">
+        <span className="text-[10px] font-bold text-amber-400">TBD</span>
+      </div>
+      <span className="text-sm text-amber-400 font-medium">{tbdLabel || 'TBD'}</span>
+    </div>
+  );
+
+  if (!team) return <span className="text-sm text-slate-500 italic">Unknown</span>;
+  return (
+    <div className={clsx('flex items-center gap-2', align === 'right' && 'flex-row-reverse')}>
+      {team.logo ? (
+        <img src={team.logo} className="w-8 h-8 rounded-lg object-contain bg-white/5 p-0.5" />
+      ) : (
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black text-white"
+          style={{ backgroundColor: team.primaryColor || '#334155' }}>
+          {team.shortName?.slice(0, 2) || '?'}
+        </div>
+      )}
+      <div className={clsx(align === 'right' && 'text-right')}>
+        <p className="text-sm font-bold text-white leading-tight">{team.name}</p>
+        {team.groupName && <p className="text-[10px] text-slate-500">{team.groupName}</p>}
+      </div>
+    </div>
+  );
+};
+
+const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expanded: initExpanded = false }) => {
+  const [expanded, setExpanded] = useState(initExpanded);
+  const home = match.homeTeamId;
+  const away = match.awayTeamId;
+  const isCompleted = match.status === 'completed';
+  const isLive = match.status === 'live';
+
+  const notes = (() => { try { return JSON.parse(match.notes || '{}'); } catch { return {}; } })();
+  const isTBD = notes.tbd === true;
+
+  const homeEvents = (match.events || []).filter((e: any) => e.teamId === (home?._id || home));
+  const awayEvents = (match.events || []).filter((e: any) => e.teamId === (away?._id || away));
+
+  const homeWon = isCompleted && match.result?.winner && match.result.winner === (home?._id || home);
+  const awayWon = isCompleted && match.result?.winner && match.result.winner === (away?._id || away);
+
+  return (
+    <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl overflow-hidden hover:border-white/[0.12] transition-colors">
+      {/* Live banner */}
+      {isLive && (
+        <div className="bg-red-500 px-4 py-1 flex items-center gap-2">
+          <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+          <span className="text-xs font-black text-white uppercase tracking-widest">Live</span>
+        </div>
+      )}
+
+      <div className="p-4">
+        {/* Meta */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span className={clsx('text-[10px] font-semibold px-2 py-0.5 rounded-full border', statusBadge(match.status))}>
+              {match.status}
+            </span>
+            {match.groupName && <span className="text-[10px] text-slate-500">{match.groupName}</span>}
+            {isTBD && <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-full">TBD</span>}
+          </div>
+          <div className="flex items-center gap-1 text-[10px] text-slate-500">
+            <Clock className="w-3 h-3" />
+            {format(new Date(match.scheduledAt), 'MMM d, HH:mm')}
+          </div>
+        </div>
+
+        {/* Teams + Score */}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          {/* Home */}
+          <div className={clsx('text-right', homeWon && 'text-white')}>
+            <TeamChip team={home} align="right" tbd={isTBD} tbdLabel={notes.homeSlotDesc} />
+          </div>
+
+          {/* Score / VS */}
+          <div className="text-center min-w-16">
+            {isCompleted ? (
+              <div>
+                <p className="font-black text-2xl text-white tabular-nums">
+                  <span className={homeWon ? 'text-volt-400' : ''}>{match.result?.homeScore}</span>
+                  <span className="text-slate-600 mx-1">-</span>
+                  <span className={awayWon ? 'text-volt-400' : ''}>{match.result?.awayScore}</span>
+                </p>
+                {match.result?.penaltyShootout && (
+                  <p className="text-[9px] text-slate-500">({match.result.homePenaltyScore} - {match.result.awayPenaltyScore} pens)</p>
+                )}
+                {match.result?.extraTime && !match.result?.penaltyShootout && (
+                  <p className="text-[9px] text-slate-500">AET</p>
+                )}
+              </div>
+            ) : isLive ? (
+              <p className="font-black text-xl text-red-400">LIVE</p>
+            ) : (
+              <div>
+                <p className="font-black text-lg text-slate-600">vs</p>
+                <p className="text-[10px] text-volt-400/70 font-semibold">{format(new Date(match.scheduledAt), 'HH:mm')}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Away */}
+          <div className={awayWon ? 'text-white' : ''}>
+            <TeamChip team={away} tbd={isTBD} tbdLabel={notes.awaySlotDesc} />
+          </div>
+        </div>
+
+        {/* Goal scorers preview */}
+        {isCompleted && match.events?.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-2 gap-2">
+            <div className="text-right space-y-0.5">
+              {homeEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal').map((e: any, i: number) => (
+                <p key={i} className="text-[10px] text-slate-400">
+                  {EVENT_ICON[e.type]} {e.playerName} <span className="text-slate-600">{e.minute}'</span>
+                  {e.extraMinute ? <span className="text-slate-600">+{e.extraMinute}</span> : null}
+                </p>
+              ))}
+            </div>
+            <div className="space-y-0.5">
+              {awayEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal').map((e: any, i: number) => (
+                <p key={i} className="text-[10px] text-slate-400">
+                  {EVENT_ICON[e.type]} {e.playerName} <span className="text-slate-600">{e.minute}'</span>
+                  {e.extraMinute ? <span className="text-slate-600">+{e.extraMinute}</span> : null}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Venue */}
+        {match.venue && (
+          <div className="flex items-center justify-center gap-1 mt-2 text-[10px] text-slate-600">
+            <MapPin className="w-3 h-3" />
+            {match.venue}
+          </div>
+        )}
+
+        {/* Expand toggle */}
+        {isCompleted && match.events?.length > 0 && (
+          <button
+            className="mt-3 w-full text-[10px] text-slate-500 hover:text-slate-300 flex items-center justify-center gap-1 transition-colors"
+            onClick={() => setExpanded(e => !e)}
+          >
+            {expanded ? <><ChevronUp className="w-3 h-3" /> Hide events</> : <><ChevronDown className="w-3 h-3" /> All match events ({match.events.length})</>}
+          </button>
+        )}
+      </div>
+
+      {/* Full events timeline */}
+      {expanded && isCompleted && (
+        <div className="border-t border-white/5 px-4 py-3">
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Match Timeline</p>
+          <div className="space-y-2">
+            {[...match.events].sort((a: any, b: any) => a.minute - b.minute).map((e: any, i: number) => {
+              const isHome = e.teamId === (home?._id || home);
+              return (
+                <div key={i} className={clsx('flex items-start gap-3', !isHome && 'flex-row-reverse')}>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] text-slate-500 font-mono w-8 text-right">{e.minute}'</span>
+                    <span className="text-sm">{EVENT_ICON[e.type] || '•'}</span>
+                  </div>
+                  <div className={clsx('flex-1', !isHome && 'text-right')}>
+                    <p className="text-xs font-semibold text-white">
+                      {e.playerId?.firstName
+                        ? `${e.playerId.firstName} ${e.playerId.lastName}`
+                        : e.playerName}
+                      {e.playerId?.jerseyNumber && (
+                        <span className="text-slate-500 font-normal ml-1">#{e.playerId.jerseyNumber}</span>
+                      )}
+                    </p>
+                    {e.secondaryPlayerName && (
+                      <p className="text-[10px] text-slate-500">
+                        {e.type === 'substitution' ? `↑ ${e.secondaryPlayerName}` : `Assist: ${e.secondaryPlayerName}`}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Group Standings Table
+const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standings, groupName }) => (
+  <div>
+    <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">{groupName}</p>
+    <div className="bg-white/[0.03] border border-white/[0.07] rounded-xl overflow-hidden">
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="border-b border-white/[0.07]">
+            <th className="text-left px-3 py-2 text-slate-500 font-semibold w-6">#</th>
+            <th className="text-left px-3 py-2 text-slate-500 font-semibold">Team</th>
+            <th className="text-center px-2 py-2 text-slate-500 font-semibold">P</th>
+            <th className="text-center px-2 py-2 text-slate-500 font-semibold">W</th>
+            <th className="text-center px-2 py-2 text-slate-500 font-semibold">D</th>
+            <th className="text-center px-2 py-2 text-slate-500 font-semibold">L</th>
+            <th className="text-center px-2 py-2 text-slate-500 font-semibold">GD</th>
+            <th className="text-center px-2 py-2 text-white font-bold">Pts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {standings.map((row, i) => (
+            <tr key={row.teamId} className={clsx(
+              'border-b border-white/[0.04] last:border-0',
+              i < 2 && 'bg-volt-400/[0.04]'
+            )}>
+              <td className="px-3 py-2 text-slate-500">{i + 1}</td>
+              <td className="px-3 py-2">
+                <div className="flex items-center gap-2">
+                  {row.logo ? (
+                    <img src={row.logo} className="w-5 h-5 rounded object-contain" />
+                  ) : (
+                    <div className="w-5 h-5 rounded flex items-center justify-center text-[8px] font-bold text-white"
+                      style={{ backgroundColor: row.primaryColor || '#334155' }}>
+                      {row.shortName?.slice(0, 2)}
+                    </div>
+                  )}
+                  <span className={clsx('font-semibold', i < 2 ? 'text-white' : 'text-slate-300')}>{row.teamName}</span>
+                </div>
+              </td>
+              <td className="text-center px-2 py-2 text-slate-400">{row.played}</td>
+              <td className="text-center px-2 py-2 text-emerald-400">{row.won}</td>
+              <td className="text-center px-2 py-2 text-slate-400">{row.drawn}</td>
+              <td className="text-center px-2 py-2 text-red-400">{row.lost}</td>
+              <td className="text-center px-2 py-2 text-slate-400">{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</td>
+              <td className="text-center px-2 py-2 font-black text-white">{row.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+);
+
+// Tournament Bracket visual
+const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[] }> = ({
+  matchesByStage, allStages,
+}) => {
+  const knockoutStages = allStages
+    .filter(s => s !== 'group_stage' && s !== 'league')
+    .sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b));
+
+  if (knockoutStages.length === 0) return null;
+
+  return (
+    <div>
+      <h2 className="font-black text-white text-xl uppercase mb-4 flex items-center gap-2">
+        <Trophy className="w-5 h-5 text-volt-400" /> Tournament Bracket
+      </h2>
+      <div className="overflow-x-auto pb-4">
+        <div className="flex gap-6 min-w-max">
+          {knockoutStages.map(stage => (
+            <div key={stage} className="flex flex-col gap-4" style={{ minWidth: 280 }}>
+              <p className="text-xs font-black uppercase tracking-widest text-center text-slate-400 pb-1 border-b border-white/5">
+                {STAGE_LABEL[stage] || stage}
+              </p>
+              <div className="space-y-3">
+                {(matchesByStage[stage] || []).map((match: any) => (
+                  <MatchCard key={match._id} match={match} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Stats leaderboard
+const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: string; valueKey: string }> = ({
+  items, label, icon, valueKey,
+}) => (
+  <div>
+    <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">{icon} {label}</p>
+    <div className="space-y-2">
+      {items.slice(0, 8).map((item: any, i: number) => (
+        <div key={i} className="flex items-center gap-3 bg-white/[0.03] rounded-xl px-3 py-2">
+          <span className="text-xs font-black text-slate-600 w-4">{i + 1}</span>
+          {item.player?.photo ? (
+            <img src={item.player.photo} className="w-7 h-7 rounded-lg object-cover" />
+          ) : (
+            <div className="w-7 h-7 rounded-lg bg-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-400">
+              {item.player?.firstName?.[0]}{item.player?.lastName?.[0]}
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white truncate">
+              {item.player?.firstName} {item.player?.lastName}
+            </p>
+            <p className="text-[10px] text-slate-500">{item.teamName || item.team?.name}</p>
+          </div>
+          <span className="font-black text-volt-400 text-lg leading-none">{item[valueKey] ?? item.count ?? 0}</span>
+        </div>
+      ))}
+      {items.length === 0 && (
+        <p className="text-xs text-slate-600 text-center py-4">No data yet</p>
+      )}
+    </div>
+  </div>
+);
+
+// ─── Main Public Tournament Page ──────────────────────────────────────────────
+
+type Tab = 'overview' | 'fixtures' | 'standings' | 'bracket' | 'stats';
+
+export const PublicTournamentPage: React.FC = () => {
+  const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
+  const [data, setData] = useState<PublicData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [filterStage, setFilterStage] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [copied, setCopied] = useState(false); 
+
+  useEffect(() => {
+    if (!slug) return;
+    setLoading(true);
+    tournamentApi.getPublicPage(slug)
+      .then((r: any) => setData(r.data.data))
+      .catch(() => setError('Tournament not found or unavailable.'))
+      .finally(() => setLoading(false));
+  }, [slug]);
+
+  const { tournament, matchesByStage, groupStandings, allStages, scorers, assists } = data || {};
+  const t = tournament;
+
+  const progressPct = data ? Math.round((data.completedMatches / Math.max(data.totalMatches, 1)) * 100) : 0;
+  const groupIds = Object.keys(groupStandings || {}).sort();
+
+  const allMatches = useMemo(() => {
+    if (!matchesByStage) return [];
+    return Object.values(matchesByStage).flat();
+  }, [matchesByStage]);
+
+  const handleShare = async () => {
+    const shareData = {
+      title: t?.name || 'Tournament',
+      text: `Check out the ${t?.name || 'Tournament'} brackets, fixtures, and live scores!`,
+      url: window.location.href,
+    };
+
+    if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
+      try {
+        await navigator.share(shareData);
+        return; // Successfully shared via native sheet
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        console.error('Error sharing:', err);
+      }
+    }
+
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000); // Reset state after 2 seconds
+      } catch (err) {
+        console.error('Clipboard fallback failed:', err);
+      }
+    }
+  };
+
+  const filteredMatches = useMemo(() => {
+    return allMatches.filter(m => {
+      if (filterStage && m.stage !== filterStage) return false;
+      if (filterStatus && m.status !== filterStatus) return false;
+      return true;
+    }).sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  }, [allMatches, filterStage, filterStatus]);
+
+  const hasBracket = allStages?.some(s => s !== 'group_stage' && s !== 'league');
+  const hasGroupStage = allStages?.includes('group_stage');
+  const hasLeague = allStages?.includes('league');
+
+  const tabs: { key: Tab; label: string; icon: React.ComponentType<any>; show: boolean }[] = [
+    { key: 'overview', label: 'Overview', icon: ClipboardList, show: true },
+    { key: 'fixtures', label: 'Fixtures', icon: CalendarDays, show: true },
+    { key: 'standings', label: 'Standings', icon: BarChart3, show: !!(hasGroupStage || hasLeague) },
+    { key: 'bracket', label: 'Bracket', icon: Trophy, show: !!hasBracket },
+    { key: 'stats', label: 'Stats', icon: Activity, show: true },
+  ];
+
+  if (loading) return (
+    <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center">
+      <div className="text-center space-y-4">
+        <div className="w-14 h-14 border-2 border-volt-400/30 border-t-volt-400 rounded-full animate-spin mx-auto" />
+        <p className="text-slate-500 text-sm">Loading tournament…</p>
+      </div>
+    </div>
+  );
+
+  if (error || !t) return (
+    <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center p-4">
+      <div className="text-center max-w-sm">
+        <p className="text-6xl mb-4">🏟️</p>
+        <h1 className="font-black text-white text-2xl uppercase mb-2">Not Found</h1>
+        <p className="text-slate-400 mb-6">{error || 'This tournament page is not available.'}</p>
+        <a href="/" className="inline-block bg-volt-400 text-pitch-900 font-bold px-6 py-3 rounded-xl text-sm">Go Home</a>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#0a0f14] text-white overflow-x-hidden">
+      {/* Header banner */}
+      <div className="relative">
+        <div className="h-48 md:h-64 overflow-hidden bg-[#111827]">
+          <img 
+            src={t.banner || '/default-banner.jpg'} 
+            className="w-full h-full object-cover opacity-40 transition-opacity duration-300" 
+            alt={`${t.name} Banner`}
+            onError={(e) => {
+              (e.target as HTMLImageElement).src = '/default-banner.jpg';
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0a0f14]/50 to-[#0a0f14]" />
+        </div>
+
+        {/* Back / Share */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
+          <button 
+            onClick={() => navigate('/')} 
+            className="flex items-center gap-1.5 text-xs text-slate-400 bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full hover:text-white transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" /> Home
+          </button>
+          <button
+            onClick={handleShare}
+            className={clsx(
+              "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200",
+              copied ? "text-volt-400 border border-volt-400/30 bg-volt-400/5" : "text-slate-400 hover:text-white"
+            )}
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>{copied ? 'Copied!' : 'Share'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tournament Identity wrapper holding the float trophy asset */}
+      <div className="max-w-5xl mx-auto px-4 -mt-12 relative z-10">
+        
+        {/* ── TROPHY INTEGRATION (HERO SPOTLIGHT) ── */}
+        <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
+          {/* Outer Ambient Radial Glow behind the trophy */}
+          <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
+          
+          <img 
+            src="/winner-trophy.png"  // Pointing directly to your /public folder asset
+            alt="Tournament Trophy"
+            className="w-full h-full object-contain filter drop-shadow-[0_10px_30px_rgba(202,250,56,0.2)] opacity-35 sm:opacity-50 md:opacity-85 transition-all"
+          />
+          {/* Smooth bottom fade-out overlay line to keep structure clean */}
+          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-b from-transparent to-[#0a0f14]" />
+        </div>
+
+        {/* Identity row wrapped with z-15 to stay above the backdrop image elements */}
+        <div className="flex items-end gap-4 mb-6 flex-wrap md:flex-nowrap relative z-10 max-w-[70%] sm:max-w-full">
+          <div className="w-24 h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
+            <img 
+              src={t.logo || '/default-logo.jpg'} 
+              className="w-full h-full object-contain rounded-2xl" 
+              alt={`${t.name} Logo`}
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = '/default-logo.png';
+              }}
+            />
+          </div>
+          <div className="min-w-0 pb-1 flex-1">
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+              <span className="text-[10px] text-volt-400 font-semibold uppercase tracking-widest bg-volt-400/10 px-2 py-0.5 rounded-full border border-volt-400/20">
+                {FORMAT_LABEL[t.format] || t.format}
+              </span>
+              <span className={clsx('text-[10px] font-semibold px-2 py-0.5 rounded-full border', {
+                'bg-emerald-500/15 text-emerald-400 border-emerald-500/20': t.status === 'ongoing',
+                'bg-blue-500/15 text-blue-400 border-blue-500/20': t.status === 'registration_open',
+                'bg-amber-500/15 text-amber-400 border-amber-500/20': t.status === 'completed',
+                'bg-slate-500/15 text-slate-400 border-slate-500/20': !['ongoing', 'registration_open', 'completed'].includes(t.status),
+              })}>
+                {t.status?.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <h1 className="font-black text-2xl md:text-4xl text-white uppercase leading-tight tracking-tight break-words">{t.name}</h1>
+            <div className="flex items-center gap-3 mt-1.5 text-xs text-slate-400">
+              {t.venue && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{t.venue}</span>}
+              {t.startDate && <span>{format(new Date(t.startDate), 'MMM d')} – {t.endDate ? format(new Date(t.endDate), 'MMM d, yyyy') : '?'}</span>}
+            </div>
+          </div>
+        </div>
+
+        {/* Progress bar */}
+        <div className="mb-6 relative z-10">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+            <span>{data?.completedMatches} / {data?.totalMatches} matches played</span>
+            <span className="font-semibold">{progressPct}%</span>
+          </div>
+          <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+            <div className={clsx('h-full rounded-full transition-all duration-700', progressColor(progressPct))}
+              style={{ width: `${progressPct}%` }} />
+          </div>
+        </div>
+
+        {/* Quick stats row */}
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-3 mb-6 relative z-10">
+          {[
+            { label: 'Teams', value: t.registeredTeams || t.maxTeams },
+            { label: 'Matches', value: data?.totalMatches || 0 },
+            { label: 'Completed', value: data?.completedMatches || 0 },
+            { label: 'Format', value: FORMAT_LABEL[t.format]?.split(' ')[0] || t.format },
+            { label: 'Goals', value: allMatches.reduce((s: number, m: any) => s + (m.result?.homeScore || 0) + (m.result?.awayScore || 0), 0) },
+            { label: 'Groups', value: groupIds.length || '—' },
+          ].map(({ label, value }) => (
+            <div key={label} className="bg-white/[0.03] border border-white/[0.07] rounded-xl p-3 text-center backdrop-blur-sm">
+              <p className="font-black text-xl text-white leading-tight">{value}</p>
+              <p className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">{label}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-2 mb-6 overflow-x-auto pb-1 scrollbar-none relative z-10">
+          {tabs.filter(tb => tb.show).map(tb => {
+            const IconComponent = tb.icon;
+            return (
+              <button
+                key={tb.key}
+                onClick={() => setActiveTab(tb.key)}
+                className={clsx(
+                  'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0',
+                  activeTab === tb.key
+                    ? 'bg-volt-400 text-pitch-900'
+                    : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-white'
+                )}
+              >
+                <IconComponent className={clsx(
+                  "w-3.5 h-3.5",
+                  activeTab === tb.key ? "text-pitch-900" : "text-slate-400 group-hover:text-white"
+                )} />
+                <span>{tb.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ── TAB: Overview ── */}
+        {activeTab === 'overview' && (
+          <div className="space-y-8 pb-16">
+            {t.description && (
+              <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5">
+                <p className="text-sm text-slate-300 leading-relaxed">{t.description}</p>
+              </div>
+            )}
+
+            {/* Live matches highlight */}
+            {allMatches.some((m: any) => m.status === 'live') && (
+              <div>
+                <h2 className="font-black text-white uppercase mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
+                  Live Now
+                </h2>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {allMatches.filter((m: any) => m.status === 'live').map((m: any) => (
+                    <MatchCard key={m._id} match={m} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Recent results */}
+            {allMatches.filter((m: any) => m.status === 'completed').length > 0 && (
+              <div>
+                <h2 className="font-black text-white uppercase mb-3">Recent Results</h2>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {allMatches.filter((m: any) => m.status === 'completed')
+                    .sort((a: any, b: any) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
+                    .slice(0, 4).map((m: any) => (
+                      <MatchCard key={m._id} match={m} />
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* Upcoming */}
+            {allMatches.filter((m: any) => m.status === 'scheduled').length > 0 && (
+              <div>
+                <h2 className="font-black text-white uppercase mb-3">Upcoming</h2>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {allMatches.filter((m: any) => m.status === 'scheduled').slice(0, 4).map((m: any) => (
+                    <MatchCard key={m._id} match={m} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Top scorer snippet */}
+            {scorers && scorers.length > 0 && (
+              <div>
+                <h2 className="font-black text-white uppercase mb-3">⚽ Top Scorer</h2>
+                <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-4 flex items-center gap-4">
+                  {scorers[0]?.player?.photo ? (
+                    <img src={scorers[0].player.photo} className="w-14 h-14 rounded-xl object-cover" />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl bg-volt-400/10 flex items-center justify-center text-2xl">⚽</div>
+                  )}
+                  <div>
+                    <p className="font-black text-white text-lg">{scorers[0]?.player?.firstName} {scorers[0]?.player?.lastName}</p>
+                    <p className="text-slate-400 text-xs">{scorers[0]?.teamName}</p>
+                  </div>
+                  <div className="ml-auto text-center">
+                    <p className="font-black text-volt-400 text-4xl">{scorers[0]?.goals ?? scorers[0]?.count ?? 0}</p>
+                    <p className="text-[10px] text-slate-500">goals</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── TAB: Fixtures ── */}
+        {activeTab === 'fixtures' && (
+          <div className="space-y-5 pb-16">
+            <div className="flex gap-3 flex-wrap">
+              <select
+                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40"
+                value={filterStage}
+                onChange={e => setFilterStage(e.target.value)}
+              >
+                <option value="">All Stages</option>
+                {allStages?.map(s => <option key={s} value={s}>{STAGE_LABEL[s] || s}</option>)}
+              </select>
+              <select
+                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40"
+                value={filterStatus}
+                onChange={e => setFilterStatus(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                {['scheduled', 'live', 'completed', 'postponed', 'cancelled'].map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+
+            {filteredMatches.length === 0 ? (
+              <div className="text-center py-16 text-slate-500">No matches found for selected filters</div>
+            ) : (
+              <div className="space-y-6">
+                {STAGE_ORDER.filter(s => filteredMatches.some((m: any) => m.stage === s)).map(stage => {
+                  const stageMatches = filteredMatches.filter((m: any) => m.stage === stage);
+                  const byDate = stageMatches.reduce<Record<string, any[]>>((acc, m) => {
+                    const day = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
+                    if (!acc[day]) acc[day] = [];
+                    acc[day].push(m);
+                    return acc;
+                  }, {});
+
+                  return (
+                    <div key={stage}>
+                      <h3 className="font-black text-white uppercase text-sm mb-4 flex items-center gap-2">
+                        <span className="h-px flex-1 bg-white/5" />
+                        {STAGE_LABEL[stage] || stage}
+                        <span className="h-px flex-1 bg-white/5" />
+                      </h3>
+                      {Object.entries(byDate).sort().map(([date, dayMatches]) => (
+                        <div key={date} className="mb-4">
+                          <p className="text-[10px] font-semibold text-slate-500 uppercase mb-2">
+                            {format(new Date(date), 'EEEE, MMMM d')}
+                          </p>
+                          <div className="grid md:grid-cols-2 gap-3">
+                            {dayMatches.map((m: any) => <MatchCard key={m._id} match={m} />)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── TAB: Standings ── */}
+        {activeTab === 'standings' && (
+          <div className="space-y-6 pb-16">
+            {groupIds.length === 0 ? (
+              <div className="text-center py-16 text-slate-500">No standings available yet</div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-6">
+                {groupIds.map(gid => {
+                  const rows = groupStandings![gid] || [];
+                  const groupNum = parseInt(gid.replace('group_', ''));
+                  const groupName = `Group ${String.fromCharCode(65 + (isNaN(groupNum) ? 0 : groupNum))}`;
+                  return <GroupTable key={gid} standings={rows} groupName={groupName} />;
+                })}
+              </div>
+            )}
+            <p className="text-[10px] text-slate-600 text-center">
+              Top 2 in each group (highlighted) advance to knockout rounds
+            </p>
+          </div>
+        )}
+
+        {/* ── TAB: Bracket ── */}
+        {activeTab === 'bracket' && (
+          <div className="pb-16">
+            {hasBracket ? (
+              <BracketView matchesByStage={matchesByStage!} allStages={allStages!} />
+            ) : (
+              <div className="text-center py-16 text-slate-500">Knockout bracket not yet available</div>
+            )}
+
+            {/* Champion declaration section */}
+            {(() => {
+              const finalMatches = matchesByStage?.['final'] || [];
+              const completedFinals = finalMatches.filter((m: any) => m.status === 'completed' && m.result?.winner);
+              if (completedFinals.length === 0) return null;
+
+              const finalMatch = completedFinals[0];
+              const home = finalMatch.homeTeamId;
+              const away = finalMatch.awayTeamId;
+              const winnerId = finalMatch.result?.winner;
+              const champion = winnerId === (home?._id || home) ? home : away;
+
+              return (
+                /* ── TROPHY INTEGRATION (CHAMPION CARDS) ── */
+                <div className="mt-8 bg-gradient-to-br from-volt-400/10 via-white/[0.02] to-amber-400/5 border border-white/10 rounded-3xl p-8 text-center relative overflow-hidden backdrop-blur-md">
+                  
+                  {/* Backdrop glowing container for the asset */}
+                  <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
+                    <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
+                    <img 
+                      src="/winner-trophy.png" 
+                      alt="Champion Trophy" 
+                      className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce" 
+                      style={{ animationDuration: '3s' }}
+                    />
+                  </div>
+
+                  <p className="text-slate-400 text-xs font-black uppercase tracking-widest mb-2">Tournament Champion</p>
+                  <div className="flex items-center justify-center gap-3 mb-2">
+                    {champion?.logo && (
+                      <img src={champion.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" />
+                    )}
+                    <h2 className="font-black text-white text-3xl md:text-4xl uppercase tracking-tight">{champion?.name || 'Champions'}</h2>
+                  </div>
+                  <p className="text-slate-500 text-xs font-semibold">{t.name} Champion</p>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* ── TAB: Stats ── */}
+        {activeTab === 'stats' && (
+          <div className="space-y-8 pb-16">
+            <div className="grid md:grid-cols-2 gap-8">
+              <StatLeaderboard
+                items={scorers || []}
+                label="Top Scorers"
+                icon="⚽"
+                valueKey="goals"
+              />
+              <StatLeaderboard
+                items={assists || []}
+                label="Top Assists"
+                icon="🎯"
+                valueKey="assists"
+              />
+            </div>
+
+            {/* Match stats summary */}
+            <div>
+              <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">📊 Tournament Stats</p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { label: 'Total Goals', value: allMatches.reduce((s: number, m: any) => s + (m.result?.homeScore || 0) + (m.result?.awayScore || 0), 0) },
+                  { label: 'Avg Goals/Match', value: data?.completedMatches ? (allMatches.reduce((s: number, m: any) => s + (m.result?.homeScore || 0) + (m.result?.awayScore || 0), 0) / data.completedMatches).toFixed(1) : '—' },
+                  { label: 'Clean Sheets', value: allMatches.filter((m: any) => m.result && (m.result.homeScore === 0 || m.result.awayScore === 0)).length },
+                  { label: 'Cards', value: allMatches.reduce((s: number, m: any) => s + (m.events || []).filter((e: any) => e.type === 'yellow_card' || e.type === 'red_card').length, 0) },
+                ].map(({ label, value }) => (
+                  <div key={label} className="bg-white/[0.03] border border-white/[0.07] rounded-xl p-4 text-center">
+                    <p className="font-black text-2xl text-white">{value}</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">{label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <footer className="border-t border-white/5 mt-8 py-6 text-center relative z-10">
+        <p className="text-xs text-slate-600">
+          Public tournament page · {t.name} ·{' '}
+          <a href="/login" className="text-volt-400 hover:underline">Admin Login</a>
+        </p>
+      </footer>
+    </div>
+  );
+};

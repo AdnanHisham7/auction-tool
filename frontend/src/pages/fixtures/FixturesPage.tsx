@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Calendar, MapPin, Clock, ChevronRight, Plus, Zap, Filter } from 'lucide-react';
+import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown } from 'lucide-react';
 import { fixtureApi, tournamentApi, playerApi, teamApi } from '../../services/api';
 import { Match, Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -9,7 +9,7 @@ import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCa
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { format, isPast, isFuture, isToday } from 'date-fns';
+import { format, isPast, isToday } from 'date-fns';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 
@@ -17,19 +17,130 @@ const statusColor: Record<string, any> = {
   scheduled: 'blue', live: 'red', completed: 'green', postponed: 'yellow', cancelled: 'gray', walkover: 'gray',
 };
 
-const stageLabel: Record<string, string> = {
+export const stageLabel: Record<string, string> = {
   group_stage: 'Group Stage', league: 'League', round_of_32: 'Round of 32',
   round_of_16: 'Round of 16', quarter_final: 'Quarter Final',
   semi_final: 'Semi Final', third_place: '3rd Place', final: 'Final',
 };
 
-// ======================== Match Card ========================
+// ─── Player Picker (replaces free-text player name input) ────────────────────
+
+interface PlayerOption {
+  _id: string;
+  firstName: string;
+  lastName: string;
+  jerseyNumber?: number;
+  position: string;
+  photo?: string;
+  teamId: string;
+}
+
+const PlayerPicker: React.FC<{
+  label: string;
+  players: PlayerOption[];
+  value: string; // playerId
+  onChange: (playerId: string, playerName: string) => void;
+  placeholder?: string;
+}> = ({ label, players, value, onChange, placeholder = 'Select player...' }) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+
+  const selected = players.find(p => p._id === value);
+  const filtered = players.filter(p =>
+    `${p.firstName} ${p.lastName} ${p.jerseyNumber ?? ''} ${p.position}`
+      .toLowerCase().includes(search.toLowerCase())
+  );
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
+  return (
+    <div className="relative" ref={ref}>
+      {label && <label className="label mb-1 block">{label}</label>}
+      <button
+        type="button"
+        className="input w-full text-left flex items-center justify-between gap-2"
+        onClick={() => setOpen(o => !o)}
+      >
+        {selected ? (
+          <span className="flex items-center gap-2 text-sm text-white">
+            <span className="text-slate-400 font-mono text-xs w-5 text-center">{selected.jerseyNumber ?? '—'}</span>
+            {selected.firstName} {selected.lastName}
+            <span className="text-xs text-slate-500 ml-1">{selected.position}</span>
+          </span>
+        ) : (
+          <span className="text-slate-500 text-sm">{placeholder}</span>
+        )}
+        <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 w-full mt-1 bg-pitch-700 border border-white/10 rounded-xl shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-white/5">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+              <input
+                autoFocus
+                className="w-full bg-pitch-800 text-sm text-white pl-8 pr-3 py-1.5 rounded-lg border border-white/5 focus:outline-none focus:border-volt-400/40 placeholder-slate-600"
+                placeholder="Search by name or number..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="max-h-48 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-4">No players found</p>
+            ) : filtered.map(p => (
+              <button
+                key={p._id}
+                type="button"
+                className={clsx(
+                  'w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-white/5 transition-colors',
+                  value === p._id && 'bg-volt-400/10 text-volt-400'
+                )}
+                onClick={() => {
+                  onChange(p._id, `${p.firstName} ${p.lastName}`);
+                  setOpen(false);
+                  setSearch('');
+                }}
+              >
+                {p.photo ? (
+                  <img src={p.photo} className="w-6 h-6 rounded object-cover shrink-0" />
+                ) : (
+                  <span className="w-6 h-6 rounded bg-pitch-600 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
+                    {p.jerseyNumber ?? '?'}
+                  </span>
+                )}
+                <span className="flex-1 text-white">{p.firstName} {p.lastName}</span>
+                <span className="text-xs text-slate-500">{p.position}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─── Match Card ───────────────────────────────────────────────────────────────
+
 const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => void }> = ({ match, isAdmin, onUpdate }) => {
   const [showResultModal, setShowResultModal] = useState(false);
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
   const isLive = match.status === 'live';
   const isCompleted = match.status === 'completed';
+
+  // Detect TBD match (sentinel placeholder)
+  const notes = (() => { try { return JSON.parse((match as any).notes || '{}'); } catch { return {}; } })();
+  const isTBD = notes.tbd === true;
 
   return (
     <>
@@ -46,6 +157,7 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
               <Badge variant={statusColor[match.status] || 'gray'} size="sm">{stageLabel[match.stage] || match.stage}</Badge>
               {match.matchday && <span className="text-[10px] text-slate-600">MD {match.matchday}</span>}
               {match.groupName && <span className="text-[10px] text-slate-600">{match.groupName}</span>}
+              {isTBD && <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-full">TBD</span>}
             </div>
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
               <Clock className="w-3 h-3" />
@@ -53,14 +165,21 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
           </div>
 
-          {/* Match teams and score */}
           <div className="flex items-center gap-4">
             <div className="flex-1 text-right">
-              <p className="font-bold text-white text-base">{home?.name}</p>
-              <div className="flex items-center justify-end gap-1.5 mt-0.5">
-                {home?.logo ? <img src={home.logo} className="w-4 h-4 rounded object-contain" /> : <div className="w-4 h-4 rounded" style={{ backgroundColor: home?.primaryColor || '#666' }} />}
-                <p className="text-xs text-slate-500">{home?.shortName}</p>
-              </div>
+              {isTBD ? (
+                <div>
+                  <p className="font-bold text-amber-400 text-sm">{notes.homeSlotDesc || 'TBD'}</p>
+                </div>
+              ) : (
+                <div>
+                  <p className="font-bold text-white text-base">{home?.name}</p>
+                  <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                    {home?.logo ? <img src={home.logo} className="w-4 h-4 rounded object-contain" /> : <div className="w-4 h-4 rounded" style={{ backgroundColor: home?.primaryColor || '#666' }} />}
+                    <p className="text-xs text-slate-500">{home?.shortName}</p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex-shrink-0 text-center min-w-20">
@@ -86,15 +205,20 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
 
             <div className="flex-1">
-              <p className="font-bold text-white text-base">{away?.name}</p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                {away?.logo ? <img src={away.logo} className="w-4 h-4 rounded object-contain" /> : <div className="w-4 h-4 rounded" style={{ backgroundColor: away?.primaryColor || '#666' }} />}
-                <p className="text-xs text-slate-500">{away?.shortName}</p>
-              </div>
+              {isTBD ? (
+                <p className="font-bold text-amber-400 text-sm">{notes.awaySlotDesc || 'TBD'}</p>
+              ) : (
+                <div>
+                  <p className="font-bold text-white text-base">{away?.name}</p>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    {away?.logo ? <img src={away.logo} className="w-4 h-4 rounded object-contain" /> : <div className="w-4 h-4 rounded" style={{ backgroundColor: away?.primaryColor || '#666' }} />}
+                    <p className="text-xs text-slate-500">{away?.shortName}</p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Match events preview */}
           {isCompleted && match.events?.length > 0 && (
             <div className="mt-3 pt-3 border-t border-white/5 flex flex-wrap gap-1.5">
               {match.events.filter(e => e.type === 'goal' || e.type === 'penalty_goal').slice(0, 5).map((e, i) => (
@@ -110,7 +234,6 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
           )}
 
-          {/* Venue */}
           {match.venue && (
             <div className="flex items-center gap-1.5 mt-2 text-[10px] text-slate-600">
               <MapPin className="w-3 h-3" />
@@ -118,21 +241,13 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
           )}
 
-          {/* Admin actions */}
-          {isAdmin && (
+          {isAdmin && !isTBD && (
             <div className="mt-3 pt-3 border-t border-white/5 flex gap-2">
               {match.status === 'scheduled' && (
                 <Button size="xs" variant="secondary" onClick={async () => {
-                  try {
-                    await fixtureApi.setLive(match._id);
-                    toast.success('Match set to live');
-                    onUpdate?.();
-                  } catch (err: any) {
-                    toast.error(err.response?.data?.message || 'Failed');
-                  }
-                }}>
-                  Start Match
-                </Button>
+                  try { await fixtureApi.setLive(match._id); toast.success('Match set to live'); onUpdate?.(); }
+                  catch (err: any) { toast.error(err.response?.data?.message || 'Failed'); }
+                }}>Start Match</Button>
               )}
               {(match.status === 'live' || match.status === 'scheduled') && (
                 <Button size="xs" onClick={() => setShowResultModal(true)}>Enter Result</Button>
@@ -152,7 +267,8 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
   );
 };
 
-// ======================== Enter Result Modal ========================
+// ─── Enter Result Modal (with player picker) ──────────────────────────────────
+
 const resultSchema = z.object({
   homeScore: z.number().min(0),
   awayScore: z.number().min(0),
@@ -166,12 +282,29 @@ const resultSchema = z.object({
 
 type ResultForm = z.infer<typeof resultSchema>;
 
-const EnterResultModal: React.FC<{ isOpen: boolean; onClose: () => void; match: Match; onSaved: () => void }> = ({
-  isOpen, onClose, match, onSaved,
-}) => {
+interface EventEntry {
+  type: string;
+  minute: number;
+  extraMinute?: number;
+  teamId: string;
+  playerId: string;
+  playerName: string;
+  secondaryPlayerId?: string;
+  secondaryPlayerName?: string;
+}
+
+const EnterResultModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  match: Match;
+  onSaved: () => void;
+}> = ({ isOpen, onClose, match, onSaved }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [events, setEvents] = useState<Array<{ type: string; minute: number; teamId: string; playerName: string; secondaryPlayerName?: string }>>([]);
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<ResultForm>({
+  const [events, setEvents] = useState<EventEntry[]>([]);
+  const [matchPlayers, setMatchPlayers] = useState<{ homePlayers: PlayerOption[]; awayPlayers: PlayerOption[] } | null>(null);
+  const [playersLoading, setPlayersLoading] = useState(false);
+
+  const { register, handleSubmit, watch, reset, formState: { errors } } = useForm<ResultForm>({
     resolver: zodResolver(resultSchema),
     defaultValues: { homeScore: 0, awayScore: 0 },
   });
@@ -179,7 +312,49 @@ const EnterResultModal: React.FC<{ isOpen: boolean; onClose: () => void; match: 
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
 
+  // Load players when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    reset({ homeScore: 0, awayScore: 0 });
+    setEvents([]);
+    setPlayersLoading(true);
+    fixtureApi.getMatchPlayers(match._id)
+      .then((r: any) => setMatchPlayers(r.data.data))
+      .catch(() => setMatchPlayers(null))
+      .finally(() => setPlayersLoading(false));
+  }, [isOpen, match._id]);
+
+  const allPlayers = matchPlayers
+    ? [...(matchPlayers.homePlayers || []), ...(matchPlayers.awayPlayers || [])]
+    : [];
+
+  const homeId = (home as any)?._id || '';
+  const awayId = (away as any)?._id || '';
+
+  const getTeamPlayers = (teamId: string): PlayerOption[] => {
+    if (!matchPlayers) return [];
+    return teamId === homeId ? matchPlayers.homePlayers : matchPlayers.awayPlayers;
+  };
+
+  const updateEvent = (i: number, patch: Partial<EventEntry>) => {
+    setEvents(prev => prev.map((e, idx) => idx === i ? { ...e, ...patch } : e));
+  };
+
+  const addEvent = () => {
+    setEvents(prev => [...prev, {
+      type: 'goal', minute: 45, teamId: homeId, playerId: '', playerName: '',
+    }]);
+  };
+
+  const removeEvent = (i: number) => setEvents(prev => prev.filter((_, idx) => idx !== i));
+
   const onSubmit = async (data: ResultForm) => {
+    // Validate events
+    for (const ev of events) {
+      if (!ev.playerId && !ev.playerName) {
+        toast.error('All events need a player selected'); return;
+      }
+    }
     setIsLoading(true);
     try {
       await fixtureApi.updateResult(match._id, { ...data, events });
@@ -192,27 +367,36 @@ const EnterResultModal: React.FC<{ isOpen: boolean; onClose: () => void; match: 
     }
   };
 
-  const addEvent = () => {
-    setEvents(prev => [...prev, { type: 'goal', minute: 45, teamId: home?._id || '', playerName: '' }]);
-  };
+  const needsAssist = (type: string) => type === 'goal' || type === 'penalty_goal';
+  const needsOff = (type: string) => type === 'substitution';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Enter Match Result" size="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title={`Enter Result — ${home?.shortName} vs ${away?.shortName}`} size="xl">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        {/* Score */}
         <div className="bg-pitch-900 rounded-xl p-4">
-          <div className="flex items-center justify-around">
-            <div className="text-center">
-              <p className="font-bold text-white">{home?.name}</p>
-              <Input type="number" min={0} className="w-20 text-center text-2xl font-display" error={errors.homeScore?.message} {...register('homeScore', { valueAsNumber: true })} />
+          <div className="flex items-center justify-around gap-4">
+            <div className="text-center flex-1">
+              <div className="flex items-center gap-1.5 justify-center mb-1">
+                {home?.logo && <img src={home.logo} className="w-5 h-5 rounded object-contain" />}
+                <p className="font-bold text-white text-sm">{home?.name}</p>
+              </div>
+              <Input type="number" min={0} className="w-20 text-center text-2xl font-display mx-auto"
+                error={errors.homeScore?.message} {...register('homeScore', { valueAsNumber: true })} />
             </div>
-            <span className="text-slate-500 text-2xl font-mono">-</span>
-            <div className="text-center">
-              <p className="font-bold text-white">{away?.name}</p>
-              <Input type="number" min={0} className="w-20 text-center text-2xl font-display" error={errors.awayScore?.message} {...register('awayScore', { valueAsNumber: true })} />
+            <span className="text-slate-500 text-3xl font-mono shrink-0">—</span>
+            <div className="text-center flex-1">
+              <div className="flex items-center gap-1.5 justify-center mb-1">
+                {away?.logo && <img src={away.logo} className="w-5 h-5 rounded object-contain" />}
+                <p className="font-bold text-white text-sm">{away?.name}</p>
+              </div>
+              <Input type="number" min={0} className="w-20 text-center text-2xl font-display mx-auto"
+                error={errors.awayScore?.message} {...register('awayScore', { valueAsNumber: true })} />
             </div>
           </div>
         </div>
 
+        {/* Options */}
         <div className="grid grid-cols-2 gap-4">
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" {...register('extraTime')} className="rounded" />
@@ -226,43 +410,120 @@ const EnterResultModal: React.FC<{ isOpen: boolean; onClose: () => void; match: 
 
         {penaltyShootout && (
           <div className="grid grid-cols-2 gap-4">
-            <Input label={`${home?.name} Penalties`} type="number" min={0} {...register('homePenaltyScore', { valueAsNumber: true })} />
-            <Input label={`${away?.name} Penalties`} type="number" min={0} {...register('awayPenaltyScore', { valueAsNumber: true })} />
+            <Input label={`${home?.shortName} Penalties`} type="number" min={0} {...register('homePenaltyScore', { valueAsNumber: true })} />
+            <Input label={`${away?.shortName} Penalties`} type="number" min={0} {...register('awayPenaltyScore', { valueAsNumber: true })} />
           </div>
         )}
 
         {/* Match events */}
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-3">
             <p className="section-title">Match Events</p>
-            <Button type="button" size="xs" variant="secondary" onClick={addEvent} icon={<Plus className="w-3 h-3" />}>Add Event</Button>
+            <Button type="button" size="xs" variant="secondary" onClick={addEvent} icon={<Plus className="w-3 h-3" />}>
+              Add Event
+            </Button>
           </div>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {events.map((event, i) => (
-              <div key={i} className="grid grid-cols-4 gap-2 bg-pitch-800 p-2 rounded-xl">
-                <select className="input text-xs" value={event.type} onChange={(e) => {
-                  const updated = [...events]; updated[i].type = e.target.value; setEvents(updated);
-                }}>
-                  <option value="goal">⚽ Goal</option>
-                  <option value="penalty_goal">🎯 Penalty Goal</option>
-                  <option value="own_goal">🙈 Own Goal</option>
-                  <option value="yellow_card">🟨 Yellow Card</option>
-                  <option value="red_card">🟥 Red Card</option>
-                </select>
-                <input type="number" className="input text-xs" placeholder="Min" value={event.minute} onChange={(e) => {
-                  const updated = [...events]; updated[i].minute = Number(e.target.value); setEvents(updated);
-                }} />
-                <select className="input text-xs" value={event.teamId} onChange={(e) => {
-                  const updated = [...events]; updated[i].teamId = e.target.value; setEvents(updated);
-                }}>
-                  <option value={home?._id}>{home?.shortName}</option>
-                  <option value={away?._id}>{away?.shortName}</option>
-                </select>
-                <input className="input text-xs" placeholder="Player name" value={event.playerName} onChange={(e) => {
-                  const updated = [...events]; updated[i].playerName = e.target.value; setEvents(updated);
-                }} />
-              </div>
-            ))}
+
+          {playersLoading && (
+            <div className="text-xs text-slate-500 text-center py-2">Loading team rosters…</div>
+          )}
+
+          {!matchPlayers && !playersLoading && (
+            <div className="text-xs text-amber-400 bg-amber-400/10 border border-amber-400/20 rounded-lg px-3 py-2 mb-3">
+              ⚠ Could not load team rosters. Player names must be typed manually.
+            </div>
+          )}
+
+          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+            {events.map((event, i) => {
+              const teamPlayers = getTeamPlayers(event.teamId);
+              return (
+                <div key={i} className="bg-pitch-800 border border-white/5 rounded-xl p-3 space-y-2">
+                  {/* Row 1: type, minute, team */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <select className="input text-xs" value={event.type}
+                      onChange={e => updateEvent(i, { type: e.target.value, playerId: '', playerName: '', secondaryPlayerId: undefined, secondaryPlayerName: undefined })}>
+                      <option value="goal">⚽ Goal</option>
+                      <option value="penalty_goal">🎯 Penalty Goal</option>
+                      <option value="own_goal">🙈 Own Goal</option>
+                      <option value="yellow_card">🟨 Yellow Card</option>
+                      <option value="red_card">🟥 Red Card</option>
+                      <option value="yellow_red_card">🟨🟥 2nd Yellow</option>
+                      <option value="substitution">🔄 Substitution</option>
+                      <option value="penalty_missed">❌ Penalty Missed</option>
+                    </select>
+                    <div className="flex gap-1">
+                      <input type="number" min={1} max={120} className="input text-xs w-full" placeholder="Min" value={event.minute}
+                        onChange={e => updateEvent(i, { minute: Number(e.target.value) })} />
+                      <input type="number" min={1} max={15} className="input text-xs w-12" placeholder="+'"
+                        value={event.extraMinute ?? ''}
+                        onChange={e => updateEvent(i, { extraMinute: e.target.value ? Number(e.target.value) : undefined })} />
+                    </div>
+                    <select className="input text-xs" value={event.teamId}
+                      onChange={e => updateEvent(i, { teamId: e.target.value, playerId: '', playerName: '' })}>
+                      <option value={homeId}>{home?.shortName}</option>
+                      <option value={awayId}>{away?.shortName}</option>
+                    </select>
+                  </div>
+
+                  {/* Row 2: Player picker */}
+                  {matchPlayers ? (
+                    <PlayerPicker
+                      label={event.type === 'substitution' ? 'Player Off' : 'Player'}
+                      players={teamPlayers}
+                      value={event.playerId}
+                      onChange={(id, name) => updateEvent(i, { playerId: id, playerName: name })}
+                    />
+                  ) : (
+                    <input className="input text-xs w-full" placeholder="Player name (manual)"
+                      value={event.playerName}
+                      onChange={e => updateEvent(i, { playerName: e.target.value, playerId: '' })} />
+                  )}
+
+                  {/* Row 3: Assist (for goals) or Player On (for subs) */}
+                  {needsAssist(event.type) && (
+                    matchPlayers ? (
+                      <PlayerPicker
+                        label="Assist (optional)"
+                        players={teamPlayers}
+                        value={event.secondaryPlayerId ?? ''}
+                        onChange={(id, name) => updateEvent(i, { secondaryPlayerId: id, secondaryPlayerName: name })}
+                        placeholder="No assist / select assister..."
+                      />
+                    ) : (
+                      <input className="input text-xs w-full" placeholder="Assist player (optional)"
+                        value={event.secondaryPlayerName ?? ''}
+                        onChange={e => updateEvent(i, { secondaryPlayerName: e.target.value })} />
+                    )
+                  )}
+                  {needsOff(event.type) && (
+                    matchPlayers ? (
+                      <PlayerPicker
+                        label="Player On"
+                        players={teamPlayers}
+                        value={event.secondaryPlayerId ?? ''}
+                        onChange={(id, name) => updateEvent(i, { secondaryPlayerId: id, secondaryPlayerName: name })}
+                        placeholder="Select player coming on..."
+                      />
+                    ) : (
+                      <input className="input text-xs w-full" placeholder="Player on (name)"
+                        value={event.secondaryPlayerName ?? ''}
+                        onChange={e => updateEvent(i, { secondaryPlayerName: e.target.value })} />
+                    )
+                  )}
+
+                  {/* Remove */}
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => removeEvent(i)} className="text-[10px] text-ember-400 hover:text-ember-300 flex items-center gap-1 transition-colors">
+                      <X className="w-3 h-3" /> Remove event
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {events.length === 0 && (
+              <p className="text-xs text-slate-600 text-center py-4">No events added — click "Add Event" to log goals, cards, etc.</p>
+            )}
           </div>
         </div>
 
@@ -280,7 +541,8 @@ const EnterResultModal: React.FC<{ isOpen: boolean; onClose: () => void; match: 
   );
 };
 
-// ======================== Fixtures Page ========================
+// ─── Fixtures Page ────────────────────────────────────────────────────────────
+
 export const FixturesPage: React.FC = () => {
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [selectedTournament, setSelectedTournament] = useState('');
@@ -296,57 +558,70 @@ export const FixturesPage: React.FC = () => {
 
   useEffect(() => {
     const fn = isAdmin ? tournamentApi.list : tournamentApi.listPublic;
-    fn({ limit: 100 }).then(r => {
+    fn({ limit: 100 }).then((r: any) => {
       setTournaments(r.data.data);
-      if (r.data.data[0]) setSelectedTournament(r.data.data[0]._id);
     }).catch(() => {});
   }, [isAdmin]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     if (!selectedTournament) return;
     setLoading(true);
-    try {
-      const res = await fixtureApi.listByTournament(selectedTournament, { status: filterStatus, stage: filterStage, page, limit: 20 });
-      setMatches(res.data.data);
-      setTotal(res.data.meta?.total || 0);
-    } catch { toast.error('Failed to load fixtures'); }
-    finally { setLoading(false); }
+    fixtureApi.listByTournament(selectedTournament, {
+      status: filterStatus || undefined,
+      stage: filterStage || undefined,
+      page, limit: 40,
+    }).then((r: any) => {
+      setMatches(r.data.data);
+      setTotal(r.data.total);
+    }).catch(() => {}).finally(() => setLoading(false));
   }, [selectedTournament, filterStatus, filterStage, page]);
 
   useEffect(() => { load(); }, [load]);
 
-  // Group matches by date
-  const grouped = matches.reduce((acc: Record<string, Match[]>, m) => {
-    const dateKey = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
-    if (!acc[dateKey]) acc[dateKey] = [];
-    acc[dateKey].push(m);
+  const grouped = matches.reduce<Record<string, Match[]>>((acc, m) => {
+    const day = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
+    if (!acc[day]) acc[day] = [];
+    acc[day].push(m);
     return acc;
   }, {});
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-start justify-between flex-wrap gap-4">
+      <div className="flex items-center justify-between">
         <div>
-          <p className="section-title mb-1">Schedule</p>
-          <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Fixtures</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{total} matches scheduled</p>
+          <p className="section-title mb-1">Competition</p>
+          <h1 className="font-display font-black text-white text-3xl uppercase">Fixtures</h1>
         </div>
-        {isAdmin && (
-          <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)}>Generate Fixtures</Button>
-        )}
+        <div className="flex gap-2">
+          {isAdmin && selectedTournament && (
+            <Button size="sm" variant="secondary" onClick={async () => {
+              try {
+                await fixtureApi.resolveTBD(selectedTournament);
+                toast.success('TBD matches resolved');
+                load();
+              } catch (err: any) {
+                toast.error(err.response?.data?.message || 'Nothing to resolve');
+              }
+            }}>Resolve TBD</Button>
+          )}
+          {isAdmin && (
+            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)}>
+              Generate Fixtures
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Filters */}
       <Card className="p-4 flex flex-wrap gap-3">
         {tournaments.length > 0 && (
           <select className="input min-w-56" value={selectedTournament} onChange={e => { setSelectedTournament(e.target.value); setPage(1); }}>
             <option value="">Select Tournament</option>
-            {tournaments.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}
+            {tournaments.map((t: any) => <option key={t._id} value={t._id}>{t.name}</option>)}
           </select>
         )}
         <select className="input min-w-36" value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(1); }}>
           <option value="">All Statuses</option>
-          {['scheduled','live','completed','postponed','cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
+          {['scheduled', 'live', 'completed', 'postponed', 'cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         <select className="input min-w-40" value={filterStage} onChange={e => { setFilterStage(e.target.value); setPage(1); }}>
           <option value="">All Stages</option>
@@ -354,7 +629,6 @@ export const FixturesPage: React.FC = () => {
         </select>
       </Card>
 
-      {/* Live matches banner */}
       {matches.some(m => m.status === 'live') && (
         <div className="bg-ember-400/10 border border-ember-400/30 rounded-2xl p-3 flex items-center gap-3">
           <div className="w-2 h-2 rounded-full bg-ember-400 animate-pulse" />
@@ -365,13 +639,20 @@ export const FixturesPage: React.FC = () => {
       {loading ? (
         <div className="space-y-3"><Skeleton className="h-32" count={5} /></div>
       ) : matches.length === 0 ? (
-        <EmptyState icon="📅" title="No fixtures found" description={selectedTournament ? "No matches for selected filters" : "Select a tournament"} action={isAdmin && selectedTournament ? <Button onClick={() => setShowGenModal(true)}>Generate Fixtures</Button> : undefined} />
+        <EmptyState
+          icon="📅"
+          title="No fixtures found"
+          description={selectedTournament ? 'No matches for selected filters' : 'Select a tournament'}
+          action={isAdmin && selectedTournament ? <Button onClick={() => setShowGenModal(true)}>Generate Fixtures</Button> : undefined}
+        />
       ) : (
         <div className="space-y-6">
           {Object.entries(grouped).sort(([a], [b]) => new Date(a).getTime() - new Date(b).getTime()).map(([date, dayMatches]) => (
             <div key={date}>
               <div className="flex items-center gap-3 mb-3">
-                <div className={clsx('px-3 py-1 rounded-full text-xs font-bold', isToday(new Date(date)) ? 'bg-volt-400 text-pitch-900' : isPast(new Date(date)) ? 'bg-pitch-700 text-slate-400' : 'bg-pitch-700 text-slate-300')}>
+                <div className={clsx('px-3 py-1 rounded-full text-xs font-bold',
+                  isToday(new Date(date)) ? 'bg-volt-400 text-pitch-900' : isPast(new Date(date)) ? 'bg-pitch-700 text-slate-400' : 'bg-pitch-700 text-slate-300'
+                )}>
                   {isToday(new Date(date)) ? 'TODAY' : format(new Date(date), 'EEE, MMM d')}
                 </div>
                 <div className="flex-1 h-px bg-white/5" />
@@ -385,36 +666,57 @@ export const FixturesPage: React.FC = () => {
         </div>
       )}
 
-      {total > 20 && (
+      {total > 40 && (
         <div className="flex items-center justify-center gap-2">
           <Button variant="secondary" size="sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>← Prev</Button>
-          <span className="text-sm text-slate-400">Page {page} of {Math.ceil(total / 20)}</span>
-          <Button variant="secondary" size="sm" disabled={page >= Math.ceil(total / 20)} onClick={() => setPage(p => p + 1)}>Next →</Button>
+          <span className="text-sm text-slate-400">Page {page} of {Math.ceil(total / 40)}</span>
+          <Button variant="secondary" size="sm" disabled={page >= Math.ceil(total / 40)} onClick={() => setPage(p => p + 1)}>Next →</Button>
         </div>
       )}
 
-      {/* Generate fixtures modal */}
-      <GenerateFixturesModal isOpen={showGenModal} onClose={() => setShowGenModal(false)} tournaments={tournaments} selectedTournamentId={selectedTournament} onGenerated={load} />
+      <GenerateFixturesModal
+        isOpen={showGenModal}
+        onClose={() => setShowGenModal(false)}
+        tournaments={tournaments}
+        selectedTournamentId={selectedTournament}
+        onGenerated={load}
+      />
     </div>
   );
 };
 
-const GenerateFixturesModal: React.FC<{ isOpen: boolean; onClose: () => void; tournaments: any[]; selectedTournamentId: string; onGenerated: () => void }> = ({
-  isOpen, onClose, tournaments, selectedTournamentId, onGenerated,
-}) => {
+// ─── Generate Fixtures Modal (group-stage + league + knockout + TBD) ──────────
+
+type GenMode = 'group-stage' | 'league' | 'knockout' | 'tbd';
+
+const GenerateFixturesModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  tournaments: any[];
+  selectedTournamentId: string;
+  onGenerated: () => void;
+}> = ({ isOpen, onClose, tournaments, selectedTournamentId, onGenerated }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [tournamentId, setTournamentId] = useState(selectedTournamentId);
   const [startDate, setStartDate] = useState('');
   const [venue, setVenue] = useState('');
-  const [genType, setGenType] = useState<'group-stage' | 'league'>('group-stage');
+  const [genMode, setGenMode] = useState<GenMode>('group-stage');
   const [teams, setTeams] = useState<any[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(false);
 
-  useEffect(() => {
-    setTournamentId(selectedTournamentId);
-  }, [selectedTournamentId]);
+  // Knockout — direct team selection
+  const [knockoutStage, setKnockoutStage] = useState('semi_final');
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
 
-  // Load teams when tournament changes
+  // TBD slots
+  const [tbdStage, setTbdStage] = useState('semi_final');
+  const [tbdSlots, setTbdSlots] = useState([
+    { homeSlotDesc: 'Group A Winner', awaySlotDesc: 'Group B Runner-up', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 },
+    { homeSlotDesc: 'Group B Winner', awaySlotDesc: 'Group A Runner-up', homeGroupId: 'group_1', homeRank: 1, awayGroupId: 'group_0', awayRank: 2 },
+  ]);
+
+  useEffect(() => { setTournamentId(selectedTournamentId); }, [selectedTournamentId]);
+
   useEffect(() => {
     if (!tournamentId) { setTeams([]); return; }
     setTeamsLoading(true);
@@ -427,76 +729,226 @@ const GenerateFixturesModal: React.FC<{ isOpen: boolean; onClose: () => void; to
   const confirmedTeams = teams.filter((t: any) => t.isConfirmed);
   const effectiveTeams = confirmedTeams.length >= 2 ? confirmedTeams : teams;
 
- const handleGenerate = async () => {
-  if (!tournamentId || !startDate) { toast.error('Fill in all required fields'); return; }
-  if (effectiveTeams.length < 2) { toast.error('Need at least 2 teams to generate fixtures'); return; }
-  
-  // Find the selected tournament object to check its formatting structure
-  const currentTournament = tournaments.find(t => t._id === tournamentId);
-  const isLeagueFormat = currentTournament?.format === 'franchise_league' || currentTournament?.leagueConfig;
+  const toggleTeam = (id: string) => {
+    setSelectedTeamIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
 
-  setIsLoading(true);
-  try {
-    // Dynamically choose correct routing path
-    // const fn = isLeagueFormat ? fixtureApi.generateLeague : fixtureApi.generateGroupStage;
-    const fn = fixtureApi.generateGroupStage;
-    
-    const res = await fn({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
-    toast.success(`${res.data.data.length} fixtures generated!`);
-    onGenerated();
-    onClose();
-  } catch (err: any) {
-    toast.error(err.response?.data?.message || 'Failed to generate fixtures');
-  } finally {
-    setIsLoading(false);
-  }
-};
+  const addTBDSlot = () => setTbdSlots(prev => [...prev, {
+    homeSlotDesc: '', awaySlotDesc: '', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2,
+  }]);
+
+  const updateTBDSlot = (i: number, patch: Partial<typeof tbdSlots[0]>) => {
+    setTbdSlots(prev => prev.map((s, idx) => idx === i ? { ...s, ...patch } : s));
+  };
+
+  const handleGenerate = async () => {
+    if (!tournamentId || !startDate) { toast.error('Tournament and start date required'); return; }
+    setIsLoading(true);
+    try {
+      let res: any;
+
+      if (genMode === 'group-stage') {
+        if (effectiveTeams.length < 2) { toast.error('Need at least 2 teams'); setIsLoading(false); return; }
+        res = await fixtureApi.generateGroupStage({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
+      } else if (genMode === 'league') {
+        if (effectiveTeams.length < 2) { toast.error('Need at least 2 teams'); setIsLoading(false); return; }
+        res = await fixtureApi.generateLeague({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
+      } else if (genMode === 'knockout') {
+        if (selectedTeamIds.length < 2) { toast.error('Select at least 2 teams'); setIsLoading(false); return; }
+        res = await fixtureApi.generateKnockout({
+          tournamentId, stage: knockoutStage, startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue, teamIds: selectedTeamIds,
+        });
+      } else if (genMode === 'tbd') {
+        if (tbdSlots.length === 0) { toast.error('Add at least one TBD slot'); setIsLoading(false); return; }
+        res = await fixtureApi.generateTBD({
+          tournamentId, stage: tbdStage, startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue, slots: tbdSlots,
+        });
+      }
+
+      toast.success(`${res?.data?.data?.length ?? '?'} fixtures generated!`);
+      onGenerated();
+      onClose();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to generate fixtures');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const modes: { key: GenMode; label: string; icon: string }[] = [
+    { key: 'group-stage', label: 'Group Stage', icon: '⊞' },
+    { key: 'league', label: 'League', icon: '◉' },
+    { key: 'knockout', label: 'Knockout', icon: '⚔' },
+    { key: 'tbd', label: 'TBD Bracket', icon: '?' },
+  ];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Generate Fixtures" size="md">
+    <Modal isOpen={isOpen} onClose={onClose} title="Generate Fixtures" size="lg">
       <div className="space-y-4">
-        <Select label="Tournament" options={tournaments.map(t => ({ value: t._id, label: t.name }))} value={tournamentId} onChange={(e: any) => setTournamentId(e.target.value)} />
-        <div className="flex gap-3">
-          {(['group-stage', 'league'] as const).map(type => (
-            <button key={type} onClick={() => setGenType(type)}
-              className={clsx('flex-1 py-3 rounded-xl border text-sm font-semibold transition-all',
-                genType === type ? 'border-volt-400/50 bg-volt-400/10 text-volt-400' : 'border-white/10 text-slate-400 hover:border-white/20'
+        <Select
+          label="Tournament"
+          options={tournaments.map((t: any) => ({ value: t._id, label: t.name }))}
+          value={tournamentId}
+          onChange={(e: any) => setTournamentId(e.target.value)}
+        />
+
+        {/* Mode tabs */}
+        <div className="grid grid-cols-4 gap-2">
+          {modes.map(m => (
+            <button key={m.key} type="button" onClick={() => setGenMode(m.key)}
+              className={clsx('py-2.5 rounded-xl border text-xs font-semibold transition-all flex flex-col items-center gap-1',
+                genMode === m.key
+                  ? 'border-volt-400/50 bg-volt-400/10 text-volt-400'
+                  : 'border-white/10 text-slate-400 hover:border-white/20'
               )}>
-              {type === 'group-stage' ? '⊞ Group Stage' : '◉ League'}
+              <span className="text-base">{m.icon}</span>
+              {m.label}
             </button>
           ))}
         </div>
 
-        {/* Teams preview */}
-        {tournamentId && (
-          <div className="bg-pitch-800 rounded-xl p-3">
-            <p className="text-xs font-semibold text-slate-400 mb-2">
-              Teams to be included {teamsLoading ? '(loading...)' : `(${effectiveTeams.length})`}
-            </p>
-            {teamsLoading ? (
-              <div className="h-8 animate-pulse bg-pitch-700 rounded" />
-            ) : effectiveTeams.length === 0 ? (
-              <p className="text-xs text-ember-400">No teams found for this tournament. Register teams first.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {effectiveTeams.map((t: any) => (
-                  <span key={t._id} className="text-[10px] font-semibold bg-pitch-700 text-slate-300 px-2 py-0.5 rounded-full border border-white/10">
-                    {t.name}
-                  </span>
+        {/* Mode description */}
+        <div className="text-xs text-slate-500 bg-pitch-800 rounded-lg px-3 py-2">
+          {genMode === 'group-stage' && 'Round-robin within each group. All confirmed teams are auto-split into groups based on tournament configuration.'}
+          {genMode === 'league' && 'All teams play each other once (or twice for home-and-away). Points table determines champion.'}
+          {genMode === 'knockout' && 'Single-elimination. Select which teams participate and their pairing order. The selected teams are paired in order (1st vs 2nd, 3rd vs 4th, etc).'}
+          {genMode === 'tbd' && 'Create bracket placeholders when participants aren\'t known yet (e.g. semi-finals before group stage ends). Teams are filled in automatically once group stage completes.'}
+        </div>
+
+        {/* Knockout team selector */}
+        {genMode === 'knockout' && (
+          <div className="space-y-3">
+            <Select
+              label="Stage"
+              options={Object.entries(stageLabel).filter(([k]) => k !== 'group_stage' && k !== 'league').map(([k, v]) => ({ value: k, label: v }))}
+              value={knockoutStage}
+              onChange={(e: any) => setKnockoutStage(e.target.value)}
+            />
+            <div>
+              <p className="label mb-2">Select & Order Teams (pair order: 1↔2, 3↔4…)</p>
+              {teamsLoading ? (
+                <div className="h-8 animate-pulse bg-pitch-700 rounded-lg" />
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto">
+                  {effectiveTeams.map((t: any) => (
+                    <button key={t._id} type="button" onClick={() => toggleTeam(t._id)}
+                      className={clsx('text-left px-3 py-2 rounded-lg border text-xs transition-all',
+                        selectedTeamIds.includes(t._id)
+                          ? 'border-volt-400/50 bg-volt-400/10 text-volt-400'
+                          : 'border-white/10 text-slate-400 hover:border-white/20'
+                      )}>
+                      {selectedTeamIds.includes(t._id) && (
+                        <span className="font-mono text-[10px] mr-1">{selectedTeamIds.indexOf(t._id) + 1}.</span>
+                      )}
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selectedTeamIds.length > 0 && (
+                <p className="text-[10px] text-slate-500 mt-1.5">
+                  {selectedTeamIds.length} team(s) selected → {Math.floor(selectedTeamIds.length / 2)} match(es)
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TBD slot builder */}
+        {genMode === 'tbd' && (
+          <div className="space-y-3">
+            <Select
+              label="Stage"
+              options={Object.entries(stageLabel).filter(([k]) => k !== 'group_stage' && k !== 'league').map(([k, v]) => ({ value: k, label: v }))}
+              value={tbdStage}
+              onChange={(e: any) => setTbdStage(e.target.value)}
+            />
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="label">Bracket Slots</p>
+                <button type="button" onClick={addTBDSlot} className="text-xs text-volt-400 hover:underline">+ Add slot</button>
+              </div>
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {tbdSlots.map((slot, i) => (
+                  <div key={i} className="bg-pitch-800 rounded-xl p-3 space-y-2 border border-white/5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Home slot label</p>
+                        <input className="input text-xs w-full" placeholder="e.g. Group A Winner"
+                          value={slot.homeSlotDesc}
+                          onChange={e => updateTBDSlot(i, { homeSlotDesc: e.target.value })} />
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Away slot label</p>
+                        <input className="input text-xs w-full" placeholder="e.g. Group B Runner-up"
+                          value={slot.awaySlotDesc}
+                          onChange={e => updateTBDSlot(i, { awaySlotDesc: e.target.value })} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Home group</p>
+                        <input className="input text-xs w-full" placeholder="group_0"
+                          value={slot.homeGroupId}
+                          onChange={e => updateTBDSlot(i, { homeGroupId: e.target.value })} />
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Home rank</p>
+                        <input type="number" min={1} className="input text-xs w-full"
+                          value={slot.homeRank}
+                          onChange={e => updateTBDSlot(i, { homeRank: Number(e.target.value) })} />
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Away group</p>
+                        <input className="input text-xs w-full" placeholder="group_1"
+                          value={slot.awayGroupId}
+                          onChange={e => updateTBDSlot(i, { awayGroupId: e.target.value })} />
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 mb-1">Away rank</p>
+                        <input type="number" min={1} className="input text-xs w-full"
+                          value={slot.awayRank}
+                          onChange={e => updateTBDSlot(i, { awayRank: Number(e.target.value) })} />
+                      </div>
+                    </div>
+                    {tbdSlots.length > 1 && (
+                      <button type="button" onClick={() => setTbdSlots(prev => prev.filter((_, idx) => idx !== i))}
+                        className="text-[10px] text-ember-400 hover:text-ember-300">Remove slot</button>
+                    )}
+                  </div>
                 ))}
               </div>
-            )}
-            {confirmedTeams.length === 0 && teams.length > 0 && (
-              <p className="text-[10px] text-amber-400 mt-1.5">Note: No confirmed teams found — using all {teams.length} registered teams.</p>
-            )}
+            </div>
+          </div>
+        )}
+
+        {/* Teams preview (non-knockout modes) */}
+        {(genMode === 'group-stage' || genMode === 'league') && tournamentId && (
+          <div className="bg-pitch-800 rounded-xl p-3">
+            <p className="text-xs font-semibold text-slate-400 mb-2">
+              Teams {teamsLoading ? '(loading...)' : `(${effectiveTeams.length})`}
+            </p>
+            {teamsLoading ? <div className="h-8 animate-pulse bg-pitch-700 rounded" /> :
+              effectiveTeams.length === 0 ? <p className="text-xs text-ember-400">No teams found</p> : (
+                <div className="flex flex-wrap gap-1.5">
+                  {effectiveTeams.map((t: any) => (
+                    <span key={t._id} className="text-[10px] font-semibold bg-pitch-700 text-slate-300 px-2 py-0.5 rounded-full border border-white/10">
+                      {t.name}
+                    </span>
+                  ))}
+                </div>
+              )}
           </div>
         )}
 
         <Input label="Start Date" type="date" value={startDate} onChange={(e: any) => setStartDate(e.target.value)} />
-        <Input label="Default Venue" placeholder="Stadium name" value={venue} onChange={(e: any) => setVenue(e.target.value)} />
+        <Input label="Default Venue" placeholder="Stadium name (optional)" value={venue} onChange={(e: any) => setVenue(e.target.value)} />
+
         <div className="flex gap-3 pt-2">
-          <Button className="flex-1" isLoading={isLoading} onClick={handleGenerate} disabled={effectiveTeams.length < 2}>
-            Generate {effectiveTeams.length >= 2 ? `(${effectiveTeams.length} teams)` : ''}
+          <Button className="flex-1" isLoading={isLoading} onClick={handleGenerate}>
+            Generate Fixtures
           </Button>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
         </div>
@@ -505,7 +957,8 @@ const GenerateFixturesModal: React.FC<{ isOpen: boolean; onClose: () => void; to
   );
 };
 
-// ======================== Public QR Registration Page ========================
+// ─── Public QR Registration Page ─────────────────────────────────────────────
+
 export const PublicRegistrationPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -515,15 +968,15 @@ export const PublicRegistrationPage: React.FC = () => {
 
   useEffect(() => {
     if (!slug) return;
-    tournamentApi.getBySlug(slug).then(r => setTournament(r.data.data)).catch(() => {}).finally(() => setLoading(false));
+    tournamentApi.getBySlug(slug).then((r: any) => setTournament(r.data.data)).catch(() => {}).finally(() => setLoading(false));
   }, [slug]);
 
   const regSchema = z.object({
     firstName: z.string().min(2),
     lastName: z.string().min(2),
     dateOfBirth: z.string().min(1),
-    position: z.enum(['GK','CB','RB','LB','RWB','LWB','DMF','CMF','AMF','RMF','LMF','CF','SS','RWF','LWF']),
-    category: z.enum(['A','B','C','D','icon','emerging']).default('C'),
+    position: z.enum(['GK', 'CB', 'RB', 'LB', 'RWB', 'LWB', 'DMF', 'CMF', 'AMF', 'RMF', 'LMF', 'CF', 'SS', 'RWF', 'LWF']),
+    category: z.enum(['A', 'B', 'C', 'D', 'icon', 'emerging']).default('C'),
     basePrice: z.number().min(0),
     nationality: z.string().optional(),
     email: z.string().email().optional(),
@@ -531,7 +984,6 @@ export const PublicRegistrationPage: React.FC = () => {
   });
 
   type RegForm = z.infer<typeof regSchema>;
-
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegForm>({
     resolver: zodResolver(regSchema),
     defaultValues: { category: 'C', basePrice: 10000 },
@@ -549,17 +1001,11 @@ export const PublicRegistrationPage: React.FC = () => {
   };
 
   if (loading) return <div className="min-h-screen bg-pitch-900 flex items-center justify-center"><div className="w-8 h-8 border-2 border-volt-400/30 border-t-volt-400 rounded-full animate-spin" /></div>;
-
-  if (!tournament) return (
-    <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
-      <div className="text-center"><p className="text-xl text-white">Tournament not found</p></div>
-    </div>
-  );
+  if (!tournament) return <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4"><div className="text-center"><p className="text-xl text-white">Tournament not found</p></div></div>;
 
   return (
     <div className="min-h-screen bg-pitch-900 py-8 px-4">
       <div className="max-w-lg mx-auto">
-        {/* Tournament header */}
         <div className="text-center mb-8">
           {tournament.logo && <img src={tournament.logo} className="w-20 h-20 rounded-2xl mx-auto mb-4 object-contain bg-white/5 p-2" />}
           <p className="text-slate-500 text-sm uppercase tracking-widest mb-1">Player Registration</p>
@@ -572,9 +1018,7 @@ export const PublicRegistrationPage: React.FC = () => {
 
         {submitted ? (
           <Card className="p-8 text-center">
-            <div className="w-16 h-16 bg-field-400/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-3xl">✅</span>
-            </div>
+            <div className="w-16 h-16 bg-field-400/10 rounded-full flex items-center justify-center mx-auto mb-4"><span className="text-3xl">✅</span></div>
             <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Registered!</h2>
             <p className="text-slate-400 mb-4">Your registration number:</p>
             <div className="bg-pitch-800 border border-white/10 rounded-xl px-6 py-4 font-mono text-lg text-volt-400 font-bold mb-4">{regNumber}</div>
@@ -589,35 +1033,18 @@ export const PublicRegistrationPage: React.FC = () => {
               </div>
               <Input label="Date of Birth" type="date" error={errors.dateOfBirth?.message} {...register('dateOfBirth')} />
               <div className="grid grid-cols-2 gap-4">
-                <Select
-                  label="Position"
-                  options={[
-                    { value: 'GK', label: 'Goalkeeper (GK)' },
-                    { value: 'CB', label: 'Centre Back (CB)' },
-                    { value: 'RB', label: 'Right Back (RB)' },
-                    { value: 'LB', label: 'Left Back (LB)' },
-                    { value: 'DMF', label: 'Def. Mid (DMF)' },
-                    { value: 'CMF', label: 'Central Mid (CMF)' },
-                    { value: 'AMF', label: 'Attack. Mid (AMF)' },
-                    { value: 'RWF', label: 'Right Wing (RWF)' },
-                    { value: 'LWF', label: 'Left Wing (LWF)' },
-                    { value: 'CF', label: 'Centre Fwd (CF)' },
-                  ]}
-                  error={errors.position?.message}
-                  {...register('position')}
-                />
-                <Select
-                  label="Category"
-                  options={[
-                    { value: 'icon', label: 'Icon' },
-                    { value: 'A', label: 'Category A' },
-                    { value: 'B', label: 'Category B' },
-                    { value: 'C', label: 'Category C' },
-                    { value: 'D', label: 'Category D' },
-                    { value: 'emerging', label: 'Emerging' },
-                  ]}
-                  {...register('category')}
-                />
+                <Select label="Position" options={[
+                  { value: 'GK', label: 'Goalkeeper (GK)' }, { value: 'CB', label: 'Centre Back (CB)' },
+                  { value: 'RB', label: 'Right Back (RB)' }, { value: 'LB', label: 'Left Back (LB)' },
+                  { value: 'DMF', label: 'Def. Mid (DMF)' }, { value: 'CMF', label: 'Central Mid (CMF)' },
+                  { value: 'AMF', label: 'Attack. Mid (AMF)' }, { value: 'RWF', label: 'Right Wing (RWF)' },
+                  { value: 'LWF', label: 'Left Wing (LWF)' }, { value: 'CF', label: 'Centre Fwd (CF)' },
+                ]} error={errors.position?.message} {...register('position')} />
+                <Select label="Category" options={[
+                  { value: 'icon', label: 'Icon' }, { value: 'A', label: 'Category A' },
+                  { value: 'B', label: 'Category B' }, { value: 'C', label: 'Category C' },
+                  { value: 'D', label: 'Category D' }, { value: 'emerging', label: 'Emerging' },
+                ]} {...register('category')} />
               </div>
               <Input label="Base Price (₹)" type="number" min={0} error={errors.basePrice?.message} {...register('basePrice', { valueAsNumber: true })} />
               <Input label="Nationality" placeholder="e.g. Indian" {...register('nationality')} />

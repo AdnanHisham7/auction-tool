@@ -568,25 +568,38 @@ export const TeamDetailPage: React.FC = () => {
           <h3 className="font-bold text-white mb-3">Recent Matches</h3>
           <div className="space-y-2">
             {teamStats.recentMatches.map((m: any) => {
-              const isHome = m.homeTeamId?._id === id || m.homeTeamId === id;
-              const opponent = isHome ? m.awayTeamId : m.homeTeamId;
-              const myScore = isHome ? m.result?.homeScore : m.result?.awayScore;
-              const oppScore = isHome ? m.result?.awayScore : m.result?.homeScore;
+              // 1. Map directly to flat response metrics from target team's view
+              const opponent = m.opponent;
+              const myScore = m.goalsFor ?? 0;
+              const oppScore = m.goalsAgainst ?? 0;
+              
               const won = myScore > oppScore;
               const lost = myScore < oppScore;
 
               return (
-                <Card key={m._id} className="p-3 flex items-center justify-between">
+                <Card key={m.matchId} className="p-3 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className={clsx('w-2 h-6 rounded-full', won ? 'bg-field-400' : lost ? 'bg-ember-400' : 'bg-volt-400')} />
                     <div>
-                      <p className="text-sm font-semibold text-white">{isHome ? 'vs' : '@'} {opponent?.name}</p>
-                      <p className="text-[10px] text-slate-500">{m.stage?.replace(/_/g, ' ')}</p>
+                      {/* 2. Safely output opponent parameters */}
+                      <p className="text-sm font-semibold text-white">
+                        vs {opponent?.name || 'Unknown Opponent'}
+                      </p>
+                      {/* Fallback to Match or group metadata text if stage field isn't present in payload */}
+                      <p className="text-[10px] text-slate-500">
+                        {m.stage ? m.stage.replace(/_/g, ' ') : 'Tournament Match'}
+                      </p>
                     </div>
                   </div>
+                  
                   <div className="text-right">
                     <p className="font-display font-black text-lg text-white">{myScore} - {oppScore}</p>
-                    <p className="text-[10px] text-slate-500">{format(new Date(m.scheduledAt), 'MMM d')}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {/* 3. Point explicitly to the real 'date' key string */}
+                      {m.date && !isNaN(Date.parse(m.date)) 
+                        ? format(new Date(m.date), 'MMM d') 
+                        : 'TBD'}
+                    </p>
                   </div>
                 </Card>
               );

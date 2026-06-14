@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield } from 'lucide-react';
+import { Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield, Share2 } from 'lucide-react';
 import { tournamentApi } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -266,6 +266,21 @@ export const TournamentDetailPage: React.FC = () => {
             <p className="text-slate-400 mt-1">{formatLabel[tournament.format]} · {(tournament.associationId as any)?.name}</p>
           </div>
           <div className="flex items-center gap-2">
+            {/* Public page link — anyone with this URL can view full tournament details without logging in */}
+            {tournament.slug && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Share2 className="w-4 h-4" />}
+                onClick={() => {
+                  const url = `${window.location.origin}/t/${tournament.slug}`;
+                  navigator.clipboard?.writeText(url).then(() => toast.success('Public link copied!')).catch(() => {});
+                  window.open(url, '_blank');
+                }}
+              >
+                Public Page
+              </Button>
+            )}
             {tournament.qrCodeUrl && (
               <Button variant="secondary" size="sm" icon={<QrCode className="w-4 h-4" />} onClick={() => setShowQR(true)}>QR Code</Button>
             )}
