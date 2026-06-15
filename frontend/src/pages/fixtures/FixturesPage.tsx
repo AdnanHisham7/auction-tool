@@ -736,6 +736,7 @@ const resultSchema = z.object({
 type ResultForm = z.infer<typeof resultSchema>;
 
 interface EventEntry {
+  [key: string]: unknown;
   type: string;
   minute: number;
   extraMinute?: number;
