@@ -137,11 +137,21 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
   const notes = (() => { try { return JSON.parse(match.notes || '{}'); } catch { return {}; } })();
   const isTBD = notes.tbd === true;
 
-  const homeEvents = (match.events || []).filter((e: any) => e.teamId === (home?._id || home));
-  const awayEvents = (match.events || []).filter((e: any) => e.teamId === (away?._id || away));
+  const homeId = home?._id || home;
+  const awayId = away?._id || away;
 
-  const homeWon = isCompleted && match.result?.winner && match.result.winner === (home?._id || home);
-  const awayWon = isCompleted && match.result?.winner && match.result.winner === (away?._id || away);
+  const allEvents: any[] = match.events || [];
+  const homeEvents = allEvents.filter((e: any) => (e.teamId?._id || e.teamId) === homeId);
+  const awayEvents = allEvents.filter((e: any) => (e.teamId?._id || e.teamId) === awayId);
+
+  const homeGoals = homeEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal');
+  const awayGoals = awayEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal');
+
+  const homeWon = isCompleted && match.result?.winner && match.result.winner === homeId;
+  const awayWon = isCompleted && match.result?.winner && match.result.winner === awayId;
+
+  const hasEvents = allEvents.length > 0;
+  const showExpandButton = hasEvents && (isCompleted || isLive);
 
   return (
     <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl overflow-hidden hover:border-white/[0.12] transition-colors">
@@ -188,7 +198,15 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
                 )}
               </div>
             ) : isLive ? (
-              <p className="font-black text-xl text-red-400">LIVE</p>
+              <div>
+                <p className="font-black text-xl text-red-400">LIVE</p>
+                {/* Live score derived from events */}
+                {hasEvents && (
+                  <p className="text-sm font-black text-white tabular-nums mt-0.5">
+                    {homeGoals.length} - {awayGoals.length}
+                  </p>
+                )}
+              </div>
             ) : (
               <div>
                 <p className="font-black text-lg text-slate-600">vs</p>
@@ -202,21 +220,22 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           </div>
         </div>
 
-        {isCompleted && match.events?.length > 0 && (
+        {/* Goal scorers strip — shown for both live and completed */}
+        {(isCompleted || isLive) && hasEvents && (
           <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-2 gap-2">
             <div className="text-right space-y-0.5">
-              {homeEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal').map((e: any, i: number) => (
+              {homeGoals.map((e: any, i: number) => (
                 <p key={i} className="text-[10px] text-slate-400">
-                  {EVENT_ICON[e.type]} {e.playerName} <span className="text-slate-600">{e.minute}'</span>
-                  {e.extraMinute ? <span className="text-slate-600">+{e.extraMinute}</span> : null}
+                  {EVENT_ICON[e.type]} {e.playerName}
+                  <span className="text-slate-600 ml-1">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
                 </p>
               ))}
             </div>
             <div className="space-y-0.5">
-              {awayEvents.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal' || e.type === 'own_goal').map((e: any, i: number) => (
+              {awayGoals.map((e: any, i: number) => (
                 <p key={i} className="text-[10px] text-slate-400">
-                  {EVENT_ICON[e.type]} {e.playerName} <span className="text-slate-600">{e.minute}'</span>
-                  {e.extraMinute ? <span className="text-slate-600">+{e.extraMinute}</span> : null}
+                  {EVENT_ICON[e.type]} {e.playerName}
+                  <span className="text-slate-600 ml-1">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
                 </p>
               ))}
             </div>
@@ -230,26 +249,38 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           </div>
         )}
 
-        {isCompleted && match.events?.length > 0 && (
+        {showExpandButton && (
           <button
             className="mt-3 w-full text-[10px] text-slate-500 hover:text-slate-300 flex items-center justify-center gap-1 transition-colors"
             onClick={() => setExpanded(e => !e)}
           >
-            {expanded ? <><ChevronUp className="w-3 h-3" /> Hide events</> : <><ChevronDown className="w-3 h-3" /> All match events ({match.events.length})</>}
+            {expanded
+              ? <><ChevronUp className="w-3 h-3" /> Hide events</>
+              : <><ChevronDown className="w-3 h-3" /> {isLive ? `Live timeline (${allEvents.length})` : `All match events (${allEvents.length})`}</>
+            }
           </button>
         )}
       </div>
 
-      {expanded && isCompleted && (
+      {expanded && (isCompleted || isLive) && (
         <div className="border-t border-white/5 px-4 py-3">
-          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Match Timeline</p>
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-3">
+            {isLive ? (
+              <span className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse inline-block" />
+                Live Timeline
+              </span>
+            ) : 'Match Timeline'}
+          </p>
           <div className="space-y-2">
-            {[...match.events].sort((a: any, b: any) => a.minute - b.minute).map((e: any, i: number) => {
-              const isHome = e.teamId === (home?._id || home);
+            {[...allEvents].sort((a: any, b: any) => a.minute - b.minute).map((e: any, i: number) => {
+              const isHome = (e.teamId?._id || e.teamId) === homeId;
               return (
                 <div key={i} className={clsx('flex items-start gap-3', !isHome && 'flex-row-reverse')}>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10px] text-slate-500 font-mono w-8 text-right">{e.minute}'</span>
+                    <span className="text-[10px] text-slate-500 font-mono w-8 text-right">
+                      {e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}
+                    </span>
                     <span className="text-sm">{EVENT_ICON[e.type] || '•'}</span>
                   </div>
                   <div className={clsx('flex-1', !isHome && 'text-right')}>
@@ -265,6 +296,10 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
                       <p className="text-[10px] text-slate-500">
                         {e.type === 'substitution' ? `↑ ${e.secondaryPlayerName}` : `Assist: ${e.secondaryPlayerName}`}
                       </p>
+                    )}
+                    {/* Card/sub label */}
+                    {(e.type === 'yellow_card' || e.type === 'red_card' || e.type === 'yellow_red_card') && (
+                      <p className="text-[10px] text-slate-600 capitalize">{e.type.replace(/_/g, ' ')}</p>
                     )}
                   </div>
                 </div>

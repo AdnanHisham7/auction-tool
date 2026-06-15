@@ -198,6 +198,18 @@ export const fixtureApi = {
   /** Resolve TBD placeholders after group stage is complete */
   resolveTBD: (tournamentId: string, stage?: string) => api.post(`/fixtures/tournament/${tournamentId}/resolve-tbd`, { stage }),
   updateResult: (id: string, data: Record<string, unknown>) => api.patch(`/fixtures/${id}/result`, data),
+  addEvent: (matchId: string, event: Record<string, unknown>) =>
+    api.post(`/fixtures/${matchId}/events`, event),
+
+  editEvent: (matchId: string, eventId: string, patch: Record<string, unknown>) =>
+    api.patch(`/fixtures/${matchId}/events/${eventId}`, patch),
+
+  deleteEvent: (matchId: string, eventId: string) =>
+    api.delete(`/fixtures/${matchId}/events/${eventId}`),
+
+  completeMatch: (matchId: string, data: Record<string, unknown>) =>
+    api.patch(`/fixtures/${matchId}/complete`, data),
+
   setLive: (id: string) => api.patch(`/fixtures/${id}/live`),
   reschedule: (id: string, newDate: string, reason?: string) =>
     api.patch(`/fixtures/${id}/reschedule`, { newDate, reason }),

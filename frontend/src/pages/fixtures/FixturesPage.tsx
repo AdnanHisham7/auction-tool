@@ -132,13 +132,16 @@ const PlayerPicker: React.FC<{
 // ─── Match Card ───────────────────────────────────────────────────────────────
 
 const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => void }> = ({ match, isAdmin, onUpdate }) => {
+  const [showEventModal, setShowEventModal] = useState(false);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  // Legacy "Enter Result" for scheduled matches (adds events + completes in one shot)
   const [showResultModal, setShowResultModal] = useState(false);
+
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
   const isLive = match.status === 'live';
   const isCompleted = match.status === 'completed';
 
-  // Detect TBD match (sentinel placeholder)
   const notes = (() => { try { return JSON.parse((match as any).notes || '{}'); } catch { return {}; } })();
   const isTBD = notes.tbd === true;
 
@@ -168,9 +171,7 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
           <div className="flex items-center gap-4">
             <div className="flex-1 text-right">
               {isTBD ? (
-                <div>
-                  <p className="font-bold text-amber-400 text-sm">{notes.homeSlotDesc || 'TBD'}</p>
-                </div>
+                <p className="font-bold text-amber-400 text-sm">{notes.homeSlotDesc || 'TBD'}</p>
               ) : (
                 <div>
                   <p className="font-bold text-white text-base">{home?.name}</p>
@@ -219,14 +220,15 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
           </div>
 
-          {isCompleted && match.events?.length > 0 && (
+          {/* Event pills */}
+          {(isCompleted || isLive) && match.events?.length > 0 && (
             <div className="mt-3 pt-3 border-t border-white/5 flex flex-wrap gap-1.5">
-              {match.events.filter(e => e.type === 'goal' || e.type === 'penalty_goal').slice(0, 5).map((e, i) => (
+              {match.events.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal').slice(0, 5).map((e: any, i: number) => (
                 <span key={i} className="text-[10px] text-slate-400 bg-pitch-800 px-2 py-0.5 rounded-full">
                   ⚽ {e.playerName} {e.minute}'
                 </span>
               ))}
-              {match.events.filter(e => e.type === 'yellow_card').slice(0, 3).map((e, i) => (
+              {match.events.filter((e: any) => e.type === 'yellow_card').slice(0, 3).map((e: any, i: number) => (
                 <span key={i} className="text-[10px] text-volt-400 bg-pitch-800 px-2 py-0.5 rounded-full">
                   🟨 {e.playerName} {e.minute}'
                 </span>
@@ -242,21 +244,49 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
           )}
 
           {isAdmin && !isTBD && (
-            <div className="mt-3 pt-3 border-t border-white/5 flex gap-2">
+            <div className="mt-3 pt-3 border-t border-white/5 flex gap-2 flex-wrap">
               {match.status === 'scheduled' && (
                 <Button size="xs" variant="secondary" onClick={async () => {
-                  try { await fixtureApi.setLive(match._id); toast.success('Match set to live'); onUpdate?.(); }
+                  try { await fixtureApi.setLive(match._id); toast.success('Match is now live'); onUpdate?.(); }
                   catch (err: any) { toast.error(err.response?.data?.message || 'Failed'); }
                 }}>Start Match</Button>
               )}
-              {(match.status === 'live' || match.status === 'scheduled') && (
+              {match.status === 'scheduled' && (
                 <Button size="xs" onClick={() => setShowResultModal(true)}>Enter Result</Button>
+              )}
+              {isLive && (
+                <>
+                  <Button size="xs" variant="secondary" onClick={() => setShowEventModal(true)}
+                    icon={<Plus className="w-3 h-3" />}>
+                    Add Event
+                  </Button>
+                  <Button size="xs" onClick={() => setShowCompleteModal(true)}>
+                    Complete Match
+                  </Button>
+                </>
               )}
             </div>
           )}
         </div>
       </Card>
 
+      {/* Live event panel */}
+      <LiveEventModal
+        isOpen={showEventModal}
+        onClose={() => setShowEventModal(false)}
+        match={match}
+        onSaved={() => { onUpdate?.(); }}
+      />
+
+      {/* Complete match modal */}
+      <CompleteMatchModal
+        isOpen={showCompleteModal}
+        onClose={() => setShowCompleteModal(false)}
+        match={match}
+        onSaved={() => { setShowCompleteModal(false); onUpdate?.(); }}
+      />
+
+      {/* Legacy: scheduled match result entry */}
       <EnterResultModal
         isOpen={showResultModal}
         onClose={() => setShowResultModal(false)}
@@ -264,6 +294,429 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
         onSaved={() => { setShowResultModal(false); onUpdate?.(); }}
       />
     </>
+  );
+};
+
+// ─── Live Event Modal ─────────────────────────────────────────────────────────
+// Add/edit/delete individual events while match is live.
+
+const EVENT_ICONS: Record<string, string> = {
+  goal: '⚽', penalty_goal: '🎯', own_goal: '🙈',
+  yellow_card: '🟨', red_card: '🟥', yellow_red_card: '🟨🟥',
+  substitution: '🔄', penalty_missed: '❌',
+};
+
+const EMPTY_EVENT = (): EventEntry => ({
+  type: 'goal', minute: 1, teamId: '', playerId: '', playerName: '',
+});
+
+const LiveEventModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  match: Match;
+  onSaved: () => void;
+}> = ({ isOpen, onClose, match, onSaved }) => {
+  const [matchPlayers, setMatchPlayers] = useState<{ homePlayers: PlayerOption[]; awayPlayers: PlayerOption[] } | null>(null);
+  const [playersLoading, setPlayersLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Form state for new/edit event
+  const [editingEventId, setEditingEventId] = useState<string | null>(null); // null = adding new
+  const [form, setForm] = useState<EventEntry>(EMPTY_EVENT());
+
+  const home = match.homeTeamId as any;
+  const away = match.awayTeamId as any;
+  const homeId = home?._id || '';
+  const awayId = away?._id || '';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setPlayersLoading(true);
+    fixtureApi.getMatchPlayers(match._id)
+      .then((r: any) => setMatchPlayers(r.data.data))
+      .catch(() => setMatchPlayers(null))
+      .finally(() => setPlayersLoading(false));
+    setEditingEventId(null);
+    setForm({ ...EMPTY_EVENT(), teamId: homeId });
+  }, [isOpen, match._id]);
+
+  const getTeamPlayers = (teamId: string): PlayerOption[] => {
+    if (!matchPlayers) return [];
+    return teamId === homeId ? matchPlayers.homePlayers : matchPlayers.awayPlayers;
+  };
+
+  const updateForm = (patch: Partial<EventEntry>) => setForm(prev => ({ ...prev, ...patch }));
+
+  const startEdit = (event: any) => {
+    setEditingEventId(event._id);
+    setForm({
+      type: event.type,
+      minute: event.minute,
+      extraMinute: event.extraMinute,
+      teamId: event.teamId?._id || event.teamId || homeId,
+      playerId: event.playerId?._id || event.playerId || '',
+      playerName: event.playerName || '',
+      secondaryPlayerId: event.secondaryPlayerId?._id || event.secondaryPlayerId || '',
+      secondaryPlayerName: event.secondaryPlayerName || '',
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingEventId(null);
+    setForm({ ...EMPTY_EVENT(), teamId: homeId });
+  };
+
+  const handleSave = async () => {
+    if (!form.playerId && !form.playerName) {
+      toast.error('Select a player for this event'); return;
+    }
+    setSaving(true);
+    try {
+      if (editingEventId) {
+        await fixtureApi.editEvent(match._id, editingEventId, form);
+        toast.success('Event updated');
+      } else {
+        await fixtureApi.addEvent(match._id, form);
+        toast.success('Event added');
+      }
+      setEditingEventId(null);
+      setForm({ ...EMPTY_EVENT(), teamId: homeId });
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (eventId: string) => {
+    setDeletingId(eventId);
+    try {
+      await fixtureApi.deleteEvent(match._id, eventId);
+      toast.success('Event removed');
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const teamPlayers = getTeamPlayers(form.teamId);
+  const needsAssist = form.type === 'goal' || form.type === 'penalty_goal';
+  const needsOff = form.type === 'substitution';
+
+  const events: any[] = (match.events || []);
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose}
+      title={`Live Events — ${home?.shortName} vs ${away?.shortName}`} size="xl">
+      <div className="space-y-5">
+
+        {/* Existing events list */}
+        {events.length > 0 && (
+          <div>
+            <p className="section-title mb-2">Match Events</p>
+            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              {[...events].sort((a, b) => a.minute - b.minute).map((ev: any) => (
+                <div key={ev._id}
+                  className={clsx(
+                    'flex items-center gap-2 px-3 py-2 rounded-xl border text-sm transition-all',
+                    editingEventId === ev._id
+                      ? 'border-volt-400/40 bg-volt-400/5'
+                      : 'border-white/5 bg-pitch-800'
+                  )}>
+                  <span className="text-base">{EVENT_ICONS[ev.type] || '•'}</span>
+                  <span className="text-slate-400 font-mono text-xs w-8 shrink-0">{ev.minute}'</span>
+                  <span className="text-white flex-1">{ev.playerName}</span>
+                  {ev.secondaryPlayerName && (
+                    <span className="text-xs text-slate-500">↪ {ev.secondaryPlayerName}</span>
+                  )}
+                  <div className="flex gap-1 shrink-0">
+                    <button
+                      type="button"
+                      className="text-[10px] text-volt-400 hover:text-volt-300 px-1.5 py-0.5 rounded transition-colors"
+                      onClick={() => editingEventId === ev._id ? cancelEdit() : startEdit(ev)}
+                    >
+                      {editingEventId === ev._id ? 'Cancel' : 'Edit'}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-[10px] text-ember-400 hover:text-ember-300 px-1.5 py-0.5 rounded transition-colors"
+                      disabled={deletingId === ev._id}
+                      onClick={() => handleDelete(ev._id)}
+                    >
+                      {deletingId === ev._id ? '…' : 'Del'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Add / Edit form */}
+        <div className="bg-pitch-800 border border-white/5 rounded-xl p-4 space-y-3">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+            {editingEventId ? '✏️ Edit Event' : '➕ New Event'}
+          </p>
+
+          {playersLoading && (
+            <p className="text-xs text-slate-500 text-center py-1">Loading rosters…</p>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <select className="input text-xs" value={form.type}
+              onChange={e => updateForm({ type: e.target.value, playerId: '', playerName: '', secondaryPlayerId: undefined, secondaryPlayerName: undefined })}>
+              <option value="goal">⚽ Goal</option>
+              <option value="penalty_goal">🎯 Penalty Goal</option>
+              <option value="own_goal">🙈 Own Goal</option>
+              <option value="yellow_card">🟨 Yellow Card</option>
+              <option value="red_card">🟥 Red Card</option>
+              <option value="yellow_red_card">🟨🟥 2nd Yellow</option>
+              <option value="substitution">🔄 Substitution</option>
+              <option value="penalty_missed">❌ Penalty Missed</option>
+            </select>
+
+            <div className="flex gap-1">
+              <input type="number" min={1} max={120} className="input text-xs w-full" placeholder="Min"
+                value={form.minute}
+                onChange={e => updateForm({ minute: Number(e.target.value) })} />
+              <input type="number" min={1} max={15} className="input text-xs w-full" placeholder="+'"
+                value={form.extraMinute ?? ''}
+                onChange={e => updateForm({ extraMinute: e.target.value ? Number(e.target.value) : undefined })} />
+            </div>
+
+            <select className="input text-xs" value={form.teamId}
+              onChange={e => updateForm({ teamId: e.target.value, playerId: '', playerName: '' })}>
+              <option value={homeId}>{home?.shortName}</option>
+              <option value={awayId}>{away?.shortName}</option>
+            </select>
+          </div>
+
+          {matchPlayers ? (
+            <PlayerPicker
+              label={form.type === 'substitution' ? 'Player Off' : 'Player'}
+              players={teamPlayers}
+              value={form.playerId}
+              onChange={(id, name) => updateForm({ playerId: id, playerName: name })}
+            />
+          ) : (
+            <input className="input text-xs w-full" placeholder="Player name"
+              value={form.playerName}
+              onChange={e => updateForm({ playerName: e.target.value, playerId: '' })} />
+          )}
+
+          {needsAssist && (
+            matchPlayers ? (
+              <PlayerPicker
+                label="Assist (optional)"
+                players={teamPlayers}
+                value={form.secondaryPlayerId ?? ''}
+                onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
+                placeholder="No assist…"
+              />
+            ) : (
+              <input className="input text-xs w-full" placeholder="Assist (optional)"
+                value={form.secondaryPlayerName ?? ''}
+                onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
+            )
+          )}
+
+          {needsOff && (
+            matchPlayers ? (
+              <PlayerPicker
+                label="Player On"
+                players={teamPlayers}
+                value={form.secondaryPlayerId ?? ''}
+                onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
+                placeholder="Select player coming on…"
+              />
+            ) : (
+              <input className="input text-xs w-full" placeholder="Player coming on"
+                value={form.secondaryPlayerName ?? ''}
+                onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
+            )
+          )}
+
+          <div className="flex gap-2">
+            <Button size="sm" isLoading={saving} onClick={handleSave} className="flex-1">
+              {editingEventId ? 'Save Changes' : 'Add Event'}
+            </Button>
+            {editingEventId && (
+              <Button size="sm" variant="secondary" onClick={cancelEdit}>Cancel</Button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+// ─── Complete Match Modal ─────────────────────────────────────────────────────
+// Final score + extra time / penalties / referee / attendance / MOTM.
+
+const completeSchema = z.object({
+  homeScore: z.number().min(0),
+  awayScore: z.number().min(0),
+  extraTime: z.boolean().optional(),
+  penaltyShootout: z.boolean().optional(),
+  homePenaltyScore: z.number().min(0).optional(),
+  awayPenaltyScore: z.number().min(0).optional(),
+  referee: z.string().optional(),
+  attendance: z.number().min(0).optional(),
+  manOfMatch: z.string().optional(),
+});
+type CompleteForm = z.infer<typeof completeSchema>;
+
+const CompleteMatchModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  match: Match;
+  onSaved: () => void;
+}> = ({ isOpen, onClose, match, onSaved }) => {
+  const [isLoading, setIsLoading] = useState(false);
+  const [matchPlayers, setMatchPlayers] = useState<{ homePlayers: PlayerOption[]; awayPlayers: PlayerOption[] } | null>(null);
+  const [motmPlayerId, setMotmPlayerId] = useState('');
+
+  const { register, handleSubmit, watch, reset, formState: { errors } } = useForm<CompleteForm>({
+    resolver: zodResolver(completeSchema),
+    defaultValues: { homeScore: 0, awayScore: 0 },
+  });
+  const penaltyShootout = watch('penaltyShootout');
+
+  const home = match.homeTeamId as any;
+  const away = match.awayTeamId as any;
+  const homeId = home?._id || '';
+  const awayId = away?._id || '';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    reset({ homeScore: 0, awayScore: 0 });
+    setMotmPlayerId('');
+    fixtureApi.getMatchPlayers(match._id)
+      .then((r: any) => setMatchPlayers(r.data.data))
+      .catch(() => setMatchPlayers(null));
+  }, [isOpen, match._id]);
+
+  const allPlayers: PlayerOption[] = matchPlayers
+    ? [...(matchPlayers.homePlayers || []), ...(matchPlayers.awayPlayers || [])]
+    : [];
+
+  // Derive score from events as a hint
+  const goalCount = (teamId: string) =>
+    (match.events || []).filter((e: any) =>
+      (e.type === 'goal' || e.type === 'penalty_goal') && (e.teamId?._id || e.teamId) === teamId
+    ).length +
+    (match.events || []).filter((e: any) =>
+      e.type === 'own_goal' && (e.teamId?._id || e.teamId) !== teamId
+    ).length;
+
+  const suggestedHome = goalCount(homeId);
+  const suggestedAway = goalCount(awayId);
+
+  const onSubmit = async (data: CompleteForm) => {
+    setIsLoading(true);
+    try {
+      await fixtureApi.completeMatch(match._id, {
+        ...data,
+        ...(motmPlayerId && { manOfMatch: motmPlayerId }),
+      });
+      toast.success('Match completed!');
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose}
+      title={`Complete Match — ${home?.shortName} vs ${away?.shortName}`} size="lg">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+
+        {/* Score hint from events */}
+        {(suggestedHome > 0 || suggestedAway > 0) && (
+          <div className="bg-volt-400/5 border border-volt-400/20 rounded-xl px-4 py-2 text-xs text-volt-400">
+            💡 Based on logged events: {home?.shortName} {suggestedHome} – {suggestedAway} {away?.shortName}
+          </div>
+        )}
+
+        {/* Score */}
+        <div className="bg-pitch-900 rounded-xl p-4">
+          <div className="flex items-center justify-around gap-4">
+            <div className="text-center flex-1">
+              <div className="flex items-center gap-1.5 justify-center mb-1">
+                {home?.logo && <img src={home.logo} className="w-5 h-5 rounded object-contain" />}
+                <p className="font-bold text-white text-sm">{home?.name}</p>
+              </div>
+              <Input type="number" min={0} className="w-20 text-center text-2xl font-display mx-auto"
+                error={errors.homeScore?.message}
+                {...register('homeScore', { valueAsNumber: true })} />
+            </div>
+            <span className="text-slate-500 text-3xl font-mono shrink-0">—</span>
+            <div className="text-center flex-1">
+              <div className="flex items-center gap-1.5 justify-center mb-1">
+                {away?.logo && <img src={away.logo} className="w-5 h-5 rounded object-contain" />}
+                <p className="font-bold text-white text-sm">{away?.name}</p>
+              </div>
+              <Input type="number" min={0} className="w-20 text-center text-2xl font-display mx-auto"
+                error={errors.awayScore?.message}
+                {...register('awayScore', { valueAsNumber: true })} />
+            </div>
+          </div>
+        </div>
+
+        {/* Options */}
+        <div className="grid grid-cols-2 gap-4">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" {...register('extraTime')} className="rounded" />
+            <span className="text-sm text-slate-300">Extra Time</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" {...register('penaltyShootout')} className="rounded" />
+            <span className="text-sm text-slate-300">Penalty Shootout</span>
+          </label>
+        </div>
+
+        {penaltyShootout && (
+          <div className="grid grid-cols-2 gap-4">
+            <Input label={`${home?.shortName} Penalties`} type="number" min={0}
+              {...register('homePenaltyScore', { valueAsNumber: true })} />
+            <Input label={`${away?.shortName} Penalties`} type="number" min={0}
+              {...register('awayPenaltyScore', { valueAsNumber: true })} />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="Referee" placeholder="Referee name" {...register('referee')} />
+          <Input label="Attendance" type="number" min={0} placeholder="0"
+            {...register('attendance', { valueAsNumber: true })} />
+        </div>
+
+        {/* Man of the match */}
+        {allPlayers.length > 0 && (
+          <PlayerPicker
+            label="Man of the Match (optional)"
+            players={allPlayers}
+            value={motmPlayerId}
+            onChange={(id) => setMotmPlayerId(id)}
+            placeholder="Select player…"
+          />
+        )}
+
+        <div className="flex gap-3 pt-2">
+          <Button type="submit" isLoading={isLoading} className="flex-1">Complete Match</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </Modal>
   );
 };
 
