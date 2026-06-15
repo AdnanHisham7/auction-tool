@@ -180,12 +180,15 @@ export class FixtureService {
     startDate: Date;
     defaultVenue?: string;
     slots: Array<{
-      homeSlotDesc: string; // e.g. "Group A Winner"
-      awaySlotDesc: string; // e.g. "Group B Runner-up"
+      homeSlotDesc: string; // e.g. "Group A Winner" or "Semi Final 1 Winner"
+      awaySlotDesc: string; // e.g. "Group B Runner-up" or "Semi Final 2 Winner"
       homeGroupId?: string;
       homeRank?: number;
       awayGroupId?: string;
       awayRank?: number;
+      /** For final stage: reference the source match whose winner fills this slot */
+      homeSourceMatchId?: string;
+      awaySourceMatchId?: string;
     }>;
   }) {
     const tournament = await TournamentModel.findOne({ _id: dto.tournamentId, associationId: dto.associationId });
@@ -218,6 +221,8 @@ export class FixtureService {
           homeRank: slot.homeRank,
           awayGroupId: slot.awayGroupId,
           awayRank: slot.awayRank,
+          homeSourceMatchId: slot.homeSourceMatchId,
+          awaySourceMatchId: slot.awaySourceMatchId,
         }),
       });
       currentDate = addDays(currentDate, 1);
@@ -230,26 +235,83 @@ export class FixtureService {
    * After group stage is complete, resolve TBD matches by filling in actual team IDs
    * based on current group standings.
    */
-  static async resolveTBDMatches(tournamentId: string, associationId: string) {
-    const tbdMatches = await MatchModel.find({
+  /**
+   * Resolves TBD matches for a specific stage.
+   *
+   * Resolution strategies:
+   *  - final      → uses homeSourceMatchId / awaySourceMatchId (winner of a specific match)
+   *  - all others → uses homeGroupId/homeRank from group standings
+   *
+   * Also validates that all non-TBD matches in the prerequisite stage are completed
+   * before allowing resolution.
+   */
+  static async resolveTBDMatches(tournamentId: string, associationId: string, stage?: string) {
+    const allNonCompleted = await MatchModel.find({
       tournamentId,
       associationId,
       isDeleted: false,
       status: { $ne: 'completed' },
     }).lean();
 
-    const tbdList = tbdMatches.filter((m) => {
+    const tbdList = allNonCompleted.filter((m) => {
       try {
         const notes = JSON.parse(m.notes || '{}');
-        return notes.tbd === true;
+        if (notes.tbd !== true) return false;
+        if (stage && m.stage !== stage) return false;
+        return true;
       } catch {
         return false;
       }
     });
 
-    if (tbdList.length === 0) return [];
+    if (tbdList.length === 0) {
+      throw new AppError(
+        stage ? `No unresolved TBD matches found for stage "${stage}"` : 'No TBD matches to resolve',
+        400
+      );
+    }
 
-    // Build group standings map
+    // ── Prerequisite check: walk backwards from the current stage to find the nearest
+    // stage that has real (non-TBD) matches, then verify all of them are completed.
+    // This skips stages that don't exist in the current tournament (e.g. third_place).
+    const stageOrder = ['group_stage', 'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final'];
+    if (stage) {
+      const stageIdx = stageOrder.indexOf(stage);
+      let prerequisiteStage: string | null = null;
+      let realPrereqMatches: any[] = [];
+
+      // Walk backwards to find the nearest stage that actually has real matches
+      for (let i = stageIdx - 1; i >= 0; i--) {
+        const candidateStage = stageOrder[i];
+        const candidateMatches = await MatchModel.find({
+          tournamentId,
+          isDeleted: false,
+          stage: candidateStage,
+        }).lean();
+
+        const realMatches = candidateMatches.filter((m) => {
+          try { return JSON.parse(m.notes || '{}').tbd !== true; } catch { return true; }
+        });
+
+        if (realMatches.length > 0) {
+          prerequisiteStage = candidateStage;
+          realPrereqMatches = realMatches;
+          break;
+        }
+      }
+
+      if (prerequisiteStage && realPrereqMatches.length > 0) {
+        const allComplete = realPrereqMatches.every((m) => m.status === 'completed');
+        if (!allComplete) {
+          throw new AppError(
+            `Cannot resolve ${stage.replace(/_/g, ' ')} — not all ${prerequisiteStage.replace(/_/g, ' ')} matches are completed yet`,
+            400
+          );
+        }
+      }
+    }
+
+    // Build group standings map (for group-sourced slots)
     const standings = await FixtureService.getStandings(tournamentId);
     const groupMap: Record<string, typeof standings> = {};
     for (const entry of standings) {
@@ -259,22 +321,52 @@ export class FixtureService {
     }
 
     const resolved = [];
+
     for (const match of tbdList) {
       const notes = JSON.parse(match.notes || '{}');
-      const homeGroup = groupMap[notes.homeGroupId] || [];
-      const awayGroup = groupMap[notes.awayGroupId] || [];
-      const homeTeam = homeGroup[notes.homeRank - 1];
-      const awayTeam = awayGroup[notes.awayRank - 1];
+      let homeTeamId: mongoose.Types.ObjectId | null = null;
+      let awayTeamId: mongoose.Types.ObjectId | null = null;
 
-      if (homeTeam && awayTeam) {
-        const updatedNotes = JSON.stringify({ ...notes, resolved: true });
+      if (match.stage === 'final') {
+        // Final: derive teams from the winner of source semi-final matches
+        if (notes.homeSourceMatchId) {
+          const srcMatch = await MatchModel.findById(notes.homeSourceMatchId).lean();
+          if (srcMatch?.status === 'completed' && srcMatch.result?.winner) {
+            homeTeamId = new mongoose.Types.ObjectId(srcMatch.result.winner);
+          }
+        }
+        if (notes.awaySourceMatchId) {
+          const srcMatch = await MatchModel.findById(notes.awaySourceMatchId).lean();
+          if (srcMatch?.status === 'completed' && srcMatch.result?.winner) {
+            awayTeamId = new mongoose.Types.ObjectId(srcMatch.result.winner);
+          }
+        }
+      } else {
+        // Group-sourced: derive teams from standings
+        const homeGroup = groupMap[notes.homeGroupId] || [];
+        const awayGroup = groupMap[notes.awayGroupId] || [];
+        const homeEntry = homeGroup[notes.homeRank - 1];
+        const awayEntry = awayGroup[notes.awayRank - 1];
+        if (homeEntry) homeTeamId = new mongoose.Types.ObjectId(homeEntry.teamId.toString());
+        if (awayEntry) awayTeamId = new mongoose.Types.ObjectId(awayEntry.teamId.toString());
+      }
+
+      if (homeTeamId && awayTeamId) {
         await MatchModel.findByIdAndUpdate(match._id, {
-          homeTeamId: homeTeam.teamId,
-          awayTeamId: awayTeam.teamId,
-          notes: updatedNotes,
+          homeTeamId,
+          awayTeamId,
+          notes: JSON.stringify({ 
+            ...notes, 
+            tbd: false, 
+            resolved: true 
+          }),
         });
         resolved.push(match._id);
       }
+    }
+
+    if (resolved.length === 0) {
+      throw new AppError('Could not resolve any TBD matches — source data may be incomplete or matches not yet completed', 400);
     }
 
     return resolved;
@@ -563,7 +655,11 @@ export class FixtureService {
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
 
-    await FixtureService.updateTeamStats(match, result.homeScore, result.awayScore, winner);
+    if (match.stage === 'group_stage' || match.stage === 'league') {
+      await FixtureService.updateTeamStats(match, result.homeScore, result.awayScore, winner);
+    }
+
+    // Player stats (goals, cards, assists) should still run for knockouts!
     await FixtureService.processMatchEvents(events, match.tournamentId.toString());
 
     return updatedMatch;

@@ -29,6 +29,7 @@ tournamentRouter.get('/slug/:slug', TournamentController.getBySlug);
 // Returns: full tournament data + matches by stage + group standings + stats
 // ──────────────────────────────────────────────────────────────────────────────
 import { FixtureService } from '../../../application/services/fixture.service';
+import { StatsService } from '../../../application/services/stats.service';
 import { TournamentService } from '../../../application/services/tournament.service';
 import { sendSuccess } from '../../../utils/response';
 
@@ -383,13 +384,22 @@ fixtureRouter.post('/generate/tbd', authorize('association', 'super_admin'), asy
  * POST /fixtures/tournament/:tournamentId/resolve-tbd
  * Resolves TBD matches after group stage is complete.
  */
+/**
+ * POST /fixtures/tournament/:tournamentId/resolve-tbd
+ * Body: { stage?: 'semi_final' | 'final' | ... }
+ * If stage is provided, only TBD matches for that stage are resolved.
+ * Validates that all non-TBD prerequisite-stage matches are completed first.
+ */
 fixtureRouter.post('/tournament/:tournamentId/resolve-tbd', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
+    const stage: string | undefined = req.body.stage || undefined;
     const resolved = await FixtureService.resolveTBDMatches(
       req.params.tournamentId,
-      (req as any).user.associationId
+      (req as any).user.associationId,
+      stage
     );
-    sendSuccess(res, resolved, `${resolved.length} TBD matches resolved`);
+    const label = stage ? stage.replace(/_/g, ' ') : 'TBD';
+    sendSuccess(res, resolved, `${resolved.length} ${label} match(es) resolved`);
   } catch (err) { next(err); }
 });
 
