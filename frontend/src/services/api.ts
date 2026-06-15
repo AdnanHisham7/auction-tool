@@ -196,7 +196,7 @@ export const fixtureApi = {
    */
   generateTBD: (data: Record<string, unknown>) => api.post('/fixtures/generate/tbd', data),
   /** Resolve TBD placeholders after group stage is complete */
-  resolveTBD: (tournamentId: string) => api.post(`/fixtures/tournament/${tournamentId}/resolve-tbd`),
+  resolveTBD: (tournamentId: string, stage?: string) => api.post(`/fixtures/tournament/${tournamentId}/resolve-tbd`, { stage }),
   updateResult: (id: string, data: Record<string, unknown>) => api.patch(`/fixtures/${id}/result`, data),
   setLive: (id: string) => api.patch(`/fixtures/${id}/live`),
   reschedule: (id: string, newDate: string, reason?: string) =>

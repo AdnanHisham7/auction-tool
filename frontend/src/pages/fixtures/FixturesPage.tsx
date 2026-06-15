@@ -553,8 +553,64 @@ export const FixturesPage: React.FC = () => {
   const [showGenModal, setShowGenModal] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  // Unfiltered full list — used ONLY for resolveButtons, not display
+  const [allMatches, setAllMatches] = useState<Match[]>([]);
   const { user } = useSelector((s: RootState) => s.auth);
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
+  const [resolvingStage, setResolvingStage] = useState<string | null>(null);
+
+  const stageOrder = ['group_stage', 'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final'];
+
+  // Shows a resolve button for each stage that:
+  //   1. Has at least one unresolved TBD match
+  //   2. The nearest preceding stage with REAL (non-TBD) matches is fully completed
+  //      (or no such prior stage exists — e.g. straight to semi_final)
+  const resolveButtons = React.useMemo(() => {
+    if (!isAdmin || !selectedTournament || allMatches.length === 0) return [];
+    const buttons: { stage: string; label: string }[] = [];
+    const byStage: Record<string, Match[]> = {};
+    for (const m of allMatches) {
+      if (!byStage[m.stage]) byStage[m.stage] = [];
+      byStage[m.stage].push(m);
+    }
+    for (const stage of stageOrder) {
+      const stageMatches = byStage[stage] || [];
+      if (stageMatches.length === 0) continue;
+      const hasTBD = stageMatches.some(m => {
+        try { const n = JSON.parse((m as any).notes || '{}'); return n.tbd === true && !n.resolved; } catch { return false; }
+      });
+      if (!hasTBD) continue;
+      const stageIdx = stageOrder.indexOf(stage);
+      let prerequisiteMet = true;
+      for (let i = stageIdx - 1; i >= 0; i--) {
+        const candidateMatches = byStage[stageOrder[i]] || [];
+        const realMatches = candidateMatches.filter(m => {
+          try { return JSON.parse((m as any).notes || '{}').tbd !== true; } catch { return true; }
+        });
+        if (realMatches.length > 0) {
+          prerequisiteMet = realMatches.every(m => m.status === 'completed');
+          break;
+        }
+      }
+      if (!prerequisiteMet) continue;
+      buttons.push({ stage, label: `Resolve ${stageLabel[stage] || stage}` });
+    }
+    return buttons;
+  }, [allMatches, isAdmin, selectedTournament]);
+
+  const handleResolveTBD = async (stage: string) => {
+    setResolvingStage(stage);
+    try {
+      await fixtureApi.resolveTBD(selectedTournament, stage);
+      toast.success(`${stageLabel[stage] || stage} brackets resolved!`);
+      loadAll();
+      load();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to resolve brackets');
+    } finally {
+      setResolvingStage(null);
+    }
+  };
 
   useEffect(() => {
     const fn = isAdmin ? tournamentApi.list : tournamentApi.listPublic;
@@ -576,7 +632,17 @@ export const FixturesPage: React.FC = () => {
     }).catch(() => {}).finally(() => setLoading(false));
   }, [selectedTournament, filterStatus, filterStage, page]);
 
+  // Unfiltered fetch — keeps allMatches current so resolveButtons are accurate
+  // regardless of which stage/status filter is active on the display.
+  const loadAll = useCallback(() => {
+    if (!selectedTournament) { setAllMatches([]); return; }
+    fixtureApi.listByTournament(selectedTournament, { limit: 500 })
+      .then((r: any) => setAllMatches(r.data.data || []))
+      .catch(() => setAllMatches([]));
+  }, [selectedTournament]);
+
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadAll(); }, [loadAll]);
 
   const grouped = matches.reduce<Record<string, Match[]>>((acc, m) => {
     const day = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
@@ -593,17 +659,17 @@ export const FixturesPage: React.FC = () => {
           <h1 className="font-display font-black text-white text-3xl uppercase">Fixtures</h1>
         </div>
         <div className="flex gap-2">
-          {isAdmin && selectedTournament && (
-            <Button size="sm" variant="secondary" onClick={async () => {
-              try {
-                await fixtureApi.resolveTBD(selectedTournament);
-                toast.success('TBD matches resolved');
-                load();
-              } catch (err: any) {
-                toast.error(err.response?.data?.message || 'Nothing to resolve');
-              }
-            }}>Resolve TBD</Button>
-          )}
+          {isAdmin && selectedTournament && resolveButtons.map(btn => (
+            <Button
+              key={btn.stage}
+              size="sm"
+              variant="secondary"
+              isLoading={resolvingStage === btn.stage}
+              onClick={() => handleResolveTBD(btn.stage)}
+            >
+              {btn.label}
+            </Button>
+          ))}
           {isAdmin && (
             <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)}>
               Generate Fixtures
@@ -710,7 +776,12 @@ const GenerateFixturesModal: React.FC<{
 
   // TBD slots
   const [tbdStage, setTbdStage] = useState('semi_final');
-  const [tbdSlots, setTbdSlots] = useState([
+  const [tbdSlots, setTbdSlots] = useState<Array<{
+    homeSlotDesc: string; awaySlotDesc: string;
+    homeGroupId: string; homeRank: number;
+    awayGroupId: string; awayRank: number;
+    homeSourceMatchId?: string; awaySourceMatchId?: string;
+  }>>([
     { homeSlotDesc: 'Group A Winner', awaySlotDesc: 'Group B Runner-up', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 },
     { homeSlotDesc: 'Group B Winner', awaySlotDesc: 'Group A Runner-up', homeGroupId: 'group_1', homeRank: 1, awayGroupId: 'group_0', awayRank: 2 },
   ]);
@@ -733,8 +804,27 @@ const GenerateFixturesModal: React.FC<{
     setSelectedTeamIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
 
+  // Reset slots when tbdStage changes so defaults match the stage
+  useEffect(() => {
+    if (tbdStage === 'final') {
+      setTbdSlots([{
+        homeSlotDesc: 'Semi Final 1 Winner', awaySlotDesc: 'Semi Final 2 Winner',
+        homeGroupId: '', homeRank: 1, awayGroupId: '', awayRank: 1,
+        homeSourceMatchId: '', awaySourceMatchId: '',
+      }]);
+    } else if (tbdStage === 'semi_final') {
+      setTbdSlots([
+        { homeSlotDesc: 'Group A Winner', awaySlotDesc: 'Group B Runner-up', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 },
+        { homeSlotDesc: 'Group B Winner', awaySlotDesc: 'Group A Runner-up', homeGroupId: 'group_1', homeRank: 1, awayGroupId: 'group_0', awayRank: 2 },
+      ]);
+    } else {
+      setTbdSlots([{ homeSlotDesc: '', awaySlotDesc: '', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 }]);
+    }
+  }, [tbdStage]);
+
   const addTBDSlot = () => setTbdSlots(prev => [...prev, {
     homeSlotDesc: '', awaySlotDesc: '', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2,
+    homeSourceMatchId: '', awaySourceMatchId: '',
   }]);
 
   const updateTBDSlot = (i: number, patch: Partial<typeof tbdSlots[0]>) => {
@@ -814,7 +904,10 @@ const GenerateFixturesModal: React.FC<{
           {genMode === 'group-stage' && 'Round-robin within each group. All confirmed teams are auto-split into groups based on tournament configuration.'}
           {genMode === 'league' && 'All teams play each other once (or twice for home-and-away). Points table determines champion.'}
           {genMode === 'knockout' && 'Single-elimination. Select which teams participate and their pairing order. The selected teams are paired in order (1st vs 2nd, 3rd vs 4th, etc).'}
-          {genMode === 'tbd' && 'Create bracket placeholders when participants aren\'t known yet (e.g. semi-finals before group stage ends). Teams are filled in automatically once group stage completes.'}
+          {genMode === 'tbd' && (tbdStage === 'final'
+            ? 'Final bracket placeholder. Paste the two semi-final match IDs — winners auto-fill when you click "Resolve Final" after both semis complete.'
+            : 'Create knockout placeholders when participants aren\'t known yet. For semi-finals: set group rank sources. Teams auto-fill when "Resolve Semi Final" appears after group stage completes.'
+          )}
         </div>
 
         {/* Knockout team selector */}
@@ -887,32 +980,54 @@ const GenerateFixturesModal: React.FC<{
                           onChange={e => updateTBDSlot(i, { awaySlotDesc: e.target.value })} />
                       </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-2">
-                      <div>
-                        <p className="text-[10px] text-slate-500 mb-1">Home group</p>
-                        <input className="input text-xs w-full" placeholder="group_0"
-                          value={slot.homeGroupId}
-                          onChange={e => updateTBDSlot(i, { homeGroupId: e.target.value })} />
+                    {tbdStage === 'final' ? (
+                      <div className="bg-amber-400/5 border border-amber-400/20 rounded-lg px-3 py-2">
+                        <p className="text-[10px] text-amber-400 mb-2">
+                          Final: paste the two semi-final match IDs below. Winners auto-fill when you click "Resolve Final" after semis are done.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <p className="text-[10px] text-slate-500 mb-1">Home source match ID (SF1)</p>
+                            <input className="input text-xs w-full font-mono" placeholder="Semi Final 1 _id"
+                              value={slot.homeSourceMatchId || ''}
+                              onChange={e => updateTBDSlot(i, { homeSourceMatchId: e.target.value })} />
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-slate-500 mb-1">Away source match ID (SF2)</p>
+                            <input className="input text-xs w-full font-mono" placeholder="Semi Final 2 _id"
+                              value={slot.awaySourceMatchId || ''}
+                              onChange={e => updateTBDSlot(i, { awaySourceMatchId: e.target.value })} />
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-slate-500 mb-1">Home rank</p>
-                        <input type="number" min={1} className="input text-xs w-full"
-                          value={slot.homeRank}
-                          onChange={e => updateTBDSlot(i, { homeRank: Number(e.target.value) })} />
+                    ) : (
+                      <div className="grid grid-cols-4 gap-2">
+                        <div>
+                          <p className="text-[10px] text-slate-500 mb-1">Home group</p>
+                          <input className="input text-xs w-full" placeholder="group_0"
+                            value={slot.homeGroupId}
+                            onChange={e => updateTBDSlot(i, { homeGroupId: e.target.value })} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-slate-500 mb-1">Home rank</p>
+                          <input type="number" min={1} className="input text-xs w-full"
+                            value={slot.homeRank}
+                            onChange={e => updateTBDSlot(i, { homeRank: Number(e.target.value) })} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-slate-500 mb-1">Away group</p>
+                          <input className="input text-xs w-full" placeholder="group_1"
+                            value={slot.awayGroupId}
+                            onChange={e => updateTBDSlot(i, { awayGroupId: e.target.value })} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-slate-500 mb-1">Away rank</p>
+                          <input type="number" min={1} className="input text-xs w-full"
+                            value={slot.awayRank}
+                            onChange={e => updateTBDSlot(i, { awayRank: Number(e.target.value) })} />
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-slate-500 mb-1">Away group</p>
-                        <input className="input text-xs w-full" placeholder="group_1"
-                          value={slot.awayGroupId}
-                          onChange={e => updateTBDSlot(i, { awayGroupId: e.target.value })} />
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-slate-500 mb-1">Away rank</p>
-                        <input type="number" min={1} className="input text-xs w-full"
-                          value={slot.awayRank}
-                          onChange={e => updateTBDSlot(i, { awayRank: Number(e.target.value) })} />
-                      </div>
-                    </div>
+                    )}
                     {tbdSlots.length > 1 && (
                       <button type="button" onClick={() => setTbdSlots(prev => prev.filter((_, idx) => idx !== i))}
                         className="text-[10px] text-ember-400 hover:text-ember-300">Remove slot</button>

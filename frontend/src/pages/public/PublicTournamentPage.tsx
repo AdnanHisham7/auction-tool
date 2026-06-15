@@ -1,7 +1,12 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home } from 'lucide-react';
+import { 
+  MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
+  Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
+  RefreshCw, X 
+} from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
 import { clsx } from 'clsx';
 
@@ -17,6 +22,8 @@ interface PublicData {
   scorers: any[];
   assists: any[];
 }
+
+type Tab = 'overview' | 'fixtures' | 'standings' | 'bracket' | 'stats';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -60,6 +67,33 @@ const statusBadge = (status: string) => {
 
 const progressColor = (pct: number) =>
   pct === 100 ? 'bg-emerald-500' : pct > 50 ? 'bg-volt-400' : 'bg-blue-500';
+
+// Fires a premium, multi-angle celebration cascade
+const fireCelebrationConfetti = () => {
+  const duration = 3 * 1000;
+  const end = Date.now() + duration;
+
+  (function frame() {
+    confetti({
+      particleCount: 3,
+      angle: 60,
+      spread: 55,
+      origin: { x: 0, y: 0.8 },
+      colors: ['#cafa38', '#ffffff', '#fbbf24']
+    });
+    confetti({
+      particleCount: 3,
+      angle: 120,
+      spread: 55,
+      origin: { x: 1, y: 0.8 },
+      colors: ['#cafa38', '#ffffff', '#fbbf24']
+    });
+
+    if (Date.now() < end) {
+      requestAnimationFrame(frame);
+    }
+  }());
+};
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -112,7 +146,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
 
   return (
     <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl overflow-hidden hover:border-white/[0.12] transition-colors">
-      {/* Live banner */}
       {isLive && (
         <div className="bg-red-500 px-4 py-1 flex items-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -121,7 +154,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
       )}
 
       <div className="p-4">
-        {/* Meta */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <span className={clsx('text-[10px] font-semibold px-2 py-0.5 rounded-full border', statusBadge(match.status))}>
@@ -136,14 +168,11 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           </div>
         </div>
 
-        {/* Teams + Score */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          {/* Home */}
           <div className={clsx('text-right', homeWon && 'text-white')}>
             <TeamChip team={home} align="right" tbd={isTBD} tbdLabel={notes.homeSlotDesc} />
           </div>
 
-          {/* Score / VS */}
           <div className="text-center min-w-16">
             {isCompleted ? (
               <div>
@@ -169,13 +198,11 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
             )}
           </div>
 
-          {/* Away */}
           <div className={awayWon ? 'text-white' : ''}>
             <TeamChip team={away} tbd={isTBD} tbdLabel={notes.awaySlotDesc} />
           </div>
         </div>
 
-        {/* Goal scorers preview */}
         {isCompleted && match.events?.length > 0 && (
           <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-2 gap-2">
             <div className="text-right space-y-0.5">
@@ -197,7 +224,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           </div>
         )}
 
-        {/* Venue */}
         {match.venue && (
           <div className="flex items-center justify-center gap-1 mt-2 text-[10px] text-slate-600">
             <MapPin className="w-3 h-3" />
@@ -205,7 +231,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           </div>
         )}
 
-        {/* Expand toggle */}
         {isCompleted && match.events?.length > 0 && (
           <button
             className="mt-3 w-full text-[10px] text-slate-500 hover:text-slate-300 flex items-center justify-center gap-1 transition-colors"
@@ -216,7 +241,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
         )}
       </div>
 
-      {/* Full events timeline */}
       {expanded && isCompleted && (
         <div className="border-t border-white/5 px-4 py-3">
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Match Timeline</p>
@@ -254,7 +278,6 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
   );
 };
 
-// Group Standings Table
 const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standings, groupName }) => (
   <div>
     <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">{groupName}</p>
@@ -306,8 +329,6 @@ const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standin
   </div>
 );
 
-// Tournament Bracket visual
-
 const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[] }> = ({
   matchesByStage, allStages,
 }) => {
@@ -315,10 +336,8 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
     .filter(s => s !== 'group_stage' && s !== 'league')
     .sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b));
 
-  // State to manage the active stage for mobile view tabs
   const [activeStage, setActiveStage] = useState<string>('');
 
-  // Set initial active stage once stages are loaded
   useEffect(() => {
     if (knockoutStages.length > 0 && !activeStage) {
       setActiveStage(knockoutStages[0]);
@@ -333,7 +352,6 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
         <Trophy className="w-5 h-5 text-volt-400" /> Tournament Bracket
       </h2>
 
-      {/* 1. MOBILE RESPONSIVE TABS (Visible only on small screens) */}
       <div className="flex md:hidden border-b border-white/10 mb-4 overflow-x-auto no-scrollbar whitespace-nowrap">
         {knockoutStages.map((stage) => (
           <button
@@ -350,7 +368,6 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
         ))}
       </div>
 
-      {/* 2. MOBILE MATCH VIEW (Shows only the selected stage's matches) */}
       <div className="block md:hidden">
         {activeStage && (
           <div className="space-y-3">
@@ -365,7 +382,6 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
         )}
       </div>
 
-      {/* 3. DESKTOP BRACKET VIEW (Hidden on mobile, falls back to horizontal layout) */}
       <div className="hidden md:block overflow-x-auto pb-4">
         <div className="flex gap-6 min-w-max">
           {knockoutStages.map((stage) => (
@@ -386,7 +402,6 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
   );
 };
 
-// Stats leaderboard
 const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: string; valueKey: string }> = ({
   items, label, icon, valueKey,
 }) => (
@@ -419,28 +434,72 @@ const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: string; val
   </div>
 );
 
-// ─── Main Public Tournament Page ──────────────────────────────────────────────
+// New dedicated sub-pane layout shell with localized action controls
+const TabPaneHeader: React.FC<{ title: string; onRefresh: () => void; isRefreshing: boolean }> = ({ title, onRefresh, isRefreshing }) => (
+  <div className="flex items-center justify-between border-b border-white/5 pb-3 mb-5">
+    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">{title}</h2>
+    <button
+      onClick={onRefresh}
+      disabled={isRefreshing}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/[0.03] border border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.06] transition-all disabled:opacity-50"
+    >
+      <RefreshCw className={clsx("w-3.5 h-3.5 transition-transform duration-500", isRefreshing && "animate-spin text-volt-400")} />
+      <span>{isRefreshing ? 'Updating...' : 'Refresh'}</span>
+    </button>
+  </div>
+);
 
-type Tab = 'overview' | 'fixtures' | 'standings' | 'bracket' | 'stats';
+// ─── Main Public Tournament Page ──────────────────────────────────────────────
 
 export const PublicTournamentPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  
   const [data, setData] = useState<PublicData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [subRefresh, setSubRefresh] = useState(false);
   const [error, setError] = useState('');
+  
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [filterStage, setFilterStage] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [copied, setCopied] = useState(false); 
 
-  useEffect(() => {
+  // Celebration presentation control loops
+  const [showChampPopup, setShowChampPopup] = useState(false);
+  const [hasCelebrated, setHasCelebrated] = useState(false);
+
+  // Core background payload loader
+  const loadTournamentData = useCallback((initialMount = false) => {
     if (!slug) return;
-    setLoading(true);
+    if (initialMount) setLoading(true);
+    else setSubRefresh(true);
+
     tournamentApi.getPublicPage(slug)
-      .then((r: any) => setData(r.data.data))
+      .then((r: any) => {
+        const freshData = r.data.data;
+        setData(freshData);
+
+        // Check if there is an official final stage champion declared
+        const finalMatches = freshData.matchesByStage?.['final'] || [];
+        const absoluteFinal = finalMatches.find((m: any) => m.status === 'completed' && m.result?.winner);
+        
+        if (absoluteFinal && initialMount && !hasCelebrated) {
+          setShowChampPopup(true);
+          setHasCelebrated(true);
+          // Allow render sync tree loop to complete before spraying context canvas
+          setTimeout(() => fireCelebrationConfetti(), 300);
+        }
+      })
       .catch(() => setError('Tournament not found or unavailable.'))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setSubRefresh(false);
+      });
+  }, [slug, hasCelebrated]);
+
+  useEffect(() => {
+    loadTournamentData(true);
   }, [slug]);
 
   const { tournament, matchesByStage, groupStandings, allStages, scorers, assists } = data || {};
@@ -454,6 +513,17 @@ export const PublicTournamentPage: React.FC = () => {
     return Object.values(matchesByStage).flat();
   }, [matchesByStage]);
 
+  // Derived structural identity lookups to parse champion info details
+  const computedChampion = useMemo(() => {
+    const finalMatches = matchesByStage?.['final'] || [];
+    const completedFinal = finalMatches.find((m: any) => m.status === 'completed' && m.result?.winner);
+    if (!completedFinal) return null;
+    
+    const winnerId = completedFinal.result.winner;
+    const homeId = completedFinal.homeTeamId?._id || completedFinal.homeTeamId;
+    return winnerId === homeId ? completedFinal.homeTeamId : completedFinal.awayTeamId;
+  }, [matchesByStage]);
+
   const handleShare = async () => {
     const shareData = {
       title: t?.name || 'Tournament',
@@ -464,7 +534,7 @@ export const PublicTournamentPage: React.FC = () => {
     if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
       try {
         await navigator.share(shareData);
-        return; // Successfully shared via native sheet
+        return;
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
         console.error('Error sharing:', err);
@@ -475,7 +545,7 @@ export const PublicTournamentPage: React.FC = () => {
       try {
         await navigator.clipboard.writeText(window.location.href);
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000); // Reset state after 2 seconds
+        setTimeout(() => setCopied(false), 2000);
       } catch (err) {
         console.error('Clipboard fallback failed:', err);
       }
@@ -523,7 +593,64 @@ export const PublicTournamentPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0f14] text-white overflow-x-hidden">
+    <div className="min-h-screen bg-[#0a0f14] text-white overflow-x-hidden relative">
+      
+      {/* ── CHAMPIONS CELEBRATION OVERLAY MODAL ── */}
+      {showChampPopup && computedChampion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+          <div className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group">
+            
+            {/* Corner escape handler */}
+            <button 
+              onClick={() => setShowChampPopup(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Glowing backdrop spotlight */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-volt-400/10 blur-[80px] rounded-full pointer-events-none" />
+
+            <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
+              <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full animate-pulse" />
+              <img 
+                src="/winner-trophy.png" 
+                alt="Golden Cup" 
+                className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_10px_20px_rgba(202,250,56,0.3)] animate-bounce"
+                style={{ animationDuration: '2.5s' }}
+              />
+            </div>
+
+            <p className="text-[10px] font-black tracking-widest text-volt-400 uppercase mb-1">Champions Crowned</p>
+            <h2 className="text-3xl font-black text-white uppercase tracking-tight mb-6 leading-tight">
+              Celebration Time!
+            </h2>
+
+            <div className="p-4 bg-white/[0.02] border border-white/5 rounded-2xl mb-6 flex flex-col items-center justify-center gap-3">
+              {computedChampion.logo ? (
+                <img src={computedChampion.logo} className="h-16 w-16 object-contain bg-white/5 p-1 rounded-xl" alt="Winner Logo" />
+              ) : (
+                <div className="w-14 h-14 rounded-xl flex items-center justify-center text-xl font-black text-white shadow-lg"
+                  style={{ backgroundColor: computedChampion.primaryColor || '#cafa38' }}>
+                  {computedChampion.shortName?.slice(0, 2) || '🏆'}
+                </div>
+              )}
+              <div>
+                <p className="text-xl font-black text-white uppercase tracking-wide">{computedChampion.name}</p>
+                <p className="text-xs text-slate-500 mt-0.5">Champions of {t.name}</p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowChampPopup(false)}
+              className="w-full bg-volt-400 text-slate-950 font-black text-xs uppercase tracking-wider py-3.5 rounded-xl hover:scale-[1.02] transition-transform active:scale-[0.98]"
+            >
+              View Tournament Dashboard
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header banner */}
       <div className="relative">
         <div className="h-48 md:h-64 overflow-hidden bg-[#111827]">
@@ -564,15 +691,12 @@ export const PublicTournamentPage: React.FC = () => {
         
         {/* ── TROPHY INTEGRATION (HERO SPOTLIGHT) ── */}
         <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
-          {/* Outer Ambient Radial Glow behind the trophy */}
           <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
-          
           <img 
-            src="/winner-trophy.png"  // Pointing directly to your /public folder asset
+            src="/winner-trophy.png" 
             alt="Tournament Trophy"
             className="w-full h-full object-contain filter drop-shadow-[0_10px_30px_rgba(202,250,56,0.2)] opacity-35 sm:opacity-50 md:opacity-85 transition-all"
           />
-          {/* Smooth bottom fade-out overlay line to keep structure clean */}
           <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-b from-transparent to-[#0a0f14]" />
         </div>
 
@@ -689,13 +813,14 @@ export const PublicTournamentPage: React.FC = () => {
         {/* ── TAB: Overview ── */}
         {activeTab === 'overview' && (
           <div className="space-y-8 pb-16">
+            <TabPaneHeader title="Tournament Overview" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
+            
             {t.description && (
               <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5">
                 <p className="text-sm text-slate-300 leading-relaxed">{t.description}</p>
               </div>
             )}
 
-            {/* Live matches highlight */}
             {allMatches.some((m: any) => m.status === 'live') && (
               <div>
                 <h2 className="font-black text-white uppercase mb-3 flex items-center gap-2">
@@ -710,7 +835,6 @@ export const PublicTournamentPage: React.FC = () => {
               </div>
             )}
 
-            {/* Recent results */}
             {allMatches.filter((m: any) => m.status === 'completed').length > 0 && (
               <div>
                 <h2 className="font-black text-white uppercase mb-3">Recent Results</h2>
@@ -724,7 +848,6 @@ export const PublicTournamentPage: React.FC = () => {
               </div>
             )}
 
-            {/* Upcoming */}
             {allMatches.filter((m: any) => m.status === 'scheduled').length > 0 && (
               <div>
                 <h2 className="font-black text-white uppercase mb-3">Upcoming</h2>
@@ -736,7 +859,6 @@ export const PublicTournamentPage: React.FC = () => {
               </div>
             )}
 
-            {/* Top scorer snippet */}
             {scorers && scorers.length > 0 && (
               <div>
                 <h2 className="font-black text-white uppercase mb-3">⚽ Top Scorer</h2>
@@ -763,6 +885,8 @@ export const PublicTournamentPage: React.FC = () => {
         {/* ── TAB: Fixtures ── */}
         {activeTab === 'fixtures' && (
           <div className="space-y-5 pb-16">
+            <TabPaneHeader title="Fixtures & Schedules" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
+            
             <div className="flex gap-3 flex-wrap">
               <select
                 className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-volt-400/40 bg-[#0a0f14]"
@@ -832,6 +956,8 @@ export const PublicTournamentPage: React.FC = () => {
         {/* ── TAB: Standings ── */}
         {activeTab === 'standings' && (
           <div className="space-y-6 pb-16">
+            <TabPaneHeader title="Group Standings" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
+            
             {groupIds.length === 0 ? (
               <div className="text-center py-16 text-slate-500">No standings available yet</div>
             ) : (
@@ -852,57 +978,45 @@ export const PublicTournamentPage: React.FC = () => {
 
         {/* ── TAB: Bracket ── */}
         {activeTab === 'bracket' && (
-          <div className="pb-16">
+          <div className="pb-16 space-y-6">
+            <TabPaneHeader title="Knockout Bracket" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
+            
             {hasBracket ? (
               <BracketView matchesByStage={matchesByStage!} allStages={allStages!} />
             ) : (
               <div className="text-center py-16 text-slate-500">Knockout bracket not yet available</div>
             )}
 
-            {/* Champion declaration section */}
-            {(() => {
-              const finalMatches = matchesByStage?.['final'] || [];
-              const completedFinals = finalMatches.filter((m: any) => m.status === 'completed' && m.result?.winner);
-              if (completedFinals.length === 0) return null;
-
-              const finalMatch = completedFinals[0];
-              const home = finalMatch.homeTeamId;
-              const away = finalMatch.awayTeamId;
-              const winnerId = finalMatch.result?.winner;
-              const champion = winnerId === (home?._id || home) ? home : away;
-
-              return (
-                /* ── TROPHY INTEGRATION (CHAMPION CARDS) ── */
-                <div className="mt-8 bg-gradient-to-br from-volt-400/10 via-white/[0.02] to-amber-400/5 border border-white/10 rounded-3xl p-8 text-center relative overflow-hidden backdrop-blur-md">
-                  
-                  {/* Backdrop glowing container for the asset */}
-                  <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
-                    <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
-                    <img 
-                      src="/winner-trophy.png" 
-                      alt="Champion Trophy" 
-                      className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce" 
-                      style={{ animationDuration: '3s' }}
-                    />
-                  </div>
-
-                  <p className="text-slate-400 text-xs font-black uppercase tracking-widest mb-2">Tournament Champion</p>
-                  <div className="flex items-center justify-center gap-3 mb-2">
-                    {champion?.logo && (
-                      <img src={champion.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" />
-                    )}
-                    <h2 className="font-black text-white text-3xl md:text-4xl uppercase tracking-tight">{champion?.name || 'Champions'}</h2>
-                  </div>
-                  <p className="text-slate-500 text-xs font-semibold">{t.name} Champion</p>
+            {computedChampion && (
+              <div className="mt-8 bg-gradient-to-br from-volt-400/10 via-white/[0.02] to-amber-400/5 border border-white/10 rounded-3xl p-8 text-center relative overflow-hidden backdrop-blur-md">
+                <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
+                  <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
+                  <img 
+                    src="/winner-trophy.png" 
+                    alt="Champion Trophy" 
+                    className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce" 
+                    style={{ animationDuration: '3s' }}
+                  />
                 </div>
-              );
-            })()}
+
+                <p className="text-slate-400 text-xs font-black uppercase tracking-widest mb-2">Tournament Champion</p>
+                <div className="flex items-center justify-center gap-3 mb-2">
+                  {computedChampion.logo && (
+                    <img src={computedChampion.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" />
+                  )}
+                  <h2 className="font-black text-white text-3xl md:text-4xl uppercase tracking-tight">{computedChampion.name}</h2>
+                </div>
+                <p className="text-slate-500 text-xs font-semibold">{t.name} Champion</p>
+              </div>
+            )}
           </div>
         )}
 
         {/* ── TAB: Stats ── */}
         {activeTab === 'stats' && (
           <div className="space-y-8 pb-16">
+            <TabPaneHeader title="Player Statistics" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
+            
             <div className="grid md:grid-cols-2 gap-8">
               <StatLeaderboard
                 items={scorers || []}
@@ -918,7 +1032,6 @@ export const PublicTournamentPage: React.FC = () => {
               />
             </div>
 
-            {/* Match stats summary */}
             <div>
               <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">📊 Tournament Stats</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
