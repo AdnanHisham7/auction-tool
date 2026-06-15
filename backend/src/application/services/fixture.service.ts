@@ -809,6 +809,176 @@ export class FixtureService {
     return MatchModel.findByIdAndUpdate(matchId, { status: 'live' }, { new: true });
   }
 
+    // Add to FixtureService class
+
+  /**
+   * Add a single event to a live match without completing it.
+   */
+  static async addMatchEvent(
+    matchId: string,
+    associationId: string,
+    event: {
+      type: string;
+      minute: number;
+      extraMinute?: number;
+      teamId: string;
+      playerId: string;
+      playerName: string;
+      secondaryPlayerId?: string;
+      secondaryPlayerName?: string;
+      description?: string;
+    }
+  ) {
+    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    if (!match) throw new AppError('Match not found', 404);
+    if (match.status !== 'live') throw new AppError('Events can only be added to live matches', 400);
+
+    const newEvent = { ...event, timestamp: new Date() };
+    const updated = await MatchModel.findByIdAndUpdate(
+      matchId,
+      { $push: { events: newEvent } },
+      { new: true }
+    )
+      .populate('homeTeamId', 'name shortName primaryColor logo')
+      .populate('awayTeamId', 'name shortName primaryColor logo')
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
+
+    return updated;
+  }
+
+  /**
+   * Edit an existing event on a live match (by event subdoc _id).
+   */
+  static async editMatchEvent(
+    matchId: string,
+    associationId: string,
+    eventId: string,
+    patch: {
+      type?: string;
+      minute?: number;
+      extraMinute?: number;
+      teamId?: string;
+      playerId?: string;
+      playerName?: string;
+      secondaryPlayerId?: string;
+      secondaryPlayerName?: string;
+      description?: string;
+    }
+  ) {
+    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    if (!match) throw new AppError('Match not found', 404);
+    if (match.status !== 'live') throw new AppError('Events can only be edited on live matches', 400);
+
+    const eventIndex = match.events.findIndex((e: any) => e._id.toString() === eventId);
+    if (eventIndex === -1) throw new AppError('Event not found', 404);
+
+    const setFields: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(patch)) {
+      if (val !== undefined) setFields[`events.${eventIndex}.${key}`] = val;
+    }
+
+    const updated = await MatchModel.findByIdAndUpdate(
+      matchId,
+      { $set: setFields },
+      { new: true }
+    )
+      .populate('homeTeamId', 'name shortName primaryColor logo')
+      .populate('awayTeamId', 'name shortName primaryColor logo')
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
+
+    return updated;
+  }
+
+  /**
+   * Delete an event from a live match.
+   */
+  static async deleteMatchEvent(matchId: string, associationId: string, eventId: string) {
+    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    if (!match) throw new AppError('Match not found', 404);
+    if (match.status !== 'live') throw new AppError('Events can only be deleted from live matches', 400);
+
+    const updated = await MatchModel.findByIdAndUpdate(
+      matchId,
+      { $pull: { events: { _id: new mongoose.Types.ObjectId(eventId) } } },
+      { new: true }
+    )
+      .populate('homeTeamId', 'name shortName primaryColor logo')
+      .populate('awayTeamId', 'name shortName primaryColor logo');
+
+    return updated;
+  }
+
+  /**
+   * Complete a live match with final result details.
+   * Events are already stored — this just sets scores, extra time, penalties, referee, attendance, MOTM.
+   */
+  static async completeMatch(
+    matchId: string,
+    associationId: string,
+    data: {
+      homeScore: number;
+      awayScore: number;
+      extraTime?: boolean;
+      penaltyShootout?: boolean;
+      homePenaltyScore?: number;
+      awayPenaltyScore?: number;
+      manOfMatch?: string;
+      referee?: string;
+      attendance?: number;
+    }
+  ) {
+    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    if (!match) throw new AppError('Match not found', 404);
+    if (match.status === 'completed') throw new AppError('Match already completed', 400);
+
+    const isDraw = data.homeScore === data.awayScore && !data.penaltyShootout;
+    let winner: string | undefined;
+
+    if (!isDraw) {
+      if (data.penaltyShootout) {
+        winner = (data.homePenaltyScore || 0) > (data.awayPenaltyScore || 0)
+          ? match.homeTeamId.toString()
+          : match.awayTeamId.toString();
+      } else {
+        winner = data.homeScore > data.awayScore
+          ? match.homeTeamId.toString()
+          : match.awayTeamId.toString();
+      }
+    }
+
+    const updated = await MatchModel.findByIdAndUpdate(
+      matchId,
+      {
+        status: 'completed',
+        result: {
+          homeScore: data.homeScore,
+          awayScore: data.awayScore,
+          homePenaltyScore: data.homePenaltyScore,
+          awayPenaltyScore: data.awayPenaltyScore,
+          winner,
+          isDraw,
+          extraTime: data.extraTime || false,
+          penaltyShootout: data.penaltyShootout || false,
+        },
+        ...(data.manOfMatch && { manOfMatch: data.manOfMatch }),
+        ...(data.referee && { referee: data.referee }),
+        ...(data.attendance != null && { attendance: data.attendance }),
+      },
+      { new: true }
+    )
+      .populate('homeTeamId', 'name shortName primaryColor logo')
+      .populate('awayTeamId', 'name shortName primaryColor logo')
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
+
+    // Re-use existing stat processing on the already-stored events
+    if (match.stage === 'group_stage' || match.stage === 'league') {
+      await FixtureService.updateTeamStats(match, data.homeScore, data.awayScore, winner);
+    }
+    await FixtureService.processMatchEvents(match.events as any[], match.tournamentId.toString());
+
+    return updated;
+  }
+
   // ─── Players for Events (team-aware) ─────────────────────────────────────────
 
   static async getPlayersForMatch(matchId: string) {

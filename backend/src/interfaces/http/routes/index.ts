@@ -410,6 +410,54 @@ fixtureRouter.patch('/:id/result', authorize('association', 'super_admin', 'scor
   } catch (err) { next(err); }
 });
 
+fixtureRouter.post('/:id/events', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
+  try {
+    const match = await FixtureService.addMatchEvent(
+      req.params.id,
+      (req as any).user.associationId,
+      req.body
+    );
+    sendSuccess(res, match, 'Event added');
+  } catch (err) { next(err); }
+});
+
+fixtureRouter.patch('/:id/events/:eventId', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
+  try {
+    const match = await FixtureService.editMatchEvent(
+      req.params.id,
+      (req as any).user.associationId,
+      req.params.eventId,
+      req.body
+    );
+    sendSuccess(res, match, 'Event updated');
+  } catch (err) { next(err); }
+});
+
+fixtureRouter.delete('/:id/events/:eventId', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
+  try {
+    const match = await FixtureService.deleteMatchEvent(
+      req.params.id,
+      (req as any).user.associationId,
+      req.params.eventId
+    );
+    sendSuccess(res, match, 'Event deleted');
+  } catch (err) { next(err); }
+});
+
+// ── Complete match (final details only, events already stored) ─────────────────
+
+fixtureRouter.patch('/:id/complete', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
+  try {
+    const match = await FixtureService.completeMatch(
+      req.params.id,
+      (req as any).user.associationId,
+      req.body
+    );
+    sendSuccess(res, match, 'Match completed');
+  } catch (err) { next(err); }
+});
+
+
 fixtureRouter.patch('/:id/live', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
     const match = await FixtureService.setMatchLive(req.params.id, (req as any).user.associationId);
@@ -428,7 +476,6 @@ fixtureRouter.patch('/:id/reschedule', authorize('association', 'super_admin'), 
 
 // ---- Stats Routes ----
 export const statsRouter = Router();
-import { StatsService } from '../../../application/services/stats.service';
 
 statsRouter.get('/tournament/:tournamentId/scorers', async (req, res, next) => {
   try {
