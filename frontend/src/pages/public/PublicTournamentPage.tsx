@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
@@ -68,7 +68,6 @@ const statusBadge = (status: string) => {
 const progressColor = (pct: number) =>
   pct === 100 ? 'bg-emerald-500' : pct > 50 ? 'bg-volt-400' : 'bg-blue-500';
 
-// Fires a premium, multi-angle celebration cascade
 const fireCelebrationConfetti = () => {
   const duration = 3 * 1000;
   const end = Date.now() + duration;
@@ -434,7 +433,6 @@ const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: string; val
   </div>
 );
 
-// New dedicated sub-pane layout shell with localized action controls
 const TabPaneHeader: React.FC<{ title: string; onRefresh: () => void; isRefreshing: boolean }> = ({ title, onRefresh, isRefreshing }) => (
   <div className="flex items-center justify-between border-b border-white/5 pb-3 mb-5">
     <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">{title}</h2>
@@ -465,11 +463,13 @@ export const PublicTournamentPage: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState('');
   const [copied, setCopied] = useState(false); 
 
-  // Celebration presentation control loops
   const [showChampPopup, setShowChampPopup] = useState(false);
   const [hasCelebrated, setHasCelebrated] = useState(false);
 
-  // Core background payload loader
+  // Layout context hooks for tab hints
+  const tabsContainerRef = useRef<HTMLDivElement>(null);
+  const [shouldAnimateTabs, setShouldAnimateTabs] = useState(false);
+
   const loadTournamentData = useCallback((initialMount = false) => {
     if (!slug) return;
     if (initialMount) setLoading(true);
@@ -480,14 +480,12 @@ export const PublicTournamentPage: React.FC = () => {
         const freshData = r.data.data;
         setData(freshData);
 
-        // Check if there is an official final stage champion declared
         const finalMatches = freshData.matchesByStage?.['final'] || [];
         const absoluteFinal = finalMatches.find((m: any) => m.status === 'completed' && m.result?.winner);
         
         if (absoluteFinal && initialMount && !hasCelebrated) {
           setShowChampPopup(true);
           setHasCelebrated(true);
-          // Allow render sync tree loop to complete before spraying context canvas
           setTimeout(() => fireCelebrationConfetti(), 300);
         }
       })
@@ -502,6 +500,24 @@ export const PublicTournamentPage: React.FC = () => {
     loadTournamentData(true);
   }, [slug]);
 
+  // Lifecycle check to evaluate content dimensions vs viewport restrictions
+  useEffect(() => {
+    if (!loading && data) {
+      // Small delay to allow the tab DOM structure layout trees to fully calculate
+      const timer = setTimeout(() => {
+        if (tabsContainerRef.current) {
+          const { scrollWidth, clientWidth } = tabsContainerRef.current;
+          if (scrollWidth > clientWidth) {
+            setShouldAnimateTabs(true);
+            // Auto turn off class once it executes to avoid re-triggering artifacts
+            setTimeout(() => setShouldAnimateTabs(false), 2000);
+          }
+        }
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, data]);
+
   const { tournament, matchesByStage, groupStandings, allStages, scorers, assists } = data || {};
   const t = tournament;
 
@@ -513,7 +529,6 @@ export const PublicTournamentPage: React.FC = () => {
     return Object.values(matchesByStage).flat();
   }, [matchesByStage]);
 
-  // Derived structural identity lookups to parse champion info details
   const computedChampion = useMemo(() => {
     const finalMatches = matchesByStage?.['final'] || [];
     const completedFinal = finalMatches.find((m: any) => m.status === 'completed' && m.result?.winner);
@@ -600,7 +615,6 @@ export const PublicTournamentPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
           <div className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group">
             
-            {/* Corner escape handler */}
             <button 
               onClick={() => setShowChampPopup(false)}
               className="absolute top-4 right-4 p-1.5 rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-colors"
@@ -608,7 +622,6 @@ export const PublicTournamentPage: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
 
-            {/* Glowing backdrop spotlight */}
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-volt-400/10 blur-[80px] rounded-full pointer-events-none" />
 
             <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
@@ -686,10 +699,9 @@ export const PublicTournamentPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Tournament Identity wrapper holding the float trophy asset */}
       <div className="max-w-5xl mx-auto px-4 -mt-12 relative z-10">
         
-        {/* ── TROPHY INTEGRATION (HERO SPOTLIGHT) ── */}
+        {/* TROPHY INTEGRATION */}
         <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
           <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
           <img 
@@ -700,10 +712,8 @@ export const PublicTournamentPage: React.FC = () => {
           <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-b from-transparent to-[#0a0f14]" />
         </div>
 
-        {/* Identity row wrapped with z-15 to stay above the backdrop image elements */}
+        {/* Identity row */}
         <div className="relative z-10 mb-6 flex flex-col items-center text-center gap-4 w-full pr-0 md:flex-row md:items-end md:text-left md:gap-5 md:pr-48">
-  
-          {/* Tournament Logo Container */}
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
             <img 
               src={t.logo || '/default-logo.jpg'} 
@@ -715,10 +725,7 @@ export const PublicTournamentPage: React.FC = () => {
             />
           </div>
 
-          {/* Text Content Area */}
           <div className="min-w-0 flex-1 w-full">
-            
-            {/* Badges Layout Row */}
             <div className="flex flex-wrap items-center justify-center gap-2 mb-2 md:justify-start">
               <span className="text-[10px] text-volt-400 font-semibold uppercase tracking-widest bg-volt-400/10 px-2.5 py-0.5 rounded-full border border-volt-400/20 whitespace-nowrap">
                 {FORMAT_LABEL[t.format] || t.format}
@@ -733,12 +740,10 @@ export const PublicTournamentPage: React.FC = () => {
               </span>
             </div>
 
-            {/* Tournament Title */}
             <h1 className="font-black text-2xl md:text-4xl text-white uppercase leading-tight tracking-tight break-words max-w-full">
               {t.name}
             </h1>
 
-            {/* Metadata Subtitle Row */}
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-2 text-xs text-slate-400 md:justify-start">
               {t.venue && (
                 <span className="flex items-center gap-1.5 min-w-0 max-w-full">
@@ -752,7 +757,6 @@ export const PublicTournamentPage: React.FC = () => {
                 </span>
               )}
             </div>
-
           </div>
         </div>
 
@@ -785,29 +789,51 @@ export const PublicTournamentPage: React.FC = () => {
           ))}
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-1 scrollbar-none relative z-10">
-          {tabs.filter(tb => tb.show).map(tb => {
-            const IconComponent = tb.icon;
-            return (
-              <button
-                key={tb.key}
-                onClick={() => setActiveTab(tb.key)}
-                className={clsx(
-                  'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0',
-                  activeTab === tb.key
-                    ? 'bg-volt-400 text-pitch-900'
-                    : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-white'
-                )}
-              >
-                <IconComponent className={clsx(
-                  "w-3.5 h-3.5",
-                  activeTab === tb.key ? "text-pitch-900" : "text-slate-400 group-hover:text-white"
-                )} />
-                <span>{tb.label}</span>
-              </button>
-            );
-          })}
+        {/* ── UPDATED TABS WRAPPER WITH PEEK HINT ANIMATION ── */}
+        <div className="relative z-10 mb-6">
+          <style>{`
+            @keyframes tabPeekHint {
+              0% { transform: translateX(0); }
+              25% { transform: translateX(-30px); }
+              50% { transform: translateX(0); }
+              70% { transform: translateX(10px); }
+              100% { transform: translateX(0); }
+            }
+            .animate-tab-peek {
+              animation: tabPeekHint 1.2s cubic-bezier(0.25, 1, 0.5, 1) 1;
+              animation-delay: 400ms;
+            }
+          `}</style>
+          
+          <div 
+            ref={tabsContainerRef}
+            className={clsx(
+              "flex gap-2 overflow-x-auto pb-1 scrollbar-none transition-transform will-change-transform",
+              shouldAnimateTabs && "animate-tab-peek"
+            )}
+          >
+            {tabs.filter(tb => tb.show).map(tb => {
+              const IconComponent = tb.icon;
+              return (
+                <button
+                  key={tb.key}
+                  onClick={() => setActiveTab(tb.key)}
+                  className={clsx(
+                    'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0',
+                    activeTab === tb.key
+                      ? 'bg-volt-400 text-pitch-900 shadow-lg shadow-volt-400/10'
+                      : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-white'
+                  )}
+                >
+                  <IconComponent className={clsx(
+                    "w-3.5 h-3.5",
+                    activeTab === tb.key ? "text-pitch-900" : "text-slate-400 group-hover:text-white"
+                  )} />
+                  <span>{tb.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* ── TAB: Overview ── */}
