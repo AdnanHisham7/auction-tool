@@ -35,13 +35,14 @@ tournamentRouter.get('/public/:slug', async (req, res, next) => {
   try {
     const tournament = await TournamentService.getTournamentBySlug(req.params.slug);
     const overview = await FixtureService.getTournamentOverview((tournament as any)._id.toString());
+    const { tournament: _tournament, ...overviewData } = overview;
 
     const [scorers, assists] = await Promise.all([
       StatsService.getTopScorers((tournament as any)._id.toString(), 10).catch(() => []),
       StatsService.getTopAssists((tournament as any)._id.toString(), 10).catch(() => []),
     ]);
 
-    sendSuccess(res, { tournament, ...overview, scorers, assists });
+    sendSuccess(res, { tournament, ...overviewData, scorers, assists });
   } catch (err) {
     next(err);
   }
