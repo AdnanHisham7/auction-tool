@@ -35,7 +35,7 @@ export const LoginPage: React.FC = () => {
       // Yield to the microtask queue so Redux store (token) is fully
       // flushed before page components fire their useEffect API calls.
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      navigate('/dashboard');
+      navigate('/app/dashboard');
     } else {
       toast.error(result.payload as string);
     }
@@ -161,7 +161,7 @@ export const RegisterPage: React.FC = () => {
     if (registerThunk.fulfilled.match(result)) {
       toast.success('Account created! Please verify your email.');
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      navigate('/dashboard');
+      navigate('/app/dashboard');
     } else {
       toast.error(result.payload as string);
     }

@@ -130,6 +130,18 @@ export const tournamentApi = {
     form.append('file', file);
     return api.post(`/tournaments/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
   },
+  registerTeam: (id: string, data: Record<string, unknown>) =>
+    api.post(`/tournaments/${id}/register-team`, data),
+  registerTeamInHand: (id: string, data: Record<string, unknown>) =>
+    api.post(`/tournaments/${id}/register-team-inhand`, data),
+  approveRegistration: (tournamentId: string, regId: string) =>
+    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/approve`),
+  rejectRegistration: (tournamentId: string, regId: string) =>
+    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/reject`),
+  markPaymentReceived: (tournamentId: string, regId: string, reference?: string) =>
+    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/payment`, { reference }),
+  closeRegistration: (id: string) =>
+    api.post(`/tournaments/${id}/close-registration`),
 };
 
 // ===================== Player API =====================

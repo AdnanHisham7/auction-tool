@@ -117,7 +117,7 @@ export const TeamsTab: React.FC<{ tournamentId: string; isAdmin?: boolean }> = (
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {teams.map((t: any) => (
-          <Card key={t._id} className="p-4 cursor-pointer relative" hover onClick={() => navigate(`/teams/${t._id}`)}>
+          <Card key={t._id} className="p-4 cursor-pointer relative" hover onClick={() => navigate(`/app/teams/${t._id}`)}>
             {t.isConfirmed && (
               <div className="absolute top-3 right-3 w-2 h-2 rounded-full bg-field-400" title="Confirmed for fixtures" />
             )}
@@ -162,7 +162,7 @@ export const FixturesTab: React.FC<{ tournamentId: string; isAdmin: boolean }> =
       title="No fixtures generated"
       description={isAdmin ? 'Use the Fixtures page to generate the schedule for this tournament' : 'Fixtures will appear here when generated'}
       action={isAdmin ? (
-        <Button onClick={() => navigate('/fixtures')}>Go to Fixture Generator</Button>
+        <Button onClick={() => navigate('/app/fixtures')}>Go to Fixture Generator</Button>
       ) : undefined}
     />
   );

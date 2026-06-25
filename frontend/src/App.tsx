@@ -8,7 +8,9 @@ import { fetchMeThunk, logout } from './store/slices/authSlice';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoginPage, RegisterPage } from './pages/auth/AuthPages';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
-import { TournamentsPage, TournamentDetailPage } from './pages/tournaments/TournamentsPage';
+import { TournamentsPage, TournamentDetailPage, TournamentEditPage } from './pages/tournaments/TournamentsPage';
+import { LandingPage } from './pages/landing/LandingPage';
+import { PublicTournamentDetailPage } from './pages/landing/TournamentDetailPage';
 import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
@@ -30,7 +32,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> 
   }
 
   if (roles && user && !roles.includes(user.role)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/app/dashboard" replace />;
   }
 
   return <>{children}</>;
@@ -39,7 +41,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> 
 // ======================== Auth Guard ========================
 const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useSelector((s: RootState) => s.auth);
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated) return <Navigate to="/app/dashboard" replace />;
   return <>{children}</>;
 };
 
@@ -87,6 +89,10 @@ const AppRouter: React.FC = () => {
     <BrowserRouter>
       <AppInitializer>
         <Routes>
+          {/* ─── Landing page (public, no auth) ─── */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/tournaments/:slug" element={<PublicTournamentDetailPage />} />
+
           {/* ─── Fully public routes (no auth required) ─── */}
           <Route path="/login" element={<AuthGuard><LoginPage /></AuthGuard>} />
           <Route path="/register" element={<AuthGuard><RegisterPage /></AuthGuard>} />
@@ -106,8 +112,8 @@ const AppRouter: React.FC = () => {
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
 
           {/* ─── Protected app routes ─── */}
-          <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-            <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/app" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
 
             <Route path="tournaments" element={<TournamentsPage />} />
@@ -282,76 +288,6 @@ const ResetPasswordPage: React.FC = () => {
               </button>
             </form>
           )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const TournamentEditPage: React.FC = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [tournament, setTournament] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState(false);
-
-  useEffect(() => {
-    if (!id) return;
-    import('./services/api').then(({ tournamentApi }) => {
-      tournamentApi.getById(id).then((r: any) => setTournament(r.data.data)).finally(() => setLoading(false));
-    });
-  }, [id]);
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const { tournamentApi } = await import('./services/api');
-      await tournamentApi.update(id!, tournament);
-      toast.success('Tournament updated!');
-      navigate(`/tournaments/${id}`);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to update');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
-  if (!tournament) return <div className="text-slate-400">Not found</div>;
-
-  return (
-    <div className="space-y-6 animate-fade-in max-w-2xl">
-      <div className="flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="text-slate-500 hover:text-white text-sm transition-colors">← Back</button>
-        <h1 className="font-display font-black text-white text-2xl uppercase">Edit Tournament</h1>
-      </div>
-      <div className="bg-pitch-800 border border-white/5 rounded-2xl p-6 space-y-4">
-        {[
-          ['name', 'Tournament Name', 'text'],
-          ['venue', 'Venue', 'text'],
-          ['description', 'Description', 'text'],
-          ['registrationDeadline', 'Registration Deadline', 'date'],
-          ['startDate', 'Start Date', 'date'],
-          ['endDate', 'End Date', 'date'],
-          ['maxTeams', 'Max Teams', 'number'],
-          ['entryFee', 'Entry Fee', 'number'],
-          ['prizePool', 'Prize Pool', 'number'],
-        ].map(([field, label, type]) => (
-          <div key={field as string}>
-            <label className="label">{label}</label>
-            <input
-              type={type as string}
-              className="input"
-              value={type === 'date' ? (tournament[field as string] ? tournament[field as string].split('T')[0] : '') : tournament[field as string] || ''}
-              onChange={(e) => setTournament((t: any) => ({ ...t, [field as string]: e.target.value }))}
-            />
-          </div>
-        ))}
-        <div className="flex gap-3 pt-4">
-          <button onClick={handleSave} disabled={saving} className="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold flex-1">
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
-          <button onClick={() => navigate(-1)} className="btn-secondary px-6 py-2.5 rounded-xl text-sm font-bold">Cancel</button>
         </div>
       </div>
     </div>
@@ -620,7 +556,7 @@ const NotFoundPage: React.FC = () => (
       <p className="font-display font-black text-volt-400 text-8xl">404</p>
       <h1 className="font-display font-black text-white text-3xl uppercase mt-2 mb-3">Page Not Found</h1>
       <p className="text-slate-500 mb-6">The page you're looking for doesn't exist.</p>
-      <a href="/dashboard" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Go to Dashboard</a>
+      <a href="/app/dashboard" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Go to Dashboard</a>
     </div>
   </div>
 );

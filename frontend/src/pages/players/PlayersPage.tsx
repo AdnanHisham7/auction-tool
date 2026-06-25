@@ -335,7 +335,7 @@ export const PlayersPage: React.FC = () => {
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
           {players.map(p => (
-            <PlayerCard key={p._id} player={p} onClick={() => navigate(`/players/${p._id}`)} />
+            <PlayerCard key={p._id} player={p} onClick={() => navigate(`/app/players/${p._id}`)} />
           ))}
         </div>
       ) : (
@@ -350,7 +350,7 @@ export const PlayersPage: React.FC = () => {
             </thead>
             <tbody>
               {players.map(p => (
-                <tr key={p._id} className="table-row cursor-pointer" onClick={() => navigate(`/players/${p._id}`)}>
+                <tr key={p._id} className="table-row cursor-pointer" onClick={() => navigate(`/app/players/${p._id}`)}>
                   <td className="table-cell">
                     <div className="flex items-center gap-3">
                       {p.photo
@@ -374,7 +374,7 @@ export const PlayersPage: React.FC = () => {
                   <td className="table-cell"><Badge variant={eligibilityColor[p.auctionEligibility] || 'gray'} size="sm">{p.auctionEligibility}</Badge></td>
                   <td className="table-cell">
                     <div className="flex items-center gap-1">
-                      <button onClick={(e) => { e.stopPropagation(); navigate(`/players/${p._id}`); }} className="p-1.5 rounded-lg hover:bg-white/5 text-slate-500 hover:text-white transition-colors"><Eye className="w-4 h-4" /></button>
+                      <button onClick={(e) => { e.stopPropagation(); navigate(`/app/players/${p._id}`); }} className="p-1.5 rounded-lg hover:bg-white/5 text-slate-500 hover:text-white transition-colors"><Eye className="w-4 h-4" /></button>
                       {isAdmin && <button onClick={(e) => handleDelete(p._id, e)} className="p-1.5 rounded-lg hover:bg-ember-400/10 text-slate-500 hover:text-ember-400 transition-colors"><Trash2 className="w-4 h-4" /></button>}
                     </div>
                   </td>

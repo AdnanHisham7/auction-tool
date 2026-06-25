@@ -1,15 +1,18 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield, Share2 } from 'lucide-react';
-import { tournamentApi } from '../../services/api';
+import {
+  Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
+  Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X,
+} from 'lucide-react';
+import { tournamentApi, api } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, Tabs } from '../../components/ui';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { format } from 'date-fns';
+import { format, isFuture, isAfter } from 'date-fns';
 import { toast } from 'sonner';
 import QRCode from 'react-qr-code';
 import { PlayersTab, TeamsTab, FixturesTab, StandingsTab, AuctionTab } from './TabComponents';
@@ -33,6 +36,19 @@ const formatLabel: Record<string, string> = {
   group_knockout: 'Group + Knockout', round_robin: 'Round Robin', hybrid: 'Hybrid',
 };
 
+// ---- Date validation helper ----
+function validateTournamentDates(regDeadline: string, startDate: string, endDate: string): string | null {
+  const now = new Date();
+  const reg = new Date(regDeadline);
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  if (!isFuture(reg)) return 'Registration deadline must be in the future';
+  if (!isAfter(start, reg)) return 'Start date must be after the registration deadline';
+  if (!isAfter(end, start)) return 'End date must be after the start date';
+  return null;
+}
+
+// ---- Create Tournament Modal ----
 const createSchema = z.object({
   name: z.string().min(3, 'Min 3 characters'),
   format: z.enum(['franchise_league', 'knockout', 'group_knockout', 'round_robin', 'hybrid']),
@@ -45,20 +61,38 @@ const createSchema = z.object({
   entryFee: z.number().min(0).optional(),
   prizePool: z.number().min(0).optional(),
   currency: z.string().default('INR'),
+  minPlayersPerTeam: z.number().min(1).default(11),
+  maxPlayersPerTeam: z.number().min(1).default(25),
+  constraintNotes: z.string().optional(),
 });
 type CreateForm = z.infer<typeof createSchema>;
 
 const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; onCreated: () => void }> = ({ isOpen, onClose, onCreated }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<CreateForm>({
+  const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
-    defaultValues: { format: 'knockout', maxTeams: 16, currency: 'INR' },
+    defaultValues: { format: 'knockout', maxTeams: 16, currency: 'INR', minPlayersPerTeam: 11, maxPlayersPerTeam: 25 },
   });
 
   const onSubmit = async (data: CreateForm) => {
+    const dateErr = validateTournamentDates(data.registrationDeadline, data.startDate, data.endDate);
+    if (dateErr) { toast.error(dateErr); return; }
+
+    if (data.maxPlayersPerTeam < data.minPlayersPerTeam) {
+      toast.error('Max players must be ≥ min players per team');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      await tournamentApi.create(data as any);
+      await tournamentApi.create({
+        ...data,
+        registrationConstraints: {
+          minPlayersPerTeam: data.minPlayersPerTeam,
+          maxPlayersPerTeam: data.maxPlayersPerTeam,
+          notes: data.constraintNotes,
+        },
+      } as any);
       toast.success('Tournament created!');
       reset();
       onCreated();
@@ -79,22 +113,42 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
           { value: 'round_robin', label: 'Round Robin / League' },
           { value: 'hybrid', label: 'Hybrid Format' },
         ]} {...register('format')} />
-        
-        {/* Responsive Grid layouts within Modals */}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input label="Max Teams" type="number" error={errors.maxTeams?.message} {...register('maxTeams', { valueAsNumber: true })} />
           <Input label="Venue" placeholder="City Stadium" {...register('venue')} />
         </div>
+
+        <div className="p-3 bg-white/[0.02] border border-white/[0.06] rounded-xl space-y-1">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5" /> Date Rules
+          </p>
+          <p className="text-xs text-slate-500">Deadline must be future · Start must be after deadline · End must be after start</p>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Registration Deadline" type="date" error={errors.registrationDeadline?.message} {...register('registrationDeadline')} />
           <Input label="Start Date" type="date" error={errors.startDate?.message} {...register('startDate')} />
           <Input label="End Date" type="date" error={errors.endDate?.message} {...register('endDate')} />
         </div>
+
+        <div className="border-t border-white/[0.06] pt-4">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Registration Constraints (shown to managers)</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input label="Min Players per Team" type="number" error={errors.minPlayersPerTeam?.message} {...register('minPlayersPerTeam', { valueAsNumber: true })} />
+            <Input label="Max Players per Team" type="number" error={errors.maxPlayersPerTeam?.message} {...register('maxPlayersPerTeam', { valueAsNumber: true })} />
+          </div>
+          <div className="mt-3">
+            <Input label="Additional Notes for Managers (optional)" placeholder="e.g. Only state-level players eligible" {...register('constraintNotes')} />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Entry Fee" type="number" placeholder="0" {...register('entryFee', { valueAsNumber: true })} />
           <Input label="Prize Pool" type="number" placeholder="0" {...register('prizePool', { valueAsNumber: true })} />
           <Select label="Currency" options={[{ value: 'INR', label: 'INR ₹' }, { value: 'USD', label: 'USD $' }]} {...register('currency')} />
         </div>
+
         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
           <Button type="submit" isLoading={isLoading} className="w-full sm:flex-1">Create Tournament</Button>
@@ -104,6 +158,239 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
   );
 };
 
+// ---- In-Hand Team Registration Modal (association side) ----
+const InHandRegModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  tournamentId: string;
+  onSuccess: () => void;
+}> = ({ isOpen, onClose, tournamentId, onSuccess }) => {
+  const [form, setForm] = useState({ teamName: '', managerName: '', managerEmail: '', managerPhone: '', password: '' });
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!form.teamName || !form.managerName || !form.managerEmail) {
+      toast.error('Team name, manager name, and email are required');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.post(`/tournaments/${tournamentId}/register-team-inhand`, form);
+      toast.success('Team registered and approved');
+      setForm({ teamName: '', managerName: '', managerEmail: '', managerPhone: '', password: '' });
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to register team');
+    } finally { setLoading(false); }
+  };
+
+  const f = (k: keyof typeof form) => ({
+    value: form[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm(prev => ({ ...prev, [k]: e.target.value })),
+  });
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Add Team (In-Hand Payment)" size="md">
+      <div className="space-y-4">
+        <div className="p-3 bg-amber-400/5 border border-amber-400/20 rounded-xl text-xs text-amber-300">
+          Use this form when payment has been collected in hand. The manager account will be created and immediately activated.
+        </div>
+        <Input label="Team Name *" placeholder="FC Barcelona" {...f('teamName')} />
+        <Input label="Manager Name *" placeholder="John Doe" {...f('managerName')} />
+        <Input label="Manager Email *" type="email" placeholder="john@example.com" {...f('managerEmail')} />
+        <Input label="Manager Phone" type="tel" placeholder="+91 98765 43210" {...f('managerPhone')} />
+        <Input
+          label="Temporary Password (leave blank to auto-generate)"
+          type="password"
+          placeholder="Min 8 characters"
+          {...f('password')}
+        />
+        <p className="text-xs text-slate-500">If no password is set, a secure password will be emailed to the manager.</p>
+        <div className="flex gap-3 pt-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">Cancel</Button>
+          <Button onClick={handleSubmit} isLoading={loading} className="flex-1">Register Team</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+// ---- Registration Management Tab ----
+const RegistrationsTab: React.FC<{ tournamentId: string; isAdmin: boolean; onRefresh: () => void }> = ({ tournamentId, isAdmin, onRefresh }) => {
+  const [registrations, setRegistrations] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [showInHand, setShowInHand] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await tournamentApi.getById(tournamentId);
+      setRegistrations(res.data.data?.teamRegistrations || []);
+    } catch { } finally { setLoading(false); }
+  }, [tournamentId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const approve = async (regId: string) => {
+    setActionLoading(regId + '_approve');
+    try {
+      await api.patch(`/tournaments/${tournamentId}/registrations/${regId}/approve`);
+      toast.success('Approved');
+      load();
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to approve');
+    } finally { setActionLoading(null); }
+  };
+
+  const reject = async (regId: string) => {
+    setActionLoading(regId + '_reject');
+    try {
+      await api.patch(`/tournaments/${tournamentId}/registrations/${regId}/reject`);
+      toast.success('Rejected');
+      load();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to reject');
+    } finally { setActionLoading(null); }
+  };
+
+  const markPaid = async (regId: string) => {
+    setActionLoading(regId + '_pay');
+    try {
+      await api.patch(`/tournaments/${tournamentId}/registrations/${regId}/payment`, { reference: 'In-hand' });
+      toast.success('Payment marked as received');
+      load();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed');
+    } finally { setActionLoading(null); }
+  };
+
+  const statusBadge = (s: string) => {
+    if (s === 'approved') return <span className="badge badge-green text-xs">Approved</span>;
+    if (s === 'rejected') return <span className="badge badge-red text-xs">Rejected</span>;
+    return <span className="badge badge-yellow text-xs">Pending</span>;
+  };
+
+  const payBadge = (s: string) => {
+    if (s === 'paid') return <span className="badge badge-green text-xs">Paid</span>;
+    if (s === 'failed') return <span className="badge badge-red text-xs">Failed</span>;
+    return <span className="badge badge-gray text-xs">Pending</span>;
+  };
+
+  if (loading) return <div className="space-y-2">{[1, 2, 3].map(i => <div key={i} className="h-16 bg-pitch-700 animate-pulse rounded-xl" />)}</div>;
+
+  return (
+    <div className="space-y-4">
+      {isAdmin && (
+        <div className="flex justify-between items-center">
+          <p className="text-sm text-slate-400">{registrations.length} registration{registrations.length !== 1 ? 's' : ''}</p>
+          <Button
+            size="sm"
+            icon={<UserPlus className="w-4 h-4" />}
+            onClick={() => setShowInHand(true)}
+          >
+            Add Team (In-Hand)
+          </Button>
+        </div>
+      )}
+
+      {registrations.length === 0 ? (
+        <EmptyState icon="📋" title="No registrations yet" description="Teams will appear here once they register" />
+      ) : (
+        <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[700px]">
+              <thead>
+                <tr className="border-b border-white/5 text-xs text-slate-500 uppercase tracking-wider">
+                  {['Team', 'Manager', 'Payment Method', 'Payment', 'Status', 'Registered', ...(isAdmin ? ['Actions'] : [])].map(h => (
+                    <th key={h} className="text-left px-4 py-3 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {registrations.map((r: any) => (
+                  <tr key={r._id} className="border-b border-white/[0.03] last:border-0 hover:bg-white/[0.01] transition-colors">
+                    <td className="px-4 py-3 font-semibold text-white">{r.teamName}</td>
+                    <td className="px-4 py-3">
+                      <p className="text-white text-sm">{r.managerName}</p>
+                      <p className="text-slate-500 text-xs">{r.managerEmail}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="flex items-center gap-1.5 text-xs">
+                        {r.paymentMethod === 'in_hand' ? (
+                          <><CreditCard className="w-3.5 h-3.5 text-amber-400" /> In Hand</>
+                        ) : (
+                          <><Globe className="w-3.5 h-3.5 text-blue-400" /> Online</>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{payBadge(r.paymentStatus)}</td>
+                    <td className="px-4 py-3">{statusBadge(r.status)}</td>
+                    <td className="px-4 py-3 text-slate-500 text-xs">
+                      {r.registeredAt ? format(new Date(r.registeredAt), 'dd MMM yyyy') : '-'}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {r.status === 'pending' && (
+                            <>
+                              <button
+                                onClick={() => approve(r._id)}
+                                disabled={!!actionLoading}
+                                className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50 transition-colors"
+                              >
+                                <CheckCircle className="w-3.5 h-3.5" />
+                                {actionLoading === r._id + '_approve' ? '...' : 'Approve'}
+                              </button>
+                              <button
+                                onClick={() => reject(r._id)}
+                                disabled={!!actionLoading}
+                                className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 disabled:opacity-50 transition-colors"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                {actionLoading === r._id + '_reject' ? '...' : 'Reject'}
+                              </button>
+                            </>
+                          )}
+                          {r.paymentStatus === 'pending' && r.status !== 'rejected' && (
+                            <button
+                              onClick={() => markPaid(r._id)}
+                              disabled={!!actionLoading}
+                              className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 disabled:opacity-50 transition-colors"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              {actionLoading === r._id + '_pay' ? '...' : 'Mark Paid'}
+                            </button>
+                          )}
+                          {r.status === 'approved' && r.paymentStatus === 'paid' && (
+                            <span className="flex items-center gap-1 text-xs text-slate-600">
+                              <CheckCircle className="w-3 h-3" /> Done
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <InHandRegModal
+        isOpen={showInHand}
+        onClose={() => setShowInHand(false)}
+        tournamentId={tournamentId}
+        onSuccess={() => { load(); onRefresh(); }}
+      />
+    </div>
+  );
+};
+
+// ---- Tournaments List Page ----
 export const TournamentsPage: React.FC = () => {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,13 +404,11 @@ export const TournamentsPage: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const fn = (user?.role === 'association' || user?.role === 'super_admin')
-        ? tournamentApi.list : tournamentApi.listPublic;
-      const res = await fn({ search, status: filterStatus, format: filterFormat });
-      setTournaments(res.data.data);
+      const res = await tournamentApi.list({ search, status: filterStatus, format: filterFormat });
+      setTournaments(res.data.data || []);
     } catch { toast.error('Failed to load tournaments'); }
     finally { setLoading(false); }
-  }, [search, filterStatus, filterFormat, user?.role]);
+  }, [search, filterStatus, filterFormat]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -162,7 +447,7 @@ export const TournamentsPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {tournaments.map((t) => (
-            <Card key={t._id} className="overflow-hidden cursor-pointer group" hover glow onClick={() => navigate(`/tournaments/${t._id}`)}>
+            <Card key={t._id} className="overflow-hidden cursor-pointer group" hover glow onClick={() => navigate(`/app/tournaments/${t._id}`)}>
               <div className="h-28 bg-gradient-to-br from-pitch-600 to-pitch-800 relative overflow-hidden">
                 {t.banner
                   ? <img src={t.banner} alt={t.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
@@ -211,6 +496,7 @@ export const TournamentsPage: React.FC = () => {
   );
 };
 
+// ---- Tournament Detail Page ----
 export const TournamentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -221,15 +507,23 @@ export const TournamentDetailPage: React.FC = () => {
   const { user } = useSelector((s: RootState) => s.auth);
   const navigate = useNavigate();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
+  const isManager = user?.role === 'manager';
   const [showSetupAuction, setShowSetupAuction] = useState(false);
 
-  useEffect(() => {
+  const loadTournament = useCallback(async () => {
     if (!id) return;
-    Promise.all([tournamentApi.getById(id), tournamentApi.getStats(id)])
-      .then(([tRes, sRes]) => { setTournament(tRes.data.data); setStats(sRes.data.data); })
-      .catch(() => toast.error('Failed to load tournament'))
-      .finally(() => setLoading(false));
+    try {
+      const [tRes, sRes] = await Promise.all([
+        tournamentApi.getById(id),
+        tournamentApi.getStats(id).catch(() => ({ data: { data: null } })),
+      ]);
+      setTournament(tRes.data.data);
+      setStats(sRes.data.data);
+    } catch { toast.error('Failed to load tournament'); }
+    finally { setLoading(false); }
   }, [id]);
+
+  useEffect(() => { loadTournament(); }, [loadTournament]);
 
   const updateStatus = async (status: string) => {
     if (!id || !tournament) return;
@@ -245,6 +539,7 @@ export const TournamentDetailPage: React.FC = () => {
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
+    ...(isAdmin ? [{ id: 'registrations', label: 'Registrations' }] : []),
     { id: 'players', label: 'Players' },
     { id: 'teams', label: 'Teams' },
     ...(tournament.auctionId ? [{ id: 'auction', label: 'Auction' }] : []),
@@ -253,18 +548,18 @@ export const TournamentDetailPage: React.FC = () => {
     ...(isAdmin ? [{ id: 'settings', label: 'Settings' }] : []),
   ];
 
+  const registrationConstraints = (tournament as any).registrationConstraints;
+
   return (
     <div className="space-y-6 animate-fade-in px-4 sm:px-0">
-      
-      {/* 1. HERO BANNER - Shifted layout mechanics for Mobile */}
+
+      {/* Hero Banner */}
       <div className="relative rounded-2xl overflow-hidden min-h-[16rem] md:min-h-0 md:h-48">
         {tournament.banner
           ? <img src={tournament.banner} alt={tournament.name} className="absolute inset-0 w-full h-full object-cover" />
           : <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-pitch-700 to-pitch-800 flex items-center justify-center"><Trophy className="w-20 h-20 text-white/10" /></div>
         }
         <div className="absolute inset-0 bg-gradient-to-t from-pitch-900 via-pitch-900/80 to-transparent md:via-pitch-900/60" />
-        
-        {/* Changed from items-end to items-start/flex-col on mobile */}
         <div className="absolute inset-0 p-4 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4 justify-end">
           <div>
             <Badge variant={statusColor[tournament.status] || 'gray'} dot className="mb-2 w-fit">{statusLabel[tournament.status]}</Badge>
@@ -274,12 +569,11 @@ export const TournamentDetailPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {tournament.slug && (
               <Button
-                variant="secondary"
-                size="sm"
+                variant="secondary" size="sm"
                 icon={<Share2 className="w-4 h-4" />}
                 className="flex-1 md:flex-none justify-center"
                 onClick={() => {
-                  const url = `${window.location.origin}/t/${tournament.slug}`;
+                  const url = `${window.location.origin}/tournaments/${tournament.slug}`;
                   navigator.clipboard?.writeText(url).then(() => toast.success('Public link copied!')).catch(() => {});
                   window.open(url, '_blank');
                 }}
@@ -291,13 +585,13 @@ export const TournamentDetailPage: React.FC = () => {
               <Button variant="secondary" size="sm" icon={<QrCode className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => setShowQR(true)}>QR Code</Button>
             )}
             {isAdmin && (
-              <Button variant="secondary" size="sm" icon={<Edit className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => navigate(`/tournaments/${id}/edit`)}>Edit</Button>
+              <Button variant="secondary" size="sm" icon={<Edit className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => navigate(`/app/tournaments/${id}/edit`)}>Edit</Button>
             )}
           </div>
         </div>
       </div>
 
-      {/* 2. STAT CARDS GRID - Configured grid breakouts */}
+      {/* Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Registered Teams" value={`${tournament.registeredTeams}/${tournament.maxTeams}`} icon={<Shield className="w-5 h-5" />} color="volt" />
         <StatCard label="Total Players" value={stats?.stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
@@ -305,7 +599,7 @@ export const TournamentDetailPage: React.FC = () => {
         <StatCard label="Prize Pool" value={tournament.prizePool ? `₹${(tournament.prizePool / 1000).toFixed(0)}K` : 'TBD'} icon={<Trophy className="w-5 h-5" />} color="gold" />
       </div>
 
-      {/* 3. ADMIN ACTION CARD - Made flex properties warp vertically */}
+      {/* Admin Action Card */}
       {isAdmin && (
         <Card className="p-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -315,7 +609,9 @@ export const TournamentDetailPage: React.FC = () => {
             </div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               {tournament.status === 'draft' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_open')}>Open Registration</Button>}
-              {tournament.status === 'registration_open' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_closed')}>Close Registration</Button>}
+              {tournament.status === 'registration_open' && (
+                <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_closed')}>Close Registration</Button>
+              )}
               {tournament.status === 'registration_closed' && (
                 <>
                   {!tournament.auctionId
@@ -330,7 +626,7 @@ export const TournamentDetailPage: React.FC = () => {
               )}
               {tournament.status === 'fixture_generation' && (
                 <>
-                  <Button size="sm" className="w-full sm:w-auto" onClick={() => { setActiveTab('fixtures'); navigate('/fixtures'); }}>Generate Fixtures</Button>
+                  <Button size="sm" className="w-full sm:w-auto" onClick={() => navigate('/app/fixtures')}>Generate Fixtures</Button>
                   <Button size="sm" variant="secondary" className="w-full sm:w-auto" onClick={() => updateStatus('ongoing')}>Start Tournament</Button>
                 </>
               )}
@@ -343,10 +639,9 @@ export const TournamentDetailPage: React.FC = () => {
         </Card>
       )}
 
-      {/* Your built-in <Tabs /> component should handle overflow internal styling (like using horizontal scroll wrappers) */}
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-      {/* 4. OVERVIEW CARDS - Stack grids cleanly */}
+      {/* Overview Tab */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card className="p-5">
@@ -367,12 +662,16 @@ export const TournamentDetailPage: React.FC = () => {
               ))}
             </dl>
           </Card>
+
           <Card className="p-5">
-            <h3 className="font-bold text-white mb-3">Squad Rules</h3>
+            <h3 className="font-bold text-white mb-3">Registration Constraints</h3>
             <dl className="space-y-3">
               {[
-                ['Min Players', tournament.squadRules.minPlayers],
-                ['Max Players', tournament.squadRules.maxPlayers],
+                ['Min Players / Team', registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules.minPlayers],
+                ['Max Players / Team', registrationConstraints?.maxPlayersPerTeam ?? tournament.squadRules.maxPlayers],
+                ...(registrationConstraints?.maxForeignPlayers != null ? [['Max Foreign Players', registrationConstraints.maxForeignPlayers]] : []),
+                ...(registrationConstraints?.ageMin != null ? [['Min Age', `${registrationConstraints.ageMin} yrs`]] : []),
+                ...(registrationConstraints?.ageMax != null ? [['Max Age', `${registrationConstraints.ageMax} yrs`]] : []),
               ].map(([k, v]) => (
                 <div key={k as string} className="flex items-center justify-between">
                   <dt className="text-xs text-slate-500">{k}</dt>
@@ -380,6 +679,12 @@ export const TournamentDetailPage: React.FC = () => {
                 </div>
               ))}
             </dl>
+            {registrationConstraints?.notes && (
+              <div className="mt-4 pt-4 border-t border-white/5">
+                <p className="text-xs text-slate-500 mb-1">Notes for Managers</p>
+                <p className="text-sm text-slate-300">{registrationConstraints.notes}</p>
+              </div>
+            )}
             {tournament.description && (
               <div className="mt-4 pt-4 border-t border-white/5">
                 <p className="text-xs text-slate-500 mb-2">Description</p>
@@ -390,6 +695,9 @@ export const TournamentDetailPage: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'registrations' && id && isAdmin && (
+        <RegistrationsTab tournamentId={id} isAdmin={isAdmin} onRefresh={loadTournament} />
+      )}
       {activeTab === 'players' && id && <PlayersTab tournamentId={id} />}
       {activeTab === 'teams' && id && <TeamsTab tournamentId={id} isAdmin={isAdmin} />}
       {activeTab === 'auction' && id && tournament.auctionId && (
@@ -398,18 +706,18 @@ export const TournamentDetailPage: React.FC = () => {
       {activeTab === 'fixtures' && id && <FixturesTab tournamentId={id} isAdmin={isAdmin} />}
       {activeTab === 'standings' && id && <StandingsTab tournamentId={id} />}
 
-      {/* QR MODAL - Centered wrapper configurations */}
+      {/* QR Modal */}
       <Modal isOpen={showQR} onClose={() => setShowQR(false)} title="Tournament QR Code" size="sm">
         <div className="text-center space-y-4 px-2">
-          <p className="text-sm text-slate-400">Share this QR code for player registration</p>
+          <p className="text-sm text-slate-400">Share this link for public registration</p>
           <div className="bg-white p-4 rounded-xl inline-block max-w-full">
-            <QRCode value={`${window.location.origin}/register/${tournament.slug}`} size={180} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
+            <QRCode value={`${window.location.origin}/tournaments/${tournament.slug}`} size={180} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
           </div>
-          <p className="text-xs text-slate-500 font-mono break-all bg-pitch-900 p-2 rounded border border-white/5">{window.location.origin}/register/{tournament.slug}</p>
+          <p className="text-xs text-slate-500 font-mono break-all bg-pitch-900 p-2 rounded border border-white/5">{window.location.origin}/tournaments/{tournament.slug}</p>
           <Button onClick={() => {
             const link = document.createElement('a');
             link.download = `${tournament.slug}-qr.png`;
-            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(`${window.location.origin}/register/${tournament.slug}`)}`;
+            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(`${window.location.origin}/tournaments/${tournament.slug}`)}`;
             link.click();
           }} icon={<Download className="w-4 h-4" />} className="w-full">Download QR Code</Button>
         </div>
@@ -420,10 +728,141 @@ export const TournamentDetailPage: React.FC = () => {
         onClose={() => setShowSetupAuction(false)}
         tournamentId={id!}
         tournamentName={tournament.name}
-        onSuccess={(auctionId) => {
-          navigate(`/auctions/${auctionId}`);
-        }}
+        onSuccess={(auctionId) => { navigate(`/auctions/${auctionId}`); }}
       />
+    </div>
+  );
+};
+
+// ---- Tournament Edit Page ----
+export const TournamentEditPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [tournament, setTournament] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<any>({});
+
+  useEffect(() => {
+    if (!id) return;
+    tournamentApi.getById(id).then(r => {
+      const t = r.data.data;
+      setTournament(t);
+      setForm({
+        name: t.name,
+        description: t.description || '',
+        venue: t.venue || '',
+        registrationDeadline: t.registrationDeadline?.slice(0, 10) || '',
+        startDate: t.startDate?.slice(0, 10) || '',
+        endDate: t.endDate?.slice(0, 10) || '',
+        entryFee: t.entryFee || 0,
+        prizePool: t.prizePool || 0,
+        maxTeams: t.maxTeams,
+        minPlayersPerTeam: t.registrationConstraints?.minPlayersPerTeam ?? t.squadRules?.minPlayers ?? 11,
+        maxPlayersPerTeam: t.registrationConstraints?.maxPlayersPerTeam ?? t.squadRules?.maxPlayers ?? 25,
+        constraintNotes: t.registrationConstraints?.notes || '',
+      });
+    }).catch(() => toast.error('Failed to load tournament'))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  const handleSave = async () => {
+    const dateErr = validateTournamentDates(form.registrationDeadline, form.startDate, form.endDate);
+    if (dateErr) { toast.error(dateErr); return; }
+    if (Number(form.maxPlayersPerTeam) < Number(form.minPlayersPerTeam)) {
+      toast.error('Max players must be ≥ min players per team');
+      return;
+    }
+    setSaving(true);
+    try {
+      await tournamentApi.update(id!, {
+        name: form.name,
+        description: form.description,
+        venue: form.venue,
+        registrationDeadline: form.registrationDeadline,
+        startDate: form.startDate,
+        endDate: form.endDate,
+        entryFee: Number(form.entryFee),
+        prizePool: Number(form.prizePool),
+        maxTeams: Number(form.maxTeams),
+        registrationConstraints: {
+          minPlayersPerTeam: Number(form.minPlayersPerTeam),
+          maxPlayersPerTeam: Number(form.maxPlayersPerTeam),
+          notes: form.constraintNotes,
+        },
+      });
+      toast.success('Tournament updated');
+      navigate(`/app/tournaments/${id}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update');
+    } finally { setSaving(false); }
+  };
+
+  if (loading) return <div className="space-y-4"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
+  if (!tournament) return <EmptyState icon="❌" title="Tournament not found" />;
+
+  const field = (k: string) => ({
+    value: form[k] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setForm((f: any) => ({ ...f, [k]: e.target.value })),
+  });
+
+  return (
+    <div className="space-y-6 max-w-2xl animate-fade-in px-4 sm:px-0">
+      <div className="flex items-center gap-4">
+        <button onClick={() => navigate(`/app/tournaments/${id}`)} className="text-slate-400 hover:text-white transition-colors">
+          <X className="w-5 h-5" />
+        </button>
+        <div>
+          <p className="section-title mb-0.5">Tournament</p>
+          <h1 className="font-display font-black text-white text-2xl uppercase">Edit</h1>
+        </div>
+      </div>
+
+      <Card className="p-5 space-y-4">
+        <Input label="Tournament Name" {...field('name')} />
+        <div className="space-y-1">
+          <label className="block text-xs text-slate-400 font-medium">Description</label>
+          <textarea
+            rows={3}
+            className="input w-full resize-none"
+            {...field('description')}
+          />
+        </div>
+        <Input label="Venue" {...field('venue')} />
+
+        <div className="p-3 bg-white/[0.02] border border-white/[0.06] rounded-xl">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5" /> Date Rules
+          </p>
+          <p className="text-xs text-slate-500">Deadline must be future · Start must be after deadline · End must be after start</p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Input label="Registration Deadline" type="date" {...field('registrationDeadline')} />
+          <Input label="Start Date" type="date" {...field('startDate')} />
+          <Input label="End Date" type="date" {...field('endDate')} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="Max Teams" type="number" {...field('maxTeams')} />
+          <Input label="Entry Fee (₹)" type="number" {...field('entryFee')} />
+        </div>
+
+        <div className="border-t border-white/[0.06] pt-4">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Registration Constraints</p>
+          <div className="grid grid-cols-2 gap-4 mb-3">
+            <Input label="Min Players / Team" type="number" {...field('minPlayersPerTeam')} />
+            <Input label="Max Players / Team" type="number" {...field('maxPlayersPerTeam')} />
+          </div>
+          <Input label="Notes for Managers" {...field('constraintNotes')} />
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <Button variant="secondary" onClick={() => navigate(`/app/tournaments/${id}`)} className="flex-1">Cancel</Button>
+          <Button onClick={handleSave} isLoading={saving} className="flex-1">Save Changes</Button>
+        </div>
+      </Card>
     </div>
   );
 };

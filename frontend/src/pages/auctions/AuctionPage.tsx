@@ -730,7 +730,7 @@ export const AuctionRoomPage: React.FC = () => {
               <Trophy className="w-16 h-16 text-gold-400 mx-auto mb-4" />
               <h2 className="font-display font-black text-white text-3xl uppercase mb-2">Auction Complete!</h2>
               <p className="text-slate-400 mb-6">{soldCount} players sold · {auction.totalBids} total bids</p>
-              <Button onClick={() => navigate(`/auctions/${id}/results`)}>View Results</Button>
+              <Button onClick={() => navigate(`/app/auctions/${id}/results`)}>View Results</Button>
             </div>
           ) : auction.status === 'pending' ? (
             <div className="text-center py-12">
@@ -870,14 +870,14 @@ export const AuctionsPage: React.FC = () => {
             <Zap className="w-12 h-12 text-volt-400/30 mx-auto mb-4" />
             <h3 className="font-bold text-white mb-2">No Auctions Yet</h3>
             <p className="text-sm text-slate-500 mb-6">Auctions are created inside a tournament. Go to a tournament to set one up.</p>
-            <Button onClick={() => navigate('/tournaments')}>Browse Tournaments</Button>
+            <Button onClick={() => navigate('/app/tournaments')}>Browse Tournaments</Button>
           </div>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {auctions.map((auction) => (
             <Card key={auction._id} className="overflow-hidden cursor-pointer group" hover
-              onClick={() => navigate(`/auctions/${auction._id}`)}>
+              onClick={() => navigate(`/app/auctions/${auction._id}`)}>
               <div className="p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div>

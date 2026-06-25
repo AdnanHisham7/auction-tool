@@ -75,7 +75,7 @@ export const TeamsPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {teams.map(team => (
-            <TeamCard key={team._id} team={team} onClick={() => navigate(`/teams/${team._id}`)} />
+            <TeamCard key={team._id} team={team} onClick={() => navigate(`/app/teams/${team._id}`)} />
           ))}
         </div>
       )}

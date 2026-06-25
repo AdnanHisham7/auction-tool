@@ -35,7 +35,8 @@ export const SettingsPage: React.FC = () => {
   const handleSaveProfile = async () => {
     setSavingProfile(true);
     try {
-      await api.patch('/auth/me', profile);
+      const { authApi } = await import('../../services/api');
+      await authApi.updateMe(profile);
       await dispatch(fetchMeThunk());
       toast.success('Profile updated!');
     } catch (err: any) {

@@ -77,7 +77,7 @@ const AssociationDashboard: React.FC = () => {
       <Card className="p-0 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
           <h3 className="font-bold text-white">Recent Tournaments</h3>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/tournaments')}>View all →</Button>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/app/tournaments')}>View all →</Button>
         </div>
         {stats?.recentTournaments?.length > 0 ? (
           <div className="divide-y divide-white/5">
@@ -85,7 +85,7 @@ const AssociationDashboard: React.FC = () => {
               <div
                 key={t._id}
                 className="flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.02] cursor-pointer transition-colors"
-                onClick={() => navigate(`/tournaments/${t._id}`)}
+                onClick={() => navigate(`/app/tournaments/${t._id}`)}
               >
                 <div>
                   <p className="text-sm font-semibold text-white">{t.name}</p>
@@ -128,7 +128,7 @@ const ManagerDashboard: React.FC = () => {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {data.teams.map((team: any) => (
-              <Card key={team._id} className="p-5 cursor-pointer" hover onClick={() => navigate(`/teams/${team._id}`)}>
+              <Card key={team._id} className="p-5 cursor-pointer" hover onClick={() => navigate(`/app/teams/${team._id}`)}>
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" style={{ backgroundColor: team.primaryColor + '20', color: team.primaryColor }}>
                     {team.shortName}
@@ -198,7 +198,7 @@ const ManagerDashboard: React.FC = () => {
           icon="⚽"
           title="No teams yet"
           description="Register for a tournament to get started"
-          action={<Button onClick={() => navigate('/tournaments')}>Browse Tournaments</Button>}
+          action={<Button onClick={() => navigate('/app/tournaments')}>Browse Tournaments</Button>}
         />
       )}
     </div>

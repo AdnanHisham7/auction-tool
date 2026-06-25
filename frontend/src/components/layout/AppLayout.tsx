@@ -24,16 +24,16 @@ interface NavItem {
 }
 
 const ALL_NAV: NavItem[] = [
-  { label: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard className="w-4 h-4" />, },
-  { label: 'Tournaments', path: '/tournaments', icon: <Trophy className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
-  { label: 'Players', path: '/players', icon: <Users className="w-4 h-4" />, roles: ['super_admin', 'association'] },
-  { label: 'Teams', path: '/teams', icon: <Shield className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
-  { label: 'Auctions', path: '/auctions', icon: <Zap className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
-  { label: 'Fixtures', path: '/fixtures', icon: <Calendar className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
-  { label: 'Stats & Awards', path: '/stats', icon: <BarChart2 className="w-4 h-4" /> },
-  { label: 'Associations', path: '/associations', icon: <Building2 className="w-4 h-4" />, roles: ['super_admin'] },
-  { label: 'Users', path: '/users', icon: <User className="w-4 h-4" />, roles: ['super_admin'] },
-  { label: 'Settings', path: '/settings', icon: <Settings className="w-4 h-4" /> },
+  { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" />, },
+  { label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
+  { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" />, roles: ['super_admin', 'association'] },
+  { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
+  { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
+  { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
+  { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
+  { label: 'Associations', path: '/app/associations', icon: <Building2 className="w-4 h-4" />, roles: ['super_admin'] },
+  { label: 'Users', path: '/app/users', icon: <User className="w-4 h-4" />, roles: ['super_admin'] },
+  { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
 ];
 
 export const AppLayout: React.FC = () => {
@@ -131,7 +131,7 @@ export const AppLayout: React.FC = () => {
 
       {/* User Profile */}
       <div className="px-3 py-4 border-t border-white/5">
-        <div className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer" onClick={() => navigate('/settings')}>
+        <div className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer" onClick={() => navigate('/app/settings')}>
           <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-white truncate">{user?.firstName} {user?.lastName}</p>
@@ -184,7 +184,7 @@ export const AppLayout: React.FC = () => {
 
           {/* Notifications */}
           <button
-            onClick={() => navigate('/notifications')}
+            onClick={() => navigate('/app/notifications')}
             className="relative p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all"
           >
             <Bell className="w-5 h-5" />
@@ -196,7 +196,7 @@ export const AppLayout: React.FC = () => {
           </button>
 
           {/* Avatar */}
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/settings')}>
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/app/settings')}>
             <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
           </div>
         </header>
