@@ -18,6 +18,12 @@ const registerSchema = z.object({
   phone: z.string().optional(),
 });
 
+const updateProfileSchema = z.object({
+  firstName: z.string().min(2).max(50).optional(),
+  lastName: z.string().min(2).max(50).optional(),
+  phone: z.string().optional(),
+});
+
 export class AuthController {
   static async login(req: Request, res: Response, next: NextFunction) {
     try {
@@ -117,6 +123,44 @@ export class AuthController {
         .populate('associationId', 'name logo slug')
         .lean();
       sendSuccess(res, user, 'Profile fetched');
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateMe(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const dto = updateProfileSchema.parse(req.body);
+      const { UserModel } = await import('../../../infrastructure/database/models/User.model');
+      const user = await UserModel.findByIdAndUpdate(
+        req.user!.userId,
+        { $set: dto },
+        { new: true, runValidators: true }
+      )
+        .select('-passwordHash -refreshTokens -emailVerificationToken -passwordResetToken')
+        .populate('associationId', 'name logo slug')
+        .lean();
+      if (!user) {
+        sendError(res, 'User not found', 404);
+        return;
+      }
+      sendSuccess(res, user, 'Profile updated');
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async uploadAvatar(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      if (!req.file) {
+        sendError(res, 'No file uploaded', 400);
+        return;
+      }
+      const { MediaService } = await import('../../../infrastructure/media/cloudinary.service');
+      const { UserModel } = await import('../../../infrastructure/database/models/User.model');
+      const result = await MediaService.uploadUserAvatar(req.file.buffer, req.user!.userId);
+      await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: result.url });
+      sendSuccess(res, { url: result.url }, 'Avatar uploaded');
     } catch (err) {
       next(err);
     }
