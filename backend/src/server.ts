@@ -41,6 +41,33 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 const associationRouter = Router();
 associationRouter.use(authenticate);
 
+// Super admin: list all associations
+associationRouter.get('/', authorize('super_admin'), async (req: any, res, next) => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 20;
+    const skip = (page - 1) * limit;
+    const filter: any = { isDeleted: false };
+    if (req.query.search) {
+      filter.$or = [
+        { name: { $regex: req.query.search, $options: 'i' } },
+        { country: { $regex: req.query.search, $options: 'i' } },
+        { contactEmail: { $regex: req.query.search, $options: 'i' } },
+      ];
+    }
+    const [associations, total] = await Promise.all([
+      AssociationModel.find(filter)
+        .populate('ownerId', 'firstName lastName email')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      AssociationModel.countDocuments(filter),
+    ]);
+    sendPaginated(res, associations, total, page, limit);
+  } catch (err) { next(err); }
+});
+
 associationRouter.post('/', authorize('association', 'super_admin'), async (req: any, res, next) => {
   try {
     let slug = req.body.name?.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-') + '-' + Date.now();

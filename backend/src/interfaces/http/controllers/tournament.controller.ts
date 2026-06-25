@@ -18,14 +18,18 @@ export class TournamentController {
     try {
       const role = req.user!.role;
 
+      // 1. Handle Manager Scoped List
       if (role === 'manager') {
         const { tournaments, total } = await TournamentService.listTournamentsForManager(req.user!.userId);
         sendPaginated(res, tournaments, total, 1, total || 10);
         return;
       }
-
+      
+      // 2. Determine if we scope by association (super_admin sees everything)
+      const associationId = role === 'super_admin' ? undefined : req.user!.associationId;
+      
       const { tournaments, total } = await TournamentService.listTournaments(
-        req.user!.associationId!,
+        associationId,
         {
           status: req.query.status as string,
           format: req.query.format as string,
@@ -34,10 +38,11 @@ export class TournamentController {
           search: req.query.search as string,
         }
       );
+
       sendPaginated(res, tournaments, total, Number(req.query.page) || 1, Number(req.query.limit) || 10);
     } catch (err) { next(err); }
   }
-
+  
   static async listPublic(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const { tournaments, total } = await TournamentService.listPublicTournaments({

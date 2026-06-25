@@ -251,11 +251,18 @@ export class TournamentService {
   }
 
   static async listTournaments(
-    associationId: string,
+    associationId: string | undefined,
     query: { status?: string; format?: string; page?: number; limit?: number; search?: string }
   ) {
     const { skip, limit } = paginate(query.page || 1, query.limit || 10);
-    const filter: Record<string, unknown> = { associationId, isDeleted: false };
+    
+    // Base filter
+    const filter: Record<string, unknown> = { isDeleted: false };
+
+    // Apply associationId scoping only if it's provided
+    if (associationId) {
+      filter.associationId = associationId;
+    }
 
     if (query.status) filter.status = query.status;
     if (query.format) filter.format = query.format;
@@ -263,6 +270,7 @@ export class TournamentService {
 
     const [tournaments, total] = await Promise.all([
       TournamentModel.find(filter)
+        .populate('associationId', 'name logo country')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
