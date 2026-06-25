@@ -138,6 +138,30 @@ export class EmailService {
     });
   }
 
+  static async sendWelcomeManagerEmail(
+    email: string,
+    firstName: string,
+    temporaryPassword: string
+  ): Promise<void> {
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: 'Welcome to FieldPulse — Your Manager Account',
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${firstName}!</h2>
+        <p>Your manager account has been created and approved by the association.</p>
+        <p>Here are your login credentials:</p>
+        <div style="background: #1f2937; border-radius: 12px; padding: 20px; margin: 20px 0;">
+          <p><strong>Email:</strong> ${email}</p>
+          <p><strong>Temporary Password:</strong> <span style="font-family: monospace; background: #111827; padding: 4px 10px; border-radius: 4px; color: #c9f731;">${temporaryPassword}</span></p>
+        </div>
+        <p style="color: #f59e0b; font-size: 13px;">Please change your password after logging in for the first time.</p>
+        <p>Log in to your account, add your players, and get ready to compete!</p>
+      `),
+    });
+  }
+
   static async sendMatchResultNotification(
     emails: string[],
     matchInfo: {

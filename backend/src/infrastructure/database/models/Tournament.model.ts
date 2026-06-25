@@ -48,6 +48,23 @@ export const AssociationModel = mongoose.model<IAssociation>('Association', Asso
 
 // ---- Tournament Model ----
 
+export interface ITeamRegistration {
+  managerId: mongoose.Types.ObjectId;
+  teamId?: mongoose.Types.ObjectId;
+  teamName: string;
+  managerName: string;
+  managerEmail: string;
+  managerPhone?: string;
+  paymentMethod: 'online' | 'in_hand';
+  paymentStatus: 'pending' | 'paid' | 'failed';
+  paymentReference?: string;
+  paymentAmount: number;
+  approvedAt?: Date;
+  approvedBy?: mongoose.Types.ObjectId;
+  status: 'pending' | 'approved' | 'rejected';
+  registeredAt: Date;
+}
+
 export interface ITournament extends Document {
   name: string;
   slug: string;
@@ -64,9 +81,18 @@ export interface ITournament extends Document {
   venue?: string;
   maxTeams: number;
   registeredTeams: number;
-  entryFee?: number;
+  entryFee: number;
   prizePool?: number;
   currency: string;
+  registrationConstraints: {
+    minPlayersPerTeam: number;
+    maxPlayersPerTeam: number;
+    maxForeignPlayers?: number;
+    ageMin?: number;
+    ageMax?: number;
+    notes?: string;
+  };
+  teamRegistrations: ITeamRegistration[];
   groupConfig?: {
     numberOfGroups: number;
     teamsPerGroup: number;
@@ -107,6 +133,26 @@ export interface ITournament extends Document {
   isDeleted: boolean;
 }
 
+const TeamRegistrationSchema = new Schema<ITeamRegistration>(
+  {
+    managerId: { type: Schema.Types.ObjectId, ref: 'User' },
+    teamId: { type: Schema.Types.ObjectId, ref: 'Team' },
+    teamName: { type: String, required: true, trim: true },
+    managerName: { type: String, required: true, trim: true },
+    managerEmail: { type: String, required: true, lowercase: true },
+    managerPhone: { type: String },
+    paymentMethod: { type: String, enum: ['online', 'in_hand'], required: true },
+    paymentStatus: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
+    paymentReference: { type: String },
+    paymentAmount: { type: Number, required: true, default: 0 },
+    approvedAt: { type: Date },
+    approvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    registeredAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const TournamentSchema = new Schema<ITournament>(
   {
     name: { type: String, required: true, trim: true },
@@ -135,9 +181,18 @@ const TournamentSchema = new Schema<ITournament>(
     venue: { type: String },
     maxTeams: { type: Number, required: true, min: 2 },
     registeredTeams: { type: Number, default: 0 },
-    entryFee: { type: Number, min: 0 },
+    entryFee: { type: Number, min: 0, default: 0 },
     prizePool: { type: Number, min: 0 },
     currency: { type: String, default: 'INR' },
+    registrationConstraints: {
+      minPlayersPerTeam: { type: Number, default: 11 },
+      maxPlayersPerTeam: { type: Number, default: 25 },
+      maxForeignPlayers: { type: Number },
+      ageMin: { type: Number },
+      ageMax: { type: Number },
+      notes: { type: String },
+    },
+    teamRegistrations: [TeamRegistrationSchema],
     groupConfig: {
       numberOfGroups: Number,
       teamsPerGroup: Number,
@@ -184,5 +239,7 @@ TournamentSchema.index({ associationId: 1 });
 TournamentSchema.index({ status: 1 });
 TournamentSchema.index({ slug: 1 });
 TournamentSchema.index({ isDeleted: 1 });
+TournamentSchema.index({ registrationDeadline: 1 });
+TournamentSchema.index({ 'settings.publicRegistration': 1, isDeleted: 1, status: 1 });
 
 export const TournamentModel = mongoose.model<ITournament>('Tournament', TournamentSchema);

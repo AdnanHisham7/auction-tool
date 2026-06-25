@@ -17,50 +17,59 @@ authRouter.post('/forgot-password', AuthController.forgotPassword);
 authRouter.post('/reset-password', AuthController.resetPassword);
 authRouter.post('/change-password', authenticate, AuthController.changePassword);
 authRouter.get('/me', authenticate, AuthController.me);
+authRouter.patch('/me', authenticate, AuthController.updateMe);
+authRouter.post('/avatar', authenticate, upload.single('file'), AuthController.uploadAvatar);
 
 // ---- Tournament Routes ----
 export const tournamentRouter = Router();
 tournamentRouter.get('/public', TournamentController.listPublic);
 tournamentRouter.get('/slug/:slug', TournamentController.getBySlug);
 
-// ──────────────────────────────────────────────────────────────────────────────
-// PUBLIC TOURNAMENT PAGE  (no auth required)
-// Accessible at: GET /tournaments/public/:slug
-// Returns: full tournament data + matches by stage + group standings + stats
-// ──────────────────────────────────────────────────────────────────────────────
 import { FixtureService } from '../../../application/services/fixture.service';
 import { StatsService } from '../../../application/services/stats.service';
 import { TournamentService } from '../../../application/services/tournament.service';
 import { sendSuccess } from '../../../utils/response';
 
+// Full public tournament page (no auth)
 tournamentRouter.get('/public/:slug', async (req, res, next) => {
   try {
     const tournament = await TournamentService.getTournamentBySlug(req.params.slug);
     const overview = await FixtureService.getTournamentOverview((tournament as any)._id.toString());
 
-    // Top scorers & assists (public stats)
     const [scorers, assists] = await Promise.all([
       StatsService.getTopScorers((tournament as any)._id.toString(), 10).catch(() => []),
       StatsService.getTopAssists((tournament as any)._id.toString(), 10).catch(() => []),
     ]);
 
-    sendSuccess(res, { ...overview, scorers, assists });
+    sendSuccess(res, { tournament, ...overview, scorers, assists });
   } catch (err) {
     next(err);
   }
 });
 
-tournamentRouter.get('/:id', authenticate, TournamentController.getById);
+// Public team registration (no auth required — creates manager account)
+tournamentRouter.post('/:id/register-team', TournamentController.registerTeam);
+
 tournamentRouter.get('/:id/stats', authenticate, TournamentController.getStats);
+tournamentRouter.get('/:id', authenticate, TournamentController.getById);
 
 tournamentRouter.use(authenticate);
-tournamentRouter.get('/', authorize('association', 'super_admin'), TournamentController.list);
+tournamentRouter.get('/', authorize('association', 'super_admin', 'manager'), TournamentController.list);
 tournamentRouter.post('/', authorize('association', 'super_admin'), TournamentController.create);
 tournamentRouter.patch('/:id', authorize('association', 'super_admin'), TournamentController.update);
 tournamentRouter.patch('/:id/status', authorize('association', 'super_admin'), TournamentController.updateStatus);
+tournamentRouter.post('/:id/close-registration', authorize('association', 'super_admin'), TournamentController.closeRegistration);
 tournamentRouter.delete('/:id', authorize('association', 'super_admin'), TournamentController.delete);
 tournamentRouter.post('/:id/banner', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadBanner);
 tournamentRouter.post('/:id/logo', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadLogo);
+
+// Association-side in-hand team registration
+tournamentRouter.post('/:id/register-team-inhand', authorize('association', 'super_admin'), TournamentController.registerTeamInHand);
+
+// Registration approval/rejection/payment
+tournamentRouter.patch('/:id/registrations/:registrationId/approve', authorize('association', 'super_admin'), TournamentController.approveRegistration);
+tournamentRouter.patch('/:id/registrations/:registrationId/reject', authorize('association', 'super_admin'), TournamentController.rejectRegistration);
+tournamentRouter.patch('/:id/registrations/:registrationId/payment', authorize('association', 'super_admin'), TournamentController.markPaymentReceived);
 
 // ---- Player Routes ----
 export const playerRouter = Router();
@@ -117,14 +126,14 @@ playerRouter.get('/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-playerRouter.post('/', authorize('association', 'super_admin'), async (req, res, next) => {
+playerRouter.post('/', authorize('association', 'super_admin', 'manager'), async (req, res, next) => {
   try {
     const player = await PlayerService.registerPlayer(req.body);
     sendCreated(res, player, 'Player registered');
   } catch (err) { next(err); }
 });
 
-playerRouter.patch('/:id', authorize('association', 'super_admin'), async (req, res, next) => {
+playerRouter.patch('/:id', authorize('association', 'super_admin', 'manager'), async (req, res, next) => {
   try {
     const player = await PlayerService.updatePlayer(req.params.id, (req as any).user.associationId, req.body);
     sendSuccess(res, player, 'Player updated');
@@ -259,10 +268,6 @@ auctionRouter.post('/:id/restart', authorize('association', 'super_admin'), asyn
 // ---- Fixture Routes ----
 export const fixtureRouter = Router();
 
-// ──────────────────────────────────────────────────────────────────────────────
-// PUBLIC routes (no auth)
-// ──────────────────────────────────────────────────────────────────────────────
-
 fixtureRouter.get('/tournament/:tournamentId', async (req, res, next) => {
   try {
     const result = await FixtureService.getFixtures(req.params.tournamentId, {
@@ -291,21 +296,12 @@ fixtureRouter.get('/tournament/:tournamentId/overview', async (req, res, next) =
   } catch (err) { next(err); }
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// PLAYERS FOR A MATCH (for event entry — fetch real players instead of free text)
-// No auth — scorers/admins use the admin UI anyway, but kept open so scorer role can use it
-// ──────────────────────────────────────────────────────────────────────────────
-
 fixtureRouter.get('/:id/players', async (req, res, next) => {
   try {
     const data = await FixtureService.getPlayersForMatch(req.params.id);
     sendSuccess(res, data);
   } catch (err) { next(err); }
 });
-
-// ──────────────────────────────────────────────────────────────────────────────
-// PROTECTED routes
-// ──────────────────────────────────────────────────────────────────────────────
 
 fixtureRouter.use(authenticate);
 
@@ -334,16 +330,6 @@ fixtureRouter.post('/generate/league', authorize('association', 'super_admin'), 
   } catch (err) { next(err); }
 });
 
-/**
- * POST /fixtures/generate/knockout
- * Body:
- *   - tournamentId, stage, startDate, defaultVenue
- *   - teamIds?: string[]            — for direct pairing
- *   - crossPairings?: Array<{       — for group_knockout cross-pairing
- *       homeGroup, homeRank,
- *       awayGroup, awayRank
- *     }>
- */
 fixtureRouter.post('/generate/knockout', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
     const matches = await FixtureService.generateKnockoutFixtures({
@@ -359,13 +345,6 @@ fixtureRouter.post('/generate/knockout', authorize('association', 'super_admin')
   } catch (err) { next(err); }
 });
 
-/**
- * POST /fixtures/generate/tbd
- * Creates placeholder "TBD" knockout matches (structure defined before participants known)
- * Body:
- *   - tournamentId, stage, startDate, defaultVenue
- *   - slots: Array<{ homeSlotDesc, awaySlotDesc, homeGroupId?, homeRank?, awayGroupId?, awayRank? }>
- */
 fixtureRouter.post('/generate/tbd', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
     const matches = await FixtureService.generateTBDKnockout({
@@ -380,16 +359,6 @@ fixtureRouter.post('/generate/tbd', authorize('association', 'super_admin'), asy
   } catch (err) { next(err); }
 });
 
-/**
- * POST /fixtures/tournament/:tournamentId/resolve-tbd
- * Resolves TBD matches after group stage is complete.
- */
-/**
- * POST /fixtures/tournament/:tournamentId/resolve-tbd
- * Body: { stage?: 'semi_final' | 'final' | ... }
- * If stage is provided, only TBD matches for that stage are resolved.
- * Validates that all non-TBD prerequisite-stage matches are completed first.
- */
 fixtureRouter.post('/tournament/:tournamentId/resolve-tbd', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
     const stage: string | undefined = req.body.stage || undefined;
@@ -444,8 +413,6 @@ fixtureRouter.delete('/:id/events/:eventId', authorize('association', 'super_adm
   } catch (err) { next(err); }
 });
 
-// ── Complete match (final details only, events already stored) ─────────────────
-
 fixtureRouter.patch('/:id/complete', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
   try {
     const match = await FixtureService.completeMatch(
@@ -456,7 +423,6 @@ fixtureRouter.patch('/:id/complete', authorize('association', 'super_admin', 'sc
     sendSuccess(res, match, 'Match completed');
   } catch (err) { next(err); }
 });
-
 
 fixtureRouter.patch('/:id/live', authorize('association', 'super_admin'), async (req, res, next) => {
   try {

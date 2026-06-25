@@ -158,7 +158,7 @@ export class AuthController {
       }
       const { MediaService } = await import('../../../infrastructure/media/cloudinary.service');
       const { UserModel } = await import('../../../infrastructure/database/models/User.model');
-      const result = await MediaService.uploadUserAvatar(req.file.buffer, req.user!.userId);
+      const result = await MediaService.uploadAvatar(req.file.buffer, req.user!.userId);
       await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: result.url });
       sendSuccess(res, { url: result.url }, 'Avatar uploaded');
     } catch (err) {

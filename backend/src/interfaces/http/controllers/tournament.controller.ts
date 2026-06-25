@@ -16,6 +16,14 @@ export class TournamentController {
 
   static async list(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      const role = req.user!.role;
+
+      if (role === 'manager') {
+        const { tournaments, total } = await TournamentService.listTournamentsForManager(req.user!.userId);
+        sendPaginated(res, tournaments, total, 1, total || 10);
+        return;
+      }
+
       const { tournaments, total } = await TournamentService.listTournaments(
         req.user!.associationId!,
         {
@@ -45,6 +53,26 @@ export class TournamentController {
 
   static async getById(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      const role = req.user?.role;
+
+      if (role === 'manager') {
+        const tournament = await TournamentService.getTournamentByIdForManager(
+          req.params.id,
+          req.user!.userId
+        );
+        sendSuccess(res, tournament);
+        return;
+      }
+
+      if (role === 'association' || role === 'super_admin') {
+        const tournament = await TournamentService.getTournamentByIdForAssociation(
+          req.params.id,
+          req.user!.associationId!
+        );
+        sendSuccess(res, tournament);
+        return;
+      }
+
       const tournament = await TournamentService.getTournamentById(req.params.id);
       sendSuccess(res, tournament);
     } catch (err) { next(err); }
@@ -106,6 +134,71 @@ export class TournamentController {
     try {
       const stats = await TournamentService.getTournamentStats(req.params.id);
       sendSuccess(res, stats);
+    } catch (err) { next(err); }
+  }
+
+  // Public team registration (online payment)
+  static async registerTeam(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.registerTeamOnline(req.params.id, req.body);
+      sendCreated(res, result, 'Registration submitted');
+    } catch (err) { next(err); }
+  }
+
+  // Association-side in-hand registration
+  static async registerTeamInHand(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.registerTeamInHand(
+        req.params.id,
+        req.user!.associationId!,
+        req.body
+      );
+      sendCreated(res, result, 'Team registered');
+    } catch (err) { next(err); }
+  }
+
+  static async approveRegistration(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.approveTeamRegistration(
+        req.params.id,
+        req.user!.associationId!,
+        req.params.registrationId,
+        req.user!.userId
+      );
+      sendSuccess(res, result, 'Registration approved');
+    } catch (err) { next(err); }
+  }
+
+  static async rejectRegistration(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.rejectTeamRegistration(
+        req.params.id,
+        req.user!.associationId!,
+        req.params.registrationId
+      );
+      sendSuccess(res, result, 'Registration rejected');
+    } catch (err) { next(err); }
+  }
+
+  static async markPaymentReceived(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.markPaymentReceived(
+        req.params.id,
+        req.user!.associationId!,
+        req.params.registrationId,
+        req.body.reference
+      );
+      sendSuccess(res, result, 'Payment marked as received');
+    } catch (err) { next(err); }
+  }
+
+  static async closeRegistration(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await TournamentService.closeRegistration(
+        req.params.id,
+        req.user!.associationId!
+      );
+      sendSuccess(res, result, 'Registration closed');
     } catch (err) { next(err); }
   }
 }
