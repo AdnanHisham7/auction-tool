@@ -462,16 +462,31 @@ export const AuctionResultsPage: React.FC = () => {
 const AssociationsPage: React.FC = () => {
   const [associations, setAssociations] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [search, setSearch] = React.useState('');
+  const [total, setTotal] = React.useState(0);
 
-  useEffect(() => {
-    import('./services/api').then(({ api }) => {
-      api.get('/associations').then((r: any) => setAssociations(r.data.data || [])).finally(() => setLoading(false));
+  const load = React.useCallback(() => {
+    setLoading(true);
+    import('./services/api').then(({ associationApi }) => {
+      associationApi.list({ search, limit: 50 })
+        .then((r: any) => {
+          setAssociations(r.data.data || []);
+          setTotal(r.data.meta?.total || 0);
+        })
+        .finally(() => setLoading(false));
     }).catch(() => setLoading(false));
-  }, []);
+  }, [search]);
+
+  useEffect(() => { load(); }, [load]);
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1></div>
+      <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1>
+        <p className="text-sm text-slate-500 mt-0.5">{total} total</p>
+      </div>
+      <div className="flex gap-3">
+        <input className="input flex-1" placeholder="Search associations..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
       {loading
         ? <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /></div>
         : associations.length === 0
@@ -481,10 +496,14 @@ const AssociationsPage: React.FC = () => {
               <div key={a._id} className="bg-pitch-800 border border-white/5 rounded-2xl p-5">
                 <div className="flex items-center gap-3 mb-3">
                   {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center text-xl">🏟️</div>}
-                  <div><p className="font-bold text-white">{a.name}</p><p className="text-xs text-slate-500">{a.country}</p></div>
+                  <div>
+                    <p className="font-bold text-white">{a.name}</p>
+                    <p className="text-xs text-slate-500">{a.country} {a.city ? `· ${a.city}` : ''}</p>
+                    {a.ownerId && <p className="text-xs text-slate-600 mt-0.5">{a.ownerId.firstName} {a.ownerId.lastName}</p>}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {a.isVerified ? <span className="badge badge-green text-xs">✓ Verified</span> : <span className="badge badge-gray text-xs">Pending</span>}
+                  {a.isVerified ? <span className="badge badge-green text-xs">✓ Verified</span> : <span className="badge badge-gray text-xs">Unverified</span>}
                   {a.isActive ? <span className="badge badge-blue text-xs">Active</span> : <span className="badge badge-red text-xs">Inactive</span>}
                 </div>
               </div>

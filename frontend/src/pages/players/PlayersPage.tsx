@@ -210,7 +210,6 @@ export const PlayersPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showRegister, setShowRegister] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const [selectedTournament, setSelectedTournament] = useState('');
   const [search, setSearch] = useState('');
   const [filterPosition, setFilterPosition] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
@@ -218,15 +217,18 @@ export const PlayersPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const navigate = useNavigate();
 
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
   const LIMIT = 24;
 
+  const selectedTournament = activeTournament?._id || '';
+
   useEffect(() => {
     if (isAdmin) {
       tournamentApi.list({ limit: 100 })
-        .then(r => { setTournaments(r.data.data); if (r.data.data[0]) setSelectedTournament(r.data.data[0]._id); })
+        .then(r => setTournaments(r.data.data))
         .catch(() => {});
     }
   }, [isAdmin]);
@@ -281,14 +283,21 @@ export const PlayersPage: React.FC = () => {
         )}
       </div>
 
+      {/* Active Tournament Banner */}
+      {!activeTournament ? (
+        <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
+          <span className="text-amber-400 text-sm">⚠️</span>
+          <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
+        </div>
+      ) : (
+        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
+          <span className="text-volt-400 text-sm font-bold">📋</span>
+          <p className="text-sm text-volt-400">Showing players for: <strong>{activeTournament.name}</strong></p>
+        </div>
+      )}
+
       {/* Filters */}
       <Card className="p-4 flex flex-wrap gap-3 items-end">
-        {isAdmin && tournaments.length > 0 && (
-          <select className="input min-w-48" value={selectedTournament} onChange={(e) => { setSelectedTournament(e.target.value); setPage(1); }}>
-            <option value="">Select Tournament</option>
-            {tournaments.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}
-          </select>
-        )}
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
           <input className="input pl-10" placeholder="Search players..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
@@ -329,8 +338,8 @@ export const PlayersPage: React.FC = () => {
           ? <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"><Skeleton className="aspect-[2/3]" count={12} /></div>
           : <div className="space-y-2"><Skeleton className="h-16" count={8} /></div>
       ) : players.length === 0 ? (
-        <EmptyState icon="👤" title="No players found" description={selectedTournament ? "Try adjusting your filters" : "Select a tournament to view players"}
-          action={isAdmin && selectedTournament ? <Button onClick={() => setShowRegister(true)}>Register Player</Button> : undefined}
+        <EmptyState icon="👤" title="No players found" description={activeTournament ? "Try adjusting your filters" : "Set an active tournament to view players"}
+          action={isAdmin && activeTournament ? <Button onClick={() => setShowRegister(true)}>Register Player</Button> : undefined}
         />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">

@@ -3,13 +3,15 @@ import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { clsx } from 'clsx';
 import {
-  LayoutDashboard, Trophy, Users, ShoppingBag, Calendar,
+  LayoutDashboard, Trophy, Users, Calendar,
   BarChart2, Settings, LogOut, Bell, Menu, X, Shield,
-  Building2, User, ChevronRight, Zap,
+  Building2, User, ChevronRight, Zap, ChevronLeft, ChevronDown,
+  ExternalLink,
 } from 'lucide-react';
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
 import { setNotifications } from '../../store/slices/notificationSlice';
+import { clearActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { Avatar } from '../ui';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
@@ -24,13 +26,13 @@ interface NavItem {
 }
 
 const ALL_NAV: NavItem[] = [
-  { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" />, },
-  { label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
-  { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" />, roles: ['super_admin', 'association'] },
-  { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
-  { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager'] },
-  { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" />, roles: ['super_admin', 'association', 'manager', 'player'] },
-  { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
+  { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
+  { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" />, roles: ['association'] },
+  { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" />, roles: ['association', 'manager'] },
+  { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" />, roles: ['association', 'manager'] },
+  { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
+  { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
   { label: 'Associations', path: '/app/associations', icon: <Building2 className="w-4 h-4" />, roles: ['super_admin'] },
   { label: 'Users', path: '/app/users', icon: <User className="w-4 h-4" />, roles: ['super_admin'] },
   { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
@@ -38,23 +40,20 @@ const ALL_NAV: NavItem[] = [
 
 export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const { user, accessToken } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
 
-  // Initialize global socket for real-time notifications
   useSocket();
 
-  // Load notifications once the access token is confirmed in the store.
-  // Gating on accessToken (not just user) prevents firing before the
-  // token is written, which caused the 401 storm on first load.
   React.useEffect(() => {
     if (!accessToken) return;
     notificationApi.list()
       .then(r => dispatch(setNotifications(r.data.data)))
       .catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
   const navItems = ALL_NAV.filter(
@@ -75,52 +74,87 @@ export const AppLayout: React.FC = () => {
     scorer: { label: 'Scorer', color: 'text-ember-400' },
   };
 
-  const SidebarContent = () => (
+  const SidebarContent = ({ forMobile = false }: { forMobile?: boolean }) => (
     <div className="flex flex-col h-full">
-      {/* Logo */}
-      <div className="px-5 py-5 border-b border-white/5">
-        <div className="flex items-center gap-3">
-          {/* Compact Brand Logo Container */}
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 select-none pointer-events-none">
-            <img 
-              src="/logo.png" 
-              alt="Noxphere Logo" 
-              className="w-full h-full object-contain filter drop-shadow-[0_2px_8px_rgba(255,255,255,0.05)]"
-            />
+      <div className={clsx('border-b border-white/5 flex items-center', collapsed && !forMobile ? 'px-3 py-4 justify-center' : 'px-5 py-5 justify-between')}>
+        {(!collapsed || forMobile) && (
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 select-none pointer-events-none">
+              <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
+            </div>
+            <div>
+              <p className="font-display font-black text-white text-lg leading-none tracking-tight">NOXPHERE</p>
+              <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">Management System</p>
+            </div>
           </div>
-          
-          {/* Brand Text Elements */}
-          <div>
-            <p className="font-display font-black text-white text-lg leading-none tracking-tight">
-              NOXPHERE
-            </p>
-            <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">
-              Management System
-            </p>
+        )}
+        {collapsed && !forMobile && (
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0">
+            <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
           </div>
-        </div>
+        )}
+        {!forMobile && (
+          <button
+            onClick={() => setCollapsed(c => !c)}
+            className="text-slate-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5 flex-shrink-0"
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        )}
+        {forMobile && (
+          <button onClick={() => setSidebarOpen(false)} className="text-slate-500 hover:text-white transition-colors p-1">
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto scrollbar-none">
-        <p className="section-title px-3 mb-3">Navigation</p>
+      {activeTournament && (!collapsed || forMobile) && (
+        <div className="mx-3 mt-3 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-2.5">
+          <p className="text-[10px] text-volt-400/70 uppercase tracking-widest font-bold mb-0.5">Active Tournament</p>
+          <p className="text-sm font-bold text-volt-400 truncate">{activeTournament.name}</p>
+          <div className="flex items-center gap-2 mt-1.5">
+            <span className="text-[10px] text-slate-500 capitalize">{activeTournament.status?.replace(/_/g, ' ')}</span>
+            <button
+              onClick={() => {
+                dispatch(clearActiveTournament());
+                toast.success('Tournament context cleared');
+              }}
+              className="text-[10px] text-ember-400 hover:underline ml-auto"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTournament && collapsed && !forMobile && (
+        <div className="mx-2 mt-3 w-9 h-9 rounded-xl bg-volt-400/20 border border-volt-400/30 flex items-center justify-center" title={activeTournament.name}>
+          <Trophy className="w-4 h-4 text-volt-400" />
+        </div>
+      )}
+
+      <nav className={clsx('flex-1 py-4 space-y-0.5 overflow-y-auto scrollbar-none', collapsed && !forMobile ? 'px-2' : 'px-3')}>
+        {(!collapsed || forMobile) && <p className="section-title px-3 mb-3">Navigation</p>}
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             onClick={() => setSidebarOpen(false)}
             className={({ isActive }) => clsx(
-              'flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group',
+              'flex items-center rounded-xl text-sm font-medium transition-all duration-150 group',
+              collapsed && !forMobile ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5',
               isActive
                 ? 'bg-volt-400 text-pitch-900'
                 : 'text-slate-400 hover:text-white hover:bg-white/5'
             )}
+            title={collapsed && !forMobile ? item.label : undefined}
           >
-            <span className="flex items-center gap-3">
+            <span className={clsx('flex items-center', collapsed && !forMobile ? '' : 'gap-3')}>
               {item.icon}
-              {item.label}
+              {(!collapsed || forMobile) && item.label}
             </span>
-            {item.badge && (
+            {item.badge && (!collapsed || forMobile) && (
               <span className="text-xs bg-ember-400 text-white rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
                 {item.badge}
               </span>
@@ -129,49 +163,68 @@ export const AppLayout: React.FC = () => {
         ))}
       </nav>
 
-      {/* User Profile */}
-      <div className="px-3 py-4 border-t border-white/5">
-        <div className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer" onClick={() => navigate('/app/settings')}>
-          <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-white truncate">{user?.firstName} {user?.lastName}</p>
-            <p className={clsx('text-xs font-medium', roleBadge[user?.role || 'player']?.color)}>
-              {roleBadge[user?.role || 'player']?.label}
-            </p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-600" />
-        </div>
-        <button
-          onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
-        >
-          <LogOut className="w-4 h-4" />
-          Sign out
-        </button>
+      <div className={clsx('py-4 border-t border-white/5', collapsed && !forMobile ? 'px-2' : 'px-3')}>
+        {collapsed && !forMobile ? (
+          <>
+            <div
+              className="flex justify-center py-2 cursor-pointer"
+              onClick={() => navigate('/app/settings')}
+              title={`${user?.firstName} ${user?.lastName}`}
+            >
+              <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
+            </div>
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center px-2 py-2.5 rounded-xl text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer" onClick={() => navigate('/app/settings')}>
+              <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{user?.firstName} {user?.lastName}</p>
+                <p className={clsx('text-xs font-medium', roleBadge[user?.role || 'player']?.color)}>
+                  {roleBadge[user?.role || 'player']?.label}
+                </p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-600" />
+            </div>
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign out
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
 
   return (
     <div className="flex h-screen bg-pitch-900 overflow-hidden">
-      {/* Sidebar - Desktop */}
-      <aside className="hidden lg:flex flex-col w-60 bg-pitch-800 border-r border-white/5 flex-shrink-0">
+      <aside className={clsx(
+        'hidden lg:flex flex-col bg-pitch-800 border-r border-white/5 flex-shrink-0 transition-all duration-200',
+        collapsed ? 'w-[60px]' : 'w-60'
+      )}>
         <SidebarContent />
       </aside>
 
-      {/* Sidebar - Mobile overlay */}
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <aside className="relative w-72 bg-pitch-800 border-r border-white/5 z-10">
-            <SidebarContent />
+            <SidebarContent forMobile />
           </aside>
         </div>
       )}
 
-      {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top bar */}
         <header className="bg-pitch-800 border-b border-white/5 px-4 md:px-6 py-3 flex items-center gap-4 flex-shrink-0">
           <button
             onClick={() => setSidebarOpen(true)}
@@ -180,9 +233,22 @@ export const AppLayout: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
 
+          {activeTournament && (
+            <div className="hidden md:flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-1.5">
+              <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
+              <span className="text-sm font-bold text-volt-400 max-w-[200px] truncate">{activeTournament.name}</span>
+              <button
+                onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
+                className="text-slate-500 hover:text-volt-400 transition-colors"
+                title="View public page"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="flex-1" />
 
-          {/* Notifications */}
           <button
             onClick={() => navigate('/app/notifications')}
             className="relative p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all"
@@ -195,13 +261,11 @@ export const AppLayout: React.FC = () => {
             )}
           </button>
 
-          {/* Avatar */}
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/app/settings')}>
             <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
           </div>
         </header>
 
-        {/* Page content */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 scrollbar-none">
           <Outlet />
         </main>

@@ -13,21 +13,14 @@ import { associationApi } from '@/services/api';
 // ======================== Teams List Page ========================
 export const TeamsPage: React.FC = () => {
   const [teams, setTeams] = useState<any[]>([]);
-  const [tournaments, setTournaments] = useState<any[]>([]);
-  const [selectedTournament, setSelectedTournament] = useState('');
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const navigate = useNavigate();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
 
-  useEffect(() => {
-    const fn = isAdmin ? tournamentApi.list : tournamentApi.listPublic;
-    fn({ limit: 100 }).then(r => {
-      setTournaments(r.data.data);
-      if (r.data.data[0]) setSelectedTournament(r.data.data[0]._id);
-    }).catch(() => {});
-  }, [isAdmin]);
+  const selectedTournament = activeTournament?._id || '';
 
   const load = useCallback(async () => {
     if (!selectedTournament) return;
@@ -54,17 +47,18 @@ export const TeamsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Tournament selector */}
-      <Card className="p-4">
-        <select
-          className="input max-w-sm"
-          value={selectedTournament}
-          onChange={(e) => setSelectedTournament(e.target.value)}
-        >
-          <option value="">Select Tournament</option>
-          {tournaments.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}
-        </select>
-      </Card>
+      {/* Active Tournament Banner */}
+      {!activeTournament ? (
+        <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
+          <span className="text-amber-400 text-sm">⚠️</span>
+          <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to view teams.</p>
+        </div>
+      ) : (
+        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
+          <span className="text-volt-400 text-sm font-bold">🛡️</span>
+          <p className="text-sm text-volt-400">Showing teams for: <strong>{activeTournament.name}</strong></p>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Award, Target, Zap, Shield, Star, BarChart2, TrendingUp } from 'lucide-react';
-import { statsApi, tournamentApi } from '../../services/api';
+import { statsApi } from '../../services/api';
 import { RootState } from '../../store';
 import { Card, Badge, Skeleton, EmptyState, Tabs } from '../../components/ui';
 import { clsx } from 'clsx';
@@ -88,8 +88,6 @@ const TopScorerRow: React.FC<{ stat: any; rank: number }> = ({ stat, rank }) => 
 );
 
 export const StatsPage: React.FC = () => {
-  const [tournaments, setTournaments] = useState<any[]>([]);
-  const [selectedTournament, setSelectedTournament] = useState('');
   const [topScorers, setTopScorers] = useState<any[]>([]);
   const [topAssists, setTopAssists] = useState<any[]>([]);
   const [awards, setAwards] = useState<any>(null);
@@ -97,15 +95,9 @@ export const StatsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('awards');
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
 
-  useEffect(() => {
-    const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
-    const fn = isAdmin ? tournamentApi.list : tournamentApi.listPublic;
-    fn({ limit: 100, status: 'ongoing' }).then(r => {
-      setTournaments(r.data.data);
-      if (r.data.data[0]) setSelectedTournament(r.data.data[0]._id);
-    }).catch(() => {});
-  }, [user?.role]);
+  const selectedTournament = activeTournament?._id || '';
 
   useEffect(() => {
     if (!selectedTournament) return;
@@ -144,20 +136,22 @@ export const StatsPage: React.FC = () => {
           <p className="section-title mb-1">Performance</p>
           <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Stats & Awards</h1>
         </div>
-        {tournaments.length > 0 && (
-          <select
-            className="input min-w-64"
-            value={selectedTournament}
-            onChange={(e) => setSelectedTournament(e.target.value)}
-          >
-            <option value="">Select Tournament</option>
-            {tournaments.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}
-          </select>
-        )}
       </div>
 
+      {!activeTournament ? (
+        <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
+          <span className="text-amber-400 text-sm">⚠️</span>
+          <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to view stats.</p>
+        </div>
+      ) : (
+        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
+          <span className="text-volt-400 text-sm font-bold">📊</span>
+          <p className="text-sm text-volt-400">Showing stats for: <strong>{activeTournament.name}</strong></p>
+        </div>
+      )}
+
       {!selectedTournament ? (
-        <EmptyState icon="📊" title="Select a tournament" description="Choose a tournament to view statistics and awards" />
+        <EmptyState icon="📊" title="Set an active tournament" description="Go to Tournaments and click 'Set Active' to view statistics and awards" />
       ) : loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Skeleton className="h-40" count={4} /></div>
       ) : (

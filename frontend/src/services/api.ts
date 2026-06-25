@@ -92,6 +92,7 @@ export const authApi = {
 
 // ===================== Association API =====================
 export const associationApi = {
+  list: (params?: Record<string, unknown>) => api.get('/associations', { params }),
   create: (data: Record<string, unknown>) => api.post('/associations', data),
   getManagers: () => api.get('/associations/managers/list'),
   getMine: () => api.get('/associations/mine'),

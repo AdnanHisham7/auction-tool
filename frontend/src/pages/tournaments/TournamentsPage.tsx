@@ -1,13 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import {
   Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
-  Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X,
+  Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
+  Bookmark,
 } from 'lucide-react';
 import { tournamentApi, api } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
+import { AppDispatch } from '../../store';
+import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, Tabs } from '../../components/ui';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -399,6 +402,8 @@ export const TournamentsPage: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState('');
   const [filterFormat, setFilterFormat] = useState('');
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
+  const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -447,8 +452,8 @@ export const TournamentsPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {tournaments.map((t) => (
-            <Card key={t._id} className="overflow-hidden cursor-pointer group" hover glow onClick={() => navigate(`/app/tournaments/${t._id}`)}>
-              <div className="h-28 bg-gradient-to-br from-pitch-600 to-pitch-800 relative overflow-hidden">
+            <Card key={t._id} className="overflow-hidden group" hover glow>
+              <div className="h-28 bg-gradient-to-br from-pitch-600 to-pitch-800 relative overflow-hidden cursor-pointer" onClick={() => navigate(`/app/tournaments/${t._id}`)}>
                 {t.banner
                   ? <img src={t.banner} alt={t.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                   : <div className="absolute inset-0 flex items-center justify-center opacity-10"><Trophy className="w-16 h-16 text-white" /></div>
@@ -462,7 +467,7 @@ export const TournamentsPage: React.FC = () => {
                   </div>
                 )}
               </div>
-              <div className="p-4">
+              <div className="p-4 cursor-pointer" onClick={() => navigate(`/app/tournaments/${t._id}`)}>
                 <h3 className="font-display font-black text-white text-lg uppercase leading-tight mb-1 group-hover:text-volt-400 transition-colors">{t.name}</h3>
                 <p className="text-xs text-slate-500 mb-3">{formatLabel[t.format]}</p>
                 <div className="grid grid-cols-3 gap-2 mb-3">
@@ -486,6 +491,29 @@ export const TournamentsPage: React.FC = () => {
                     : <span className="flex items-center gap-1 text-slate-500"><Lock className="w-3 h-3" />Private</span>
                   }
                 </div>
+              </div>
+              <div className="px-4 pb-4 flex items-center gap-2 border-t border-white/5 pt-3">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dispatch(setActiveTournament({ _id: t._id, name: t.name, slug: t.slug, status: t.status, format: t.format, logo: t.logo }));
+                    toast.success(`"${t.name}" set as active tournament`);
+                  }}
+                  className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg transition-all ${activeTournament?._id === t._id ? 'bg-volt-400/20 text-volt-400 border border-volt-400/30' : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5'}`}
+                >
+                  <Bookmark className="w-3 h-3" />
+                  {activeTournament?._id === t._id ? 'Active' : 'Set Active'}
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.open(`/t/${t.slug}`, '_blank');
+                  }}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5 transition-all"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Public Page
+                </button>
               </div>
             </Card>
           ))}

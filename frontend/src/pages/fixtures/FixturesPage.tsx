@@ -998,8 +998,6 @@ const EnterResultModal: React.FC<{
 // ─── Fixtures Page ────────────────────────────────────────────────────────────
 
 export const FixturesPage: React.FC = () => {
-  const [tournaments, setTournaments] = useState<any[]>([]);
-  const [selectedTournament, setSelectedTournament] = useState('');
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState('');
@@ -1010,15 +1008,14 @@ export const FixturesPage: React.FC = () => {
   // Unfiltered full list — used ONLY for resolveButtons, not display
   const [allMatches, setAllMatches] = useState<Match[]>([]);
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
   const [resolvingStage, setResolvingStage] = useState<string | null>(null);
 
+  const selectedTournament = activeTournament?._id || '';
+
   const stageOrder = ['group_stage', 'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final'];
 
-  // Shows a resolve button for each stage that:
-  //   1. Has at least one unresolved TBD match
-  //   2. The nearest preceding stage with REAL (non-TBD) matches is fully completed
-  //      (or no such prior stage exists — e.g. straight to semi_final)
   const resolveButtons = React.useMemo(() => {
     if (!isAdmin || !selectedTournament || allMatches.length === 0) return [];
     const buttons: { stage: string; label: string }[] = [];
@@ -1066,13 +1063,6 @@ export const FixturesPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const fn = isAdmin ? tournamentApi.list : tournamentApi.listPublic;
-    fn({ limit: 100 }).then((r: any) => {
-      setTournaments(r.data.data);
-    }).catch(() => {});
-  }, [isAdmin]);
-
   const load = useCallback(() => {
     if (!selectedTournament) return;
     setLoading(true);
@@ -1086,8 +1076,6 @@ export const FixturesPage: React.FC = () => {
     }).catch(() => {}).finally(() => setLoading(false));
   }, [selectedTournament, filterStatus, filterStage, page]);
 
-  // Unfiltered fetch — keeps allMatches current so resolveButtons are accurate
-  // regardless of which stage/status filter is active on the display.
   const loadAll = useCallback(() => {
     if (!selectedTournament) { setAllMatches([]); return; }
     fixtureApi.listByTournament(selectedTournament, { limit: 500 })
@@ -1133,11 +1121,16 @@ export const FixturesPage: React.FC = () => {
       </div>
 
       <Card className="p-4 flex flex-wrap gap-3">
-        {tournaments.length > 0 && (
-          <select className="input min-w-56" value={selectedTournament} onChange={e => { setSelectedTournament(e.target.value); setPage(1); }}>
-            <option value="">Select Tournament</option>
-            {tournaments.map((t: any) => <option key={t._id} value={t._id}>{t.name}</option>)}
-          </select>
+        {!activeTournament ? (
+          <div className="w-full bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
+            <span className="text-amber-400 text-sm">⚠️</span>
+            <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to manage fixtures.</p>
+          </div>
+        ) : (
+          <div className="w-full bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
+            <span className="text-volt-400 text-sm font-bold">📅</span>
+            <p className="text-sm text-volt-400">Showing fixtures for: <strong>{activeTournament.name}</strong></p>
+          </div>
         )}
         <select className="input min-w-36" value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(1); }}>
           <option value="">All Statuses</option>
@@ -1162,7 +1155,7 @@ export const FixturesPage: React.FC = () => {
         <EmptyState
           icon="📅"
           title="No fixtures found"
-          description={selectedTournament ? 'No matches for selected filters' : 'Select a tournament'}
+          description={selectedTournament ? 'No matches for selected filters' : 'Set an active tournament to manage fixtures'}
           action={isAdmin && selectedTournament ? <Button onClick={() => setShowGenModal(true)}>Generate Fixtures</Button> : undefined}
         />
       ) : (
@@ -1197,7 +1190,6 @@ export const FixturesPage: React.FC = () => {
       <GenerateFixturesModal
         isOpen={showGenModal}
         onClose={() => setShowGenModal(false)}
-        tournaments={tournaments}
         selectedTournamentId={selectedTournament}
         onGenerated={load}
       />
@@ -1212,10 +1204,9 @@ type GenMode = 'group-stage' | 'league' | 'knockout' | 'tbd';
 const GenerateFixturesModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  tournaments: any[];
   selectedTournamentId: string;
   onGenerated: () => void;
-}> = ({ isOpen, onClose, tournaments, selectedTournamentId, onGenerated }) => {
+}> = ({ isOpen, onClose, selectedTournamentId, onGenerated }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [tournamentId, setTournamentId] = useState(selectedTournamentId);
   const [startDate, setStartDate] = useState('');
@@ -1331,12 +1322,6 @@ const GenerateFixturesModal: React.FC<{
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Generate Fixtures" size="lg">
       <div className="space-y-4">
-        <Select
-          label="Tournament"
-          options={tournaments.map((t: any) => ({ value: t._id, label: t.name }))}
-          value={tournamentId}
-          onChange={(e: any) => setTournamentId(e.target.value)}
-        />
 
         {/* Mode tabs */}
         <div className="grid grid-cols-4 gap-2">
