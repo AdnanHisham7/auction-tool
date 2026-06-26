@@ -1,6 +1,8 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { PlayerPosition, PlayerCategory, AuctionEligibility } from '../../../domain/entities/Player';
 
+export type PlayerRegistrationStatus = 'approved' | 'pending' | 'rejected';
+
 export interface IPlayer extends Document {
   userId?: mongoose.Types.ObjectId;
   tournamentId: mongoose.Types.ObjectId;
@@ -31,6 +33,7 @@ export interface IPlayer extends Document {
   soldToManagerId?: mongoose.Types.ObjectId;
   registrationNumber: string;
   qrRegistered: boolean;
+  registrationStatus: PlayerRegistrationStatus;
   bio?: string;
   isActive: boolean;
   isDeleted: boolean;
@@ -58,45 +61,44 @@ const PlayerSchema = new Schema<IPlayer>(
     nationality: { type: String },
     position: {
       type: String,
-      enum: ['GK', 'CB', 'RB', 'LB', 'RWB', 'LWB', 'DMF', 'CMF', 'AMF', 'RMF', 'LMF', 'CF', 'SS', 'RWF', 'LWF', 'LW', 'RW', 'CM', 'DM', 'AM', 'ST', 'DF', 'MF', 'FW'],
+      enum: ['goalkeeper', 'defender', 'midfielder', 'forward', 'all_rounder'],
       required: true,
     },
     secondaryPositions: [{ type: String }],
-    category: {
-      type: String,
-    },
-    jerseyNumber: { type: Number, min: 1, max: 99 },
+    category: { type: String, enum: ['A', 'B', 'C', 'D', 'uncategorized'], default: 'uncategorized' },
+    jerseyNumber: { type: Number },
     photo: { type: String },
-    basePrice: { type: Number, required: true, min: 0 },
+    basePrice: { type: Number, default: 0 },
     skills: {
-      pace: { type: Number, min: 1, max: 100 },
-      shooting: { type: Number, min: 1, max: 100 },
-      passing: { type: Number, min: 1, max: 100 },
-      dribbling: { type: Number, min: 1, max: 100 },
-      defending: { type: Number, min: 1, max: 100 },
-      physical: { type: Number, min: 1, max: 100 },
-      overall: { type: Number, required: true, min: 1, max: 100 },
+      pace: { type: Number, min: 0, max: 100 },
+      shooting: { type: Number, min: 0, max: 100 },
+      passing: { type: Number, min: 0, max: 100 },
+      dribbling: { type: Number, min: 0, max: 100 },
+      defending: { type: Number, min: 0, max: 100 },
+      physical: { type: Number, min: 0, max: 100 },
+      overall: { type: Number, default: 50, min: 0, max: 100 },
     },
-    auctionEligibility: {
-      type: String,
-      enum: ['eligible', 'ineligible', 'sold', 'unsold', 'withdrawn'],
-      default: 'eligible',
-    },
+    auctionEligibility: { type: String, enum: ['eligible', 'ineligible', 'sold', 'unsold'], default: 'eligible' },
     teamId: { type: Schema.Types.ObjectId, ref: 'Team' },
     soldPrice: { type: Number },
     soldToManagerId: { type: Schema.Types.ObjectId, ref: 'User' },
     registrationNumber: { type: String, required: true, unique: true },
     qrRegistered: { type: Boolean, default: false },
+    registrationStatus: {
+      type: String,
+      enum: ['approved', 'pending', 'rejected'],
+      default: 'approved',
+    },
     bio: { type: String },
     isActive: { type: Boolean, default: true },
     isDeleted: { type: Boolean, default: false },
     matchStats: {
-      goals:         { type: Number, default: 0 },
-      assists:       { type: Number, default: 0 },
-      ownGoals:      { type: Number, default: 0 },
-      yellowCards:   { type: Number, default: 0 },
-      redCards:      { type: Number, default: 0 },
-      penaltyGoals:  { type: Number, default: 0 },
+      goals: { type: Number, default: 0 },
+      assists: { type: Number, default: 0 },
+      ownGoals: { type: Number, default: 0 },
+      yellowCards: { type: Number, default: 0 },
+      redCards: { type: Number, default: 0 },
+      penaltyGoals: { type: Number, default: 0 },
       penaltyMissed: { type: Number, default: 0 },
       matchesPlayed: { type: Number, default: 0 },
     },
@@ -104,11 +106,10 @@ const PlayerSchema = new Schema<IPlayer>(
   { timestamps: true }
 );
 
-PlayerSchema.index({ tournamentId: 1 });
+PlayerSchema.index({ tournamentId: 1, isDeleted: 1 });
 PlayerSchema.index({ associationId: 1 });
-PlayerSchema.index({ auctionEligibility: 1 });
-PlayerSchema.index({ teamId: 1 });
 PlayerSchema.index({ registrationNumber: 1 });
-PlayerSchema.index({ position: 1, category: 1 });
+PlayerSchema.index({ teamId: 1 });
+PlayerSchema.index({ registrationStatus: 1 });
 
 export const PlayerModel = mongoose.model<IPlayer>('Player', PlayerSchema);

@@ -1,31 +1,35 @@
-import { Request, Response, NextFunction } from 'express';
-import { AuthService } from '../../../application/services/auth.service';
-import { sendSuccess, sendCreated, sendError } from '../../../utils/response';
-import { AuthRequest } from '../middlewares/auth.middleware';
+import { Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { AuthService } from '../../../application/services/auth.service';
+import { AuthRequest } from '../middlewares/auth.middleware';
+import { sendSuccess, sendCreated, sendError } from '../../../utils/response';
+import { MediaService } from '../../../infrastructure/media/cloudinary.service';
+import { SubscriptionModel } from '../../../infrastructure/database/models/Subscription.model';
+import { deriveSubscriptionStatus } from '../../../application/services/subscription.service';
 
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(1),
 });
 
 const registerSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8).regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain uppercase, lowercase and number'),
-  firstName: z.string().min(2).max(50),
-  lastName: z.string().min(2).max(50),
+  password: z.string().min(8),
+  firstName: z.string().min(1),
+  lastName: z.string().optional(),
   role: z.enum(['association', 'manager', 'player']),
   phone: z.string().optional(),
 });
 
 const updateProfileSchema = z.object({
-  firstName: z.string().min(2).max(50).optional(),
-  lastName: z.string().min(2).max(50).optional(),
+  firstName: z.string().min(1).optional(),
+  lastName: z.string().optional(),
   phone: z.string().optional(),
-});
+  avatar: z.string().url().optional(),
+}).strict();
 
 export class AuthController {
-  static async login(req: Request, res: Response, next: NextFunction) {
+  static async login(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const dto = loginSchema.parse(req.body);
       const result = await AuthService.login(dto);
@@ -35,25 +39,25 @@ export class AuthController {
     }
   }
 
-  static async register(req: Request, res: Response, next: NextFunction) {
+  static async register(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const dto = registerSchema.parse(req.body);
-      const result = await AuthService.register(dto);
-      sendCreated(res, result, 'Registration successful. Please verify your email.');
+      const result = await AuthService.register(dto as any);
+      sendCreated(res, result, 'Registration successful');
     } catch (err) {
       next(err);
     }
   }
 
-  static async refreshToken(req: Request, res: Response, next: NextFunction) {
+  static async refreshToken(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const { refreshToken } = req.body;
       if (!refreshToken) {
         sendError(res, 'Refresh token required', 400);
         return;
       }
-      const tokens = await AuthService.refreshToken(refreshToken);
-      sendSuccess(res, tokens, 'Token refreshed');
+      const result = await AuthService.refreshToken(refreshToken);
+      sendSuccess(res, result, 'Token refreshed');
     } catch (err) {
       next(err);
     }
@@ -69,33 +73,27 @@ export class AuthController {
     }
   }
 
-  static async verifyEmail(req: Request, res: Response, next: NextFunction) {
+  static async verifyEmail(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { token } = req.params;
-      await AuthService.verifyEmail(token);
+      await AuthService.verifyEmail(req.params.token);
       sendSuccess(res, null, 'Email verified successfully');
     } catch (err) {
       next(err);
     }
   }
 
-  static async forgotPassword(req: Request, res: Response, next: NextFunction) {
+  static async forgotPassword(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { email } = z.object({ email: z.string().email() }).parse(req.body);
-      await AuthService.forgotPassword(email);
+      await AuthService.forgotPassword(req.body.email);
       sendSuccess(res, null, 'If that email exists, a reset link has been sent');
     } catch (err) {
       next(err);
     }
   }
 
-  static async resetPassword(req: Request, res: Response, next: NextFunction) {
+  static async resetPassword(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { token, password } = z.object({
-        token: z.string(),
-        password: z.string().min(8),
-      }).parse(req.body);
-      await AuthService.resetPassword(token, password);
+      await AuthService.resetPassword(req.body.token, req.body.newPassword);
       sendSuccess(res, null, 'Password reset successfully');
     } catch (err) {
       next(err);
@@ -104,11 +102,7 @@ export class AuthController {
 
   static async changePassword(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { currentPassword, newPassword } = z.object({
-        currentPassword: z.string(),
-        newPassword: z.string().min(8),
-      }).parse(req.body);
-      await AuthService.changePassword(req.user!.userId, currentPassword, newPassword);
+      await AuthService.changePassword(req.user!.userId, req.body.currentPassword, req.body.newPassword);
       sendSuccess(res, null, 'Password changed successfully');
     } catch (err) {
       next(err);
@@ -120,9 +114,28 @@ export class AuthController {
       const { UserModel } = await import('../../../infrastructure/database/models/User.model');
       const user = await UserModel.findById(req.user!.userId)
         .select('-passwordHash -refreshTokens -emailVerificationToken -passwordResetToken')
-        .populate('associationId', 'name logo slug')
+        .populate('associationId', 'name logo slug portalType')
         .lean();
-      sendSuccess(res, user, 'Profile fetched');
+
+      if (!user) {
+        sendError(res, 'User not found', 404);
+        return;
+      }
+
+      let subscriptionStatus: 'active' | 'expired' | 'not_applicable' = 'not_applicable';
+
+      if (req.user!.role !== 'super_admin' && req.user!.associationId) {
+        const subscription = await SubscriptionModel.findOne({
+          associationId: req.user!.associationId,
+        }).lean();
+        if (subscription) {
+          subscriptionStatus = deriveSubscriptionStatus(subscription as any);
+        } else {
+          subscriptionStatus = 'expired';
+        }
+      }
+
+      sendSuccess(res, { ...user, subscriptionStatus }, 'Profile fetched');
     } catch (err) {
       next(err);
     }
@@ -138,7 +151,7 @@ export class AuthController {
         { new: true, runValidators: true }
       )
         .select('-passwordHash -refreshTokens -emailVerificationToken -passwordResetToken')
-        .populate('associationId', 'name logo slug')
+        .populate('associationId', 'name logo slug portalType')
         .lean();
       if (!user) {
         sendError(res, 'User not found', 404);
@@ -156,11 +169,10 @@ export class AuthController {
         sendError(res, 'No file uploaded', 400);
         return;
       }
-      const { MediaService } = await import('../../../infrastructure/media/cloudinary.service');
+      const url = await MediaService.uploadImage(req.file.buffer, 'avatars');
       const { UserModel } = await import('../../../infrastructure/database/models/User.model');
-      const result = await MediaService.uploadAvatar(req.file.buffer, req.user!.userId);
-      await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: result.url });
-      sendSuccess(res, { url: result.url }, 'Avatar uploaded');
+      await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: url });
+      sendSuccess(res, { url }, 'Avatar uploaded');
     } catch (err) {
       next(err);
     }

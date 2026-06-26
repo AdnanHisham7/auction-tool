@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller';
 import { TournamentController } from '../controllers/tournament.controller';
 import { authenticate, authorize } from '../middlewares/auth.middleware';
+import { checkSubscriptionActive } from '../middlewares/subscription.middleware';
 import multer from 'multer';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -20,17 +21,159 @@ authRouter.get('/me', authenticate, AuthController.me);
 authRouter.patch('/me', authenticate, AuthController.updateMe);
 authRouter.post('/avatar', authenticate, upload.single('file'), AuthController.uploadAvatar);
 
+// ---- Enquiry Routes ----
+export const enquiryRouter = Router();
+import { EnquiryService } from '../../../application/services/enquiry.service';
+import { sendSuccess, sendCreated, sendPaginated, sendError } from '../../../utils/response';
+
+enquiryRouter.post('/', async (req, res, next) => {
+  try {
+    const enquiry = await EnquiryService.create(req.body);
+    sendCreated(res, enquiry, 'Enquiry submitted successfully');
+  } catch (err) { next(err); }
+});
+
+enquiryRouter.get('/', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const { enquiries, total } = await EnquiryService.list({
+      status: req.query.status as string,
+      portalType: req.query.portalType as string,
+      page: Number(req.query.page) || 1,
+      limit: Number(req.query.limit) || 20,
+    });
+    sendPaginated(res, enquiries, total, Number(req.query.page) || 1, Number(req.query.limit) || 20);
+  } catch (err) { next(err); }
+});
+
+enquiryRouter.get('/:id', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const enquiry = await EnquiryService.getById(req.params.id);
+    sendSuccess(res, enquiry);
+  } catch (err) { next(err); }
+});
+
+enquiryRouter.patch('/:id', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const enquiry = await EnquiryService.update(req.params.id, req.body);
+    sendSuccess(res, enquiry, 'Enquiry updated');
+  } catch (err) { next(err); }
+});
+
+enquiryRouter.post('/:id/convert', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const result = await EnquiryService.convertToAssociation(
+      req.params.id,
+      (req as any).user.userId,
+      req.body
+    );
+    sendCreated(res, result, 'Lead converted to association');
+  } catch (err) { next(err); }
+});
+
+// ---- Pricing Routes ----
+export const pricingRouter = Router();
+import { PricingService } from '../../../application/services/pricing.service';
+
+pricingRouter.get('/public', async (req, res, next) => {
+  try {
+    const configs = await PricingService.listPublic();
+    sendSuccess(res, configs);
+  } catch (err) { next(err); }
+});
+
+pricingRouter.get('/', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const configs = await PricingService.listAll();
+    sendSuccess(res, configs);
+  } catch (err) { next(err); }
+});
+
+pricingRouter.put('/:portalType/:cycle', authenticate, authorize('super_admin'), async (req, res, next) => {
+  try {
+    const config = await PricingService.upsert(
+      req.params.portalType as any,
+      req.params.cycle as any,
+      { ...req.body, updatedBy: (req as any).user.userId }
+    );
+    sendSuccess(res, config, 'Pricing updated');
+  } catch (err) { next(err); }
+});
+
+// ---- Subscription Routes ----
+export const subscriptionRouter = Router();
+import { SubscriptionService } from '../../../application/services/subscription.service';
+
+subscriptionRouter.use(authenticate);
+
+subscriptionRouter.get('/', authorize('super_admin'), async (req, res, next) => {
+  try {
+    const { subscriptions, total } = await SubscriptionService.listAll(
+      Number(req.query.page) || 1,
+      Number(req.query.limit) || 20
+    );
+    sendPaginated(res, subscriptions, total, Number(req.query.page) || 1, Number(req.query.limit) || 20);
+  } catch (err) { next(err); }
+});
+
+subscriptionRouter.get('/:id', authorize('super_admin', 'association'), async (req, res, next) => {
+  try {
+    const sub = await SubscriptionService.getById(req.params.id);
+    sendSuccess(res, sub);
+  } catch (err) { next(err); }
+});
+
+subscriptionRouter.post('/:id/mark-paid', authorize('super_admin'), async (req, res, next) => {
+  try {
+    const sub = await SubscriptionService.markPeriodPaid(
+      req.params.id,
+      Number(req.body.periodIndex),
+      {
+        paymentDate: new Date(req.body.paymentDate),
+        paymentReference: req.body.paymentReference,
+        notes: req.body.notes,
+        markedPaidBy: (req as any).user.userId,
+      }
+    );
+    sendSuccess(res, sub, 'Period marked as paid');
+  } catch (err) { next(err); }
+});
+
+subscriptionRouter.post('/:id/add-period', authorize('super_admin'), async (req, res, next) => {
+  try {
+    const sub = await SubscriptionService.addNextPeriod(req.params.id);
+    sendSuccess(res, sub, 'Next period added');
+  } catch (err) { next(err); }
+});
+
+subscriptionRouter.patch('/:id', authorize('super_admin'), async (req, res, next) => {
+  try {
+    const sub = await SubscriptionService.update(req.params.id, req.body);
+    sendSuccess(res, sub, 'Subscription updated');
+  } catch (err) { next(err); }
+});
+
+// ---- Admin Stats Routes ----
+export const adminRouter = Router();
+import { AdminStatsService } from '../../../application/services/admin.stats.service';
+
+adminRouter.use(authenticate);
+adminRouter.get('/stats', authorize('super_admin'), async (req, res, next) => {
+  try {
+    const stats = await AdminStatsService.getDashboardStats();
+    sendSuccess(res, stats);
+  } catch (err) { next(err); }
+});
+
 // ---- Tournament Routes ----
 export const tournamentRouter = Router();
-tournamentRouter.get('/public', TournamentController.listPublic);
-tournamentRouter.get('/slug/:slug', TournamentController.getBySlug);
 
 import { FixtureService } from '../../../application/services/fixture.service';
 import { StatsService } from '../../../application/services/stats.service';
 import { TournamentService } from '../../../application/services/tournament.service';
-import { sendSuccess } from '../../../utils/response';
 
-// Full public tournament page (no auth)
+tournamentRouter.get('/public', TournamentController.listPublic);
+tournamentRouter.get('/slug/:slug', TournamentController.getBySlug);
+
 tournamentRouter.get('/public/:slug', async (req, res, next) => {
   try {
     const tournament = await TournamentService.getTournamentBySlug(req.params.slug);
@@ -48,13 +191,11 @@ tournamentRouter.get('/public/:slug', async (req, res, next) => {
   }
 });
 
-// Public team registration (no auth required — creates manager account)
 tournamentRouter.post('/:id/register-team', TournamentController.registerTeam);
-
 tournamentRouter.get('/:id/stats', authenticate, TournamentController.getStats);
 tournamentRouter.get('/:id', authenticate, TournamentController.getById);
 
-tournamentRouter.use(authenticate);
+tournamentRouter.use(authenticate, checkSubscriptionActive);
 tournamentRouter.get('/', authorize('association', 'super_admin', 'manager'), TournamentController.list);
 tournamentRouter.post('/', authorize('association', 'super_admin'), TournamentController.create);
 tournamentRouter.patch('/:id', authorize('association', 'super_admin'), TournamentController.update);
@@ -63,11 +204,7 @@ tournamentRouter.post('/:id/close-registration', authorize('association', 'super
 tournamentRouter.delete('/:id', authorize('association', 'super_admin'), TournamentController.delete);
 tournamentRouter.post('/:id/banner', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadBanner);
 tournamentRouter.post('/:id/logo', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadLogo);
-
-// Association-side in-hand team registration
 tournamentRouter.post('/:id/register-team-inhand', authorize('association', 'super_admin'), TournamentController.registerTeamInHand);
-
-// Registration approval/rejection/payment
 tournamentRouter.patch('/:id/registrations/:registrationId/approve', authorize('association', 'super_admin'), TournamentController.approveRegistration);
 tournamentRouter.patch('/:id/registrations/:registrationId/reject', authorize('association', 'super_admin'), TournamentController.rejectRegistration);
 tournamentRouter.patch('/:id/registrations/:registrationId/payment', authorize('association', 'super_admin'), TournamentController.markPaymentReceived);
@@ -76,7 +213,6 @@ tournamentRouter.patch('/:id/registrations/:registrationId/payment', authorize('
 export const playerRouter = Router();
 
 import { PlayerService } from '../../../application/services/player.service';
-import { sendCreated, sendPaginated } from '../../../utils/response';
 
 playerRouter.get('/verify/:registrationNumber', async (req, res, next) => {
   try {
@@ -87,12 +223,12 @@ playerRouter.get('/verify/:registrationNumber', async (req, res, next) => {
 
 playerRouter.post('/qr-register/:slug', async (req, res, next) => {
   try {
-    const player = await PlayerService.registerViaQR(req.params.slug, req.body);
-    sendCreated(res, player, 'Registration successful');
+    const player = await PlayerService.registerViaQR(req.params.slug, { ...req.body, registrationStatus: 'pending' });
+    sendCreated(res, player, 'Registration submitted for review');
   } catch (err) { next(err); }
 });
 
-playerRouter.use(authenticate);
+playerRouter.use(authenticate, checkSubscriptionActive);
 
 playerRouter.get('/tournament/:tournamentId', async (req, res, next) => {
   try {
@@ -104,6 +240,7 @@ playerRouter.get('/tournament/:tournamentId', async (req, res, next) => {
       minPrice: req.query.minPrice ? Number(req.query.minPrice) : undefined,
       maxPrice: req.query.maxPrice ? Number(req.query.maxPrice) : undefined,
       teamId: req.query.teamId as string,
+      registrationStatus: req.query.registrationStatus as string,
       page: Number(req.query.page) || 1,
       limit: Number(req.query.limit) || 20,
       sortBy: req.query.sortBy as string,
@@ -156,6 +293,19 @@ playerRouter.patch('/:id/eligibility', authorize('association', 'super_admin'), 
   } catch (err) { next(err); }
 });
 
+playerRouter.patch('/:id/registration-status', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const { PlayerModel } = await import('../../../infrastructure/database/models/Player.model');
+    const player = await PlayerModel.findByIdAndUpdate(
+      req.params.id,
+      { $set: { registrationStatus: req.body.registrationStatus } },
+      { new: true }
+    );
+    if (!player) { res.status(404).json({ success: false, message: 'Player not found' }); return; }
+    sendSuccess(res, player, 'Registration status updated');
+  } catch (err) { next(err); }
+});
+
 playerRouter.delete('/:id', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
     await PlayerService.deletePlayer(req.params.id, (req as any).user.associationId);
@@ -167,7 +317,7 @@ playerRouter.delete('/:id', authorize('association', 'super_admin'), async (req,
 export const auctionRouter = Router();
 import { AuctionService } from '../../../application/services/auction.service';
 
-auctionRouter.use(authenticate);
+auctionRouter.use(authenticate, checkSubscriptionActive);
 
 auctionRouter.post('/', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
@@ -198,71 +348,99 @@ auctionRouter.get('/:id', async (req, res, next) => {
 
 auctionRouter.get('/:id/results', async (req, res, next) => {
   try {
-    const results = await AuctionService.getAuctionResults(req.params.id);
-    sendSuccess(res, results);
+    const AuctionModel = (await import('../../../infrastructure/database/models/Auction.model')).AuctionModel;
+    const auction = await AuctionModel.findById(req.params.id)
+      .populate('playerSlots.playerId', 'firstName lastName position category basePrice photo skills jerseyNumber')
+      .populate('playerSlots.soldToManagerId', 'firstName lastName email')
+      .populate('playerSlots.soldToTeamId', 'name shortName primaryColor logo')
+      .populate('managerWallets.managerId', 'firstName lastName email avatar')
+      .populate('managerWallets.teamId', 'name shortName primaryColor logo')
+      .lean();
+    if (!auction) { res.status(404).json({ success: false, message: 'Auction not found' }); return; }
+    sendSuccess(res, auction);
   } catch (err) { next(err); }
 });
 
-auctionRouter.get('/:id/bids', async (req, res, next) => {
+auctionRouter.patch('/:id/config', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
-    const bids = await AuctionService.getAuctionBidHistory(req.params.id, req.query.playerId as string);
-    sendSuccess(res, bids);
+    const auction = await AuctionService.updateAuctionConfig(req.params.id, (req as any).user.associationId, req.body);
+    sendSuccess(res, auction, 'Auction config updated');
+  } catch (err) { next(err); }
+});
+
+auctionRouter.post('/:id/players', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const auction = await AuctionService.addPlayersToAuction(req.params.id, (req as any).user.associationId, req.body.playerIds);
+    sendSuccess(res, auction, 'Players added to auction');
+  } catch (err) { next(err); }
+});
+
+auctionRouter.post('/:id/managers', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const auction = await AuctionService.setupManagerWallets(req.params.id, (req as any).user.associationId, req.body.managers);
+    sendSuccess(res, auction, 'Manager wallets configured');
   } catch (err) { next(err); }
 });
 
 auctionRouter.post('/:id/start', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
-    const auction = await AuctionService.startAuction(req.params.id, (req as any).user.userId);
+    const auction = await AuctionService.startAuction(req.params.id, (req as any).user.associationId, (req as any).user.userId);
     sendSuccess(res, auction, 'Auction started');
   } catch (err) { next(err); }
 });
 
-auctionRouter.post('/:id/pause', authorize('association', 'super_admin'), async (req, res, next) => {
+auctionRouter.post('/:id/convert-to-tournament', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
-    const auction = await AuctionService.pauseAuction(req.params.id);
-    sendSuccess(res, auction, 'Auction paused');
-  } catch (err) { next(err); }
-});
+    const { AuctionModel } = await import('../../../infrastructure/database/models/Auction.model');
+    const { TournamentModel, AssociationModel } = await import('../../../infrastructure/database/models/Tournament.model');
+    const { PricingConfigModel } = await import('../../../infrastructure/database/models/PricingConfig.model');
+    const { UserModel } = await import('../../../infrastructure/database/models/User.model');
 
-auctionRouter.post('/:id/resume', authorize('association', 'super_admin'), async (req, res, next) => {
-  try {
-    const auction = await AuctionService.resumeAuction(req.params.id);
-    sendSuccess(res, auction, 'Auction resumed');
-  } catch (err) { next(err); }
-});
+    const auction = await AuctionModel.findById(req.params.id)
+      .populate('managerWallets.teamId')
+      .populate('playerSlots.playerId')
+      .populate('playerSlots.soldToManagerId')
+      .populate('playerSlots.soldToTeamId');
 
-auctionRouter.post('/:id/bid', authorize('manager'), async (req, res, next) => {
-  try {
-    const result = await AuctionService.placeBid(req.params.id, (req as any).user.userId, Number(req.body.amount));
-    sendSuccess(res, result, 'Bid placed');
-  } catch (err) { next(err); }
-});
+    if (!auction) { res.status(404).json({ success: false, message: 'Auction not found' }); return; }
+    if (auction.status !== 'completed') { res.status(400).json({ success: false, message: 'Auction not completed' }); return; }
+    if (auction.convertedTournamentId) { res.status(400).json({ success: false, message: 'Auction already converted' }); return; }
 
-auctionRouter.post('/:id/skip', authorize('association', 'super_admin'), async (req, res, next) => {
-  try {
-    await AuctionService.skipPlayer(req.params.id, req.body.reason);
-    sendSuccess(res, null, 'Player skipped');
-  } catch (err) { next(err); }
-});
+    const pricing = await PricingConfigModel.findOne({ portalType: 'auction_upgrade', cycle: 'monthly', isActive: true });
+    const upgradeAmount = pricing?.amount ?? 0;
 
-auctionRouter.post('/:id/end', authorize('association', 'super_admin'), async (req, res, next) => {
-  try {
-    const result = await AuctionService.forceEndAuction(req.params.id);
-    sendSuccess(res, result, 'Auction ended');
-  } catch (err) { next(err); }
-});
+    const sourceTournament = await TournamentModel.findById(auction.tournamentId);
+    if (!sourceTournament) { res.status(404).json({ success: false, message: 'Source tournament not found' }); return; }
 
-auctionRouter.post('/:id/withdraw/:playerId', authorize('association', 'super_admin'), async (req, res, next) => {
-  try {
-    await AuctionService.withdrawPlayer(req.params.id, req.params.playerId);
-    sendSuccess(res, null, 'Player withdrawn');
-  } catch (err) { next(err); }
-});
+    const tournamentSlug = `${sourceTournament.slug}-tournament-${Date.now()}`;
+    const newTournament = await TournamentModel.create({
+      associationId: auction.associationId,
+      name: `${sourceTournament.name} Tournament`,
+      slug: tournamentSlug,
+      format: 'franchise_league',
+      status: 'registration_closed',
+      registrationDeadline: new Date(),
+      startDate: new Date(),
+      endDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+      maxTeams: auction.managerWallets.length,
+      squadRules: { minPlayers: 11, maxPlayers: 25 },
+      settings: { publicRegistration: false, showStandings: true, allowInHandPayment: false, requirePaymentBeforeApproval: false },
+    });
 
-auctionRouter.post('/:id/restart', authorize('association', 'super_admin'), async (req, res, next) => {
-  try {
-    const updated = await AuctionService.restartAuction(req.params.id, (req as any).user.associationId);
-    sendSuccess(res, updated, 'Auction restarted');
+    await AuctionModel.findByIdAndUpdate(req.params.id, { convertedTournamentId: newTournament._id });
+
+    await AssociationModel.findByIdAndUpdate(auction.associationId, { portalType: 'auction_tournament' });
+
+    const assocUser = await UserModel.findOne({ associationId: auction.associationId, role: 'association' });
+    if (assocUser) {
+      const { SubscriptionModel } = await import('../../../infrastructure/database/models/Subscription.model');
+      await SubscriptionModel.findOneAndUpdate(
+        { associationId: auction.associationId },
+        { $set: { portalType: 'auction_tournament' } }
+      );
+    }
+
+    sendSuccess(res, { tournament: newTournament, upgradeAmount, paymentReference: req.body.paymentReference }, 'Auction converted to tournament');
   } catch (err) { next(err); }
 });
 
@@ -271,15 +449,13 @@ export const fixtureRouter = Router();
 
 fixtureRouter.get('/tournament/:tournamentId', async (req, res, next) => {
   try {
-    const result = await FixtureService.getFixtures(req.params.tournamentId, {
+    const matches = await FixtureService.getFixtures(req.params.tournamentId, {
       stage: req.query.stage as string,
       status: req.query.status as string,
       teamId: req.query.teamId as string,
-      page: Number(req.query.page) || 1,
-      limit: Number(req.query.limit) || 20,
-      matchday: req.query.matchday ? Number(req.query.matchday) : undefined,
+      groupId: req.query.groupId as string,
     });
-    sendPaginated(res, result.matches, result.total, result.page, result.limit);
+    sendSuccess(res, matches);
   } catch (err) { next(err); }
 });
 
@@ -304,7 +480,7 @@ fixtureRouter.get('/:id/players', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-fixtureRouter.use(authenticate);
+fixtureRouter.use(authenticate, checkSubscriptionActive);
 
 fixtureRouter.post('/generate/group-stage', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
@@ -382,45 +558,28 @@ fixtureRouter.patch('/:id/result', authorize('association', 'super_admin', 'scor
 
 fixtureRouter.post('/:id/events', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
   try {
-    const match = await FixtureService.addMatchEvent(
-      req.params.id,
-      (req as any).user.associationId,
-      req.body
-    );
+    const match = await FixtureService.addMatchEvent(req.params.id, (req as any).user.associationId, req.body);
     sendSuccess(res, match, 'Event added');
   } catch (err) { next(err); }
 });
 
 fixtureRouter.patch('/:id/events/:eventId', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
   try {
-    const match = await FixtureService.editMatchEvent(
-      req.params.id,
-      (req as any).user.associationId,
-      req.params.eventId,
-      req.body
-    );
+    const match = await FixtureService.editMatchEvent(req.params.id, (req as any).user.associationId, req.params.eventId, req.body);
     sendSuccess(res, match, 'Event updated');
   } catch (err) { next(err); }
 });
 
 fixtureRouter.delete('/:id/events/:eventId', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
   try {
-    const match = await FixtureService.deleteMatchEvent(
-      req.params.id,
-      (req as any).user.associationId,
-      req.params.eventId
-    );
+    const match = await FixtureService.deleteMatchEvent(req.params.id, (req as any).user.associationId, req.params.eventId);
     sendSuccess(res, match, 'Event deleted');
   } catch (err) { next(err); }
 });
 
 fixtureRouter.patch('/:id/complete', authorize('association', 'super_admin', 'scorer'), async (req, res, next) => {
   try {
-    const match = await FixtureService.completeMatch(
-      req.params.id,
-      (req as any).user.associationId,
-      req.body
-    );
+    const match = await FixtureService.completeMatch(req.params.id, (req as any).user.associationId, req.body);
     sendSuccess(res, match, 'Match completed');
   } catch (err) { next(err); }
 });
@@ -434,9 +593,7 @@ fixtureRouter.patch('/:id/live', authorize('association', 'super_admin'), async 
 
 fixtureRouter.patch('/:id/reschedule', authorize('association', 'super_admin'), async (req, res, next) => {
   try {
-    const match = await FixtureService.rescheduleMatch(
-      req.params.id, (req as any).user.associationId, new Date(req.body.newDate), req.body.reason
-    );
+    const match = await FixtureService.rescheduleMatch(req.params.id, (req as any).user.associationId, new Date(req.body.newDate), req.body.reason);
     sendSuccess(res, match, 'Match rescheduled');
   } catch (err) { next(err); }
 });

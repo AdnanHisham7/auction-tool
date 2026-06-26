@@ -23,6 +23,10 @@ import {
   auctionRouter,
   fixtureRouter,
   statsRouter,
+  enquiryRouter,
+  pricingRouter,
+  subscriptionRouter,
+  adminRouter,
 } from './interfaces/http/routes/index';
 
 // Association + Team routes inline
@@ -415,6 +419,10 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Routes
 app.use('/api/auth', authRouter);
+app.use('/api/enquiries', enquiryRouter);
+app.use('/api/pricing', pricingRouter);
+app.use('/api/subscriptions', subscriptionRouter);
+app.use('/api/admin', adminRouter);
 app.use('/api/associations', associationRouter);
 app.use('/api/tournaments', tournamentRouter);
 app.use('/api/players', playerRouter);

@@ -167,11 +167,15 @@ export class TournamentService {
     // Validate registration constraint changes
     if (dto.registrationConstraints) {
       const c = dto.registrationConstraints;
-      const min = c.minPlayersPerTeam ?? tournament.registrationConstraints.minPlayersPerTeam;
-      const max = c.maxPlayersPerTeam ?? tournament.registrationConstraints.maxPlayersPerTeam;
-      if (max < min) throw new AppError('Max players per team must be >= min players per team', 400);
+      const constraints = tournament.registrationConstraints;
+      
+      const min = c.minPlayersPerTeam ?? constraints?.minPlayersPerTeam;
+      const max = c.maxPlayersPerTeam ?? constraints?.maxPlayersPerTeam;
+      
+      if (min !== undefined && max !== undefined && max < min) {
+        throw new AppError('Max players per team must be >= min players per team', 400);
+      }
     }
-
     const updated = await TournamentModel.findByIdAndUpdate(
       tournamentId,
       {
