@@ -1,0 +1,279 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { enquiryApi, pricingApi } from '../../services/api';
+import { PricingConfig } from '../../types';
+import { toast } from 'sonner';
+import { Trophy, Zap, ChevronRight, Check, ArrowLeft } from 'lucide-react';
+
+const PORTAL_TYPE_MAP: Record<string, string> = {
+  tournament_only: 'Tournament Portal',
+  auction_only: 'Auction Portal',
+  auction_tournament: 'Auction + Tournament',
+};
+
+const PricingSection: React.FC = () => {
+  const [configs, setConfigs] = useState<PricingConfig[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    pricingApi.listPublic()
+      .then((r) => setConfigs(r.data.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const getPrice = (portalType: string, cycle: string) =>
+    configs.find((c) => c.portalType === portalType && c.cycle === cycle);
+
+  if (loading) return (
+    <div className="grid md:grid-cols-3 gap-6">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="h-48 bg-pitch-800/60 rounded-2xl animate-pulse" />
+      ))}
+    </div>
+  );
+
+  const mainPortals = ['tournament_only', 'auction_only', 'auction_tournament'];
+
+  return (
+    <div className="grid md:grid-cols-3 gap-6">
+      {mainPortals.map((portalType) => {
+        const monthly = getPrice(portalType, 'monthly');
+        const yearly = getPrice(portalType, 'yearly');
+        return (
+          <div key={portalType} className="bg-pitch-800/60 border border-white/10 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              {portalType.includes('auction') ? (
+                <Zap className="w-5 h-5 text-volt-400" />
+              ) : (
+                <Trophy className="w-5 h-5 text-field-400" />
+              )}
+              <h3 className="text-sm font-semibold text-white">{PORTAL_TYPE_MAP[portalType]}</h3>
+            </div>
+            {monthly && (
+              <div>
+                <p className="text-2xl font-display font-black text-white">
+                  ₹{monthly.amount.toLocaleString('en-IN')}
+                  <span className="text-sm text-slate-400 font-normal">/mo</span>
+                </p>
+                {yearly && (
+                  <p className="text-sm text-slate-500 mt-1">
+                    or ₹{yearly.amount.toLocaleString('en-IN')}/yr
+                  </p>
+                )}
+              </div>
+            )}
+            {!monthly && !yearly && (
+              <p className="text-slate-500 text-sm">Contact us for pricing</p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+interface EnquiryForm {
+  name: string;
+  email: string;
+  phone: string;
+  organisation: string;
+  portalType: 'tournament' | 'auction';
+  message: string;
+}
+
+const EnquiryFormSection: React.FC = () => {
+  const [form, setForm] = useState<EnquiryForm>({
+    name: '',
+    email: '',
+    phone: '',
+    organisation: '',
+    portalType: 'tournament',
+    message: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.email || !form.message) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+    setLoading(true);
+    try {
+      await enquiryApi.submit({
+        name: form.name,
+        email: form.email,
+        phone: form.phone || undefined,
+        organisation: form.organisation || undefined,
+        portalType: form.portalType,
+        message: form.message,
+      });
+      setSubmitted(true);
+    } catch {
+      toast.error('Failed to submit. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
+        <div className="w-16 h-16 rounded-full bg-field-400/20 border border-field-400/30 flex items-center justify-center">
+          <Check className="w-8 h-8 text-field-400" />
+        </div>
+        <h3 className="text-xl font-display font-bold text-white">Thank you!</h3>
+        <p className="text-slate-400 max-w-sm">
+          We will get in touch within 24 hours.
+        </p>
+      </div>
+    );
+  }
+
+  const field = (key: keyof EnquiryForm, label: string, type = 'text', required = false) => (
+    <div>
+      <label className="block text-sm text-slate-400 mb-1.5">
+        {label}{required && <span className="text-ember-400 ml-1">*</span>}
+      </label>
+      <input
+        type={type}
+        value={form[key] as string}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+        required={required}
+        className="w-full px-4 py-2.5 bg-pitch-800 border border-white/10 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-volt-400/60 transition-colors"
+      />
+    </div>
+  );
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 max-w-xl mx-auto">
+      <div className="grid sm:grid-cols-2 gap-4">
+        {field('name', 'Full Name', 'text', true)}
+        {field('email', 'Email', 'email', true)}
+      </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        {field('phone', 'Phone', 'tel')}
+        {field('organisation', 'Club / Association')}
+      </div>
+
+      <div>
+        <label className="block text-sm text-slate-400 mb-1.5">
+          Portal Interest<span className="text-amber-400 ml-1">*</span>
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          {([['tournament', 'Tournament Portal', Trophy], ['auction', 'Auction Portal', Zap]] as const).map(([val, label, Icon]) => (
+            <label
+              key={val}
+              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                form.portalType === val
+                  ? 'border-volt-400/60 bg-volt-400/10 text-white'
+                  : 'border-white/10 bg-pitch-800 text-slate-400 hover:border-white/20'
+              }`}
+            >
+              <input
+                type="radio"
+                name="portalType"
+                value={val}
+                checked={form.portalType === val}
+                onChange={() => setForm((f) => ({ ...f, portalType: val }))}
+                className="sr-only"
+              />
+              <Icon className="w-4 h-4" />
+              <span className="text-sm font-medium">{label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm text-slate-400 mb-1.5">
+          Message<span className="text-amber-400 ml-1">*</span>
+        </label>
+        <textarea
+          value={form.message}
+          onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
+          required
+          rows={4}
+          placeholder="Tell us about your needs..."
+          className="w-full px-4 py-2.5 bg-pitch-800 border border-white/10 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-volt-400/60 resize-none transition-colors"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={loading}
+        className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-volt-400 hover:bg-volt-300 disabled:opacity-60 text-pitch-900 rounded-xl font-bold text-sm transition-colors"
+      >
+        {loading ? 'Sending...' : 'Send Enquiry'}
+        {!loading && <ChevronRight className="w-4 h-4" />}
+      </button>
+    </form>
+  );
+};
+
+export const ContactPricingPage: React.FC = () => {
+  const navigate = useNavigate();
+
+  return (
+    <div className="min-h-screen bg-pitch-900 text-white pb-20">
+      <header className="h-16 border-b border-white/5 flex items-center px-6 sticky top-0 bg-pitch-900/90 backdrop-blur-md z-50">
+        <button 
+          onClick={() => navigate('/')} 
+          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Tournaments
+        </button>
+      </header>
+
+      {/* Info About Portals */}
+      <section className="py-12 px-6 max-w-5xl mx-auto space-y-12">
+        <div className="text-center max-w-2xl mx-auto space-y-3">
+          <h1 className="text-4xl font-display font-black tracking-tight">Our Portals</h1>
+          <p className="text-slate-400 text-sm">Explore our specialized management solutions designed for clubs and associations.</p>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="bg-pitch-800/40 border border-white/10 rounded-2xl p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-field-400/10 border border-field-400/20 flex items-center justify-center">
+              <Trophy className="w-5 h-5 text-field-400" />
+            </div>
+            <h3 className="text-base font-semibold text-white">Tournament Portal</h3>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Create tournaments, manage team registrations, generate fixtures (group stage, league, knockout), run live scoring, and publish real-time public standings.
+            </p>
+          </div>
+          <div className="bg-pitch-800/40 border border-white/10 rounded-2xl p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-volt-400/10 border border-volt-400/20 flex items-center justify-center">
+              <Zap className="w-5 h-5 text-volt-400" />
+            </div>
+            <h3 className="text-base font-semibold text-white">Auction Portal</h3>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Set up a real-time player auction room with live bidding, manager wallets, category limits, QR player registration, and optional post-auction tournament conversion.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing Configuration Layout */}
+      <section className="py-12 px-6 border-t border-white/5 max-w-5xl mx-auto space-y-8">
+        <div className="text-center">
+          <h2 className="text-2xl font-display font-bold text-white">Pricing Plans</h2>
+          <p className="text-slate-400 text-sm mt-2">Monthly and yearly plans available for all portal types</p>
+        </div>
+        <PricingSection />
+      </section>
+
+      {/* Get Started / Enquiry Form Section */}
+      <section className="py-12 px-6 border-t border-white/5 max-w-3xl mx-auto space-y-8">
+        <div className="text-center">
+          <h2 className="text-2xl font-display font-bold text-white">Get Started — Contact Us</h2>
+          <p className="text-slate-400 text-sm mt-2">Fill in your details and we will get back to you within 24 hours</p>
+        </div>
+        <EnquiryFormSection />
+      </section>
+    </div>
+  );
+};

@@ -621,7 +621,7 @@ export const TournamentDetailPage: React.FC = () => {
 
       {/* Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Registered Teams" value={`${tournament.registeredTeams}/${tournament.maxTeams}`} icon={<Shield className="w-5 h-5" />} color="volt" />
+        <StatCard label="Registered Teams" value={`${tournament.registeredTeams || 0}/${tournament.maxTeams}`} icon={<Shield className="w-5 h-5" />} color="volt" />
         <StatCard label="Total Players" value={stats?.stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
         <StatCard label="Start Date" value={format(new Date(tournament.startDate), 'MMM d')} icon={<Calendar className="w-5 h-5" />} color="field" />
         <StatCard label="Prize Pool" value={tournament.prizePool ? `₹${(tournament.prizePool / 1000).toFixed(0)}K` : 'TBD'} icon={<Trophy className="w-5 h-5" />} color="gold" />

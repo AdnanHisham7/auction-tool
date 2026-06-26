@@ -12,6 +12,7 @@ import { associationApi } from '@/services/api';
 
 // ======================== Teams List Page ========================
 export const TeamsPage: React.FC = () => {
+  const [tournaments, setTournaments] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
@@ -21,6 +22,16 @@ export const TeamsPage: React.FC = () => {
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
 
   const selectedTournament = activeTournament?._id || '';
+
+  useEffect(() => {
+    if (isAdmin) {
+      tournamentApi.list({})
+        .then(res => setTournaments(res.data.data || []))
+        .catch(() => toast.error('Failed to load tournaments list context'));
+    } else if (activeTournament) {
+      setTournaments([activeTournament]);
+    }
+  }, [isAdmin, activeTournament]);
 
   const load = useCallback(async () => {
     if (!selectedTournament) return;

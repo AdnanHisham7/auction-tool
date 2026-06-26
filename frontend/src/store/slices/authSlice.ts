@@ -1,18 +1,18 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { authApi } from '../../services/api';
-import { User } from '../../types';
+import { User, SubscriptionStatus } from '../../types';
 
 interface AuthState {
   user: User | null;
   accessToken: string | null;
   refreshToken: string | null;
-  associationId: string | null; // always a plain string ID, resolved from user
+  associationId: string | null;
+  subscriptionStatus: SubscriptionStatus;
   isLoading: boolean;
   isAuthenticated: boolean;
   error: string | null;
 }
 
-/** Resolve associationId to a plain string from user object (populated or raw) */
 const resolveAssociationId = (user: User | null): string | null => {
   if (!user?.associationId) return null;
   if (typeof user.associationId === 'string') return user.associationId;
@@ -32,17 +32,16 @@ const initialState: AuthState = {
   accessToken: stored.accessToken,
   refreshToken: stored.refreshToken,
   associationId: resolveAssociationId(stored.user),
+  subscriptionStatus: (stored.user?.subscriptionStatus as SubscriptionStatus) || 'not_applicable',
   isLoading: false,
   isAuthenticated: !!stored.accessToken,
   error: null,
 };
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 const persistAuth = (user: User, accessToken: string, refreshToken: string) => {
   localStorage.setItem('accessToken', accessToken);
   localStorage.setItem('refreshToken', refreshToken);
   localStorage.setItem('user', JSON.stringify(user));
-  // Also cache the resolved associationId separately for fast look-ups
   const aId = resolveAssociationId(user);
   if (aId) localStorage.setItem('associationId', aId);
   else localStorage.removeItem('associationId');
@@ -55,13 +54,12 @@ const clearAuth = () => {
   localStorage.removeItem('associationId');
 };
 
-// ── Thunks ───────────────────────────────────────────────────────────────────
 export const loginThunk = createAsyncThunk(
   'auth/login',
   async (credentials: { email: string; password: string }, { rejectWithValue }) => {
     try {
       const res = await authApi.login(credentials.email, credentials.password);
-      return res.data.data; // { user, accessToken, refreshToken }
+      return res.data.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Login failed');
     }
@@ -85,7 +83,7 @@ export const fetchMeThunk = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const res = await authApi.me();
-      return res.data.data; // User
+      return res.data.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch profile');
     }
@@ -93,10 +91,9 @@ export const fetchMeThunk = createAsyncThunk(
 );
 
 export const logoutThunk = createAsyncThunk('auth/logout', async () => {
-  try { await authApi.logout(); } catch { /* ignore */ }
+  try { await authApi.logout(); } catch { }
 });
 
-// ── Slice ─────────────────────────────────────────────────────────────────────
 const authSlice = createSlice({
   name: 'auth',
   initialState,
@@ -113,13 +110,19 @@ const authSlice = createSlice({
       state.refreshToken = null;
       state.associationId = null;
       state.isAuthenticated = false;
+      state.subscriptionStatus = 'not_applicable';
       state.error = null;
       clearAuth();
     },
     clearError: (state) => { state.error = null; },
+    subscriptionExpired: (state) => {
+      state.subscriptionStatus = 'expired';
+    },
+    setSubscriptionStatus: (state, action: PayloadAction<SubscriptionStatus>) => {
+      state.subscriptionStatus = action.payload;
+    },
   },
   extraReducers: (builder) => {
-    // ── Login ────────────────────────────────────────────────────────────────
     builder
       .addCase(loginThunk.pending, (state) => { state.isLoading = true; state.error = null; })
       .addCase(loginThunk.fulfilled, (state, action) => {
@@ -130,6 +133,7 @@ const authSlice = createSlice({
         state.refreshToken = refreshToken;
         state.associationId = resolveAssociationId(user);
         state.isAuthenticated = true;
+        state.subscriptionStatus = user.subscriptionStatus || 'not_applicable';
         persistAuth(user, accessToken, refreshToken);
       })
       .addCase(loginThunk.rejected, (state, action) => {
@@ -137,7 +141,6 @@ const authSlice = createSlice({
         state.error = action.payload as string;
       });
 
-    // ── Register ─────────────────────────────────────────────────────────────
     builder
       .addCase(registerThunk.pending, (state) => { state.isLoading = true; state.error = null; })
       .addCase(registerThunk.fulfilled, (state, action) => {
@@ -148,6 +151,7 @@ const authSlice = createSlice({
         state.refreshToken = refreshToken;
         state.associationId = resolveAssociationId(user);
         state.isAuthenticated = true;
+        state.subscriptionStatus = user.subscriptionStatus || 'not_applicable';
         persistAuth(user, accessToken, refreshToken);
       })
       .addCase(registerThunk.rejected, (state, action) => {
@@ -155,18 +159,17 @@ const authSlice = createSlice({
         state.error = action.payload as string;
       });
 
-    // ── Fetch Me ──────────────────────────────────────────────────────────────
     builder
       .addCase(fetchMeThunk.fulfilled, (state, action) => {
         state.user = action.payload;
         state.associationId = resolveAssociationId(action.payload);
+        state.subscriptionStatus = action.payload.subscriptionStatus || 'not_applicable';
         localStorage.setItem('user', JSON.stringify(action.payload));
         const aId = resolveAssociationId(action.payload);
         if (aId) localStorage.setItem('associationId', aId);
         else localStorage.removeItem('associationId');
       });
 
-    // ── Logout ────────────────────────────────────────────────────────────────
     builder
       .addCase(logoutThunk.fulfilled, (state) => {
         state.user = null;
@@ -174,10 +177,11 @@ const authSlice = createSlice({
         state.refreshToken = null;
         state.associationId = null;
         state.isAuthenticated = false;
+        state.subscriptionStatus = 'not_applicable';
         clearAuth();
       });
   },
 });
 
-export const { setTokens, logout, clearError } = authSlice.actions;
+export const { setTokens, logout, clearError, subscriptionExpired, setSubscriptionStatus } = authSlice.actions;
 export default authSlice.reducer;

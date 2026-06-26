@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Trophy, Users, Zap, Calendar, BarChart2, Shield, TrendingUp, Activity } from 'lucide-react';
+import { Trophy, Users, Shield, Activity } from 'lucide-react';
 import { RootState } from '../../store';
-import { dashboardApi, tournamentApi } from '../../services/api';
+// Imported dashboardApi to fix the undefined api errors
+import { tournamentApi, dashboardApi } from '../../services/api'; 
 import { Tournament } from '../../types';
 import { StatCard, Card, Badge, Skeleton, EmptyState, Button } from '../../components/ui';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
+import { AdminDashboardStats } from '../admin/AdminDashboardStats';
 
 const statusColor: Record<string, 'green' | 'blue' | 'yellow' | 'red' | 'gray'> = {
   ongoing: 'green', registration_open: 'blue', auction_active: 'yellow',
@@ -23,28 +25,13 @@ const statusLabel: Record<string, string> = {
 
 // ======================== Super Admin Dashboard ========================
 const SuperAdminDashboard: React.FC = () => {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    dashboardApi.getSuperAdmin()
-      .then((r) => setStats(r.data.data))
-      .catch(() => toast.error('Failed to load dashboard'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <div className="grid grid-cols-2 md:grid-cols-3 gap-4"><Skeleton className="h-28" count={6} /></div>;
-
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <StatCard label="Total Users" value={stats?.totalUsers ?? '-'} icon={<Users className="w-5 h-5" />} color="volt" />
-        <StatCard label="Associations" value={stats?.totalAssociations ?? '-'} icon={<Shield className="w-5 h-5" />} color="ice" />
-        <StatCard label="Tournaments" value={stats?.totalTournaments ?? '-'} icon={<Trophy className="w-5 h-5" />} color="field" />
-        <StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="gold" />
-        <StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ember" />
-        <StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="volt" />
+    <div className="space-y-6 animate-fade-in">
+      <div>
+        <p className="section-title mb-1">Platform Overview</p>
+        <h1 className="font-display font-black text-white text-3xl uppercase">Dashboard</h1>
       </div>
+      <AdminDashboardStats />
     </div>
   );
 };

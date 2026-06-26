@@ -1071,27 +1071,34 @@ export const FixturesPage: React.FC = () => {
       stage: filterStage || undefined,
       page, limit: 40,
     }).then((r: any) => {
-      setMatches(r.data.data);
-      setTotal(r.data.total);
-    }).catch(() => {}).finally(() => setLoading(false));
+      // Force it to stay an array even if backend returns null or an object
+      setMatches(Array.isArray(r.data.data) ? r.data.data : []);
+      setTotal(r.data.total || 0);
+    }).catch(() => {
+      setMatches([]); // Safely reset on error
+    }).finally(() => setLoading(false));
   }, [selectedTournament, filterStatus, filterStage, page]);
 
   const loadAll = useCallback(() => {
     if (!selectedTournament) { setAllMatches([]); return; }
     fixtureApi.listByTournament(selectedTournament, { limit: 500 })
-      .then((r: any) => setAllMatches(r.data.data || []))
+      .then((r: any) => {
+        setAllMatches(Array.isArray(r.data.data) ? r.data.data : []);
+      })
       .catch(() => setAllMatches([]));
   }, [selectedTournament]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadAll(); }, [loadAll]);
 
-  const grouped = matches.reduce<Record<string, Match[]>>((acc, m) => {
-    const day = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
-    if (!acc[day]) acc[day] = [];
-    acc[day].push(m);
-    return acc;
-  }, {});
+  const grouped = Array.isArray(matches) 
+    ? matches.reduce<Record<string, Match[]>>((acc, m) => {
+        const day = format(new Date(m.scheduledAt), 'yyyy-MM-dd');
+        if (!acc[day]) acc[day] = [];
+        acc[day].push(m);
+        return acc;
+      }, {})
+    : {};
 
   return (
     <div className="space-y-6 animate-fade-in">

@@ -10,6 +10,7 @@ import { LoginPage, RegisterPage } from './pages/auth/AuthPages';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { TournamentsPage, TournamentDetailPage, TournamentEditPage } from './pages/tournaments/TournamentsPage';
 import { LandingPage } from './pages/landing/LandingPage';
+import { ContactPricingPage } from './pages/landing/ContactPricingPage';
 import { PublicTournamentDetailPage } from './pages/landing/TournamentDetailPage';
 import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
@@ -21,6 +22,10 @@ import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
 import { Search, ArrowUp, ArrowDown } from 'lucide-react';
 import { auctionApi } from './services/api';
+import { EnquiriesPage } from './pages/admin/EnquiriesPage';
+import { SubscriptionManagementPage } from './pages/admin/SubscriptionManagementPage';
+import { PricingConfigPage } from './pages/admin/PricingConfigPage';
+import { SubscriptionExpiredPage } from './pages/subscription/SubscriptionExpiredPage';
 
 // ======================== Protected Route ========================
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({ children, roles }) => {
@@ -91,11 +96,12 @@ const AppRouter: React.FC = () => {
         <Routes>
           {/* ─── Landing page (public, no auth) ─── */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/contact-pricing" element={<ContactPricingPage />} />
+          <Route path="/tournaments" element={<PublicTournamentsListPage />} />
           <Route path="/tournaments/:slug" element={<PublicTournamentDetailPage />} />
 
           {/* ─── Fully public routes (no auth required) ─── */}
           <Route path="/login" element={<AuthGuard><LoginPage /></AuthGuard>} />
-          <Route path="/register" element={<AuthGuard><RegisterPage /></AuthGuard>} />
           <Route path="/register/:slug" element={<PublicRegistrationPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -139,6 +145,10 @@ const AppRouter: React.FC = () => {
 
             <Route path="associations" element={<ProtectedRoute roles={['super_admin']}><AssociationsPage /></ProtectedRoute>} />
             <Route path="users" element={<ProtectedRoute roles={['super_admin']}><UsersPage /></ProtectedRoute>} />
+            <Route path="enquiries" element={<ProtectedRoute roles={['super_admin']}><EnquiriesPage /></ProtectedRoute>} />
+            <Route path="subscriptions" element={<ProtectedRoute roles={['super_admin']}><SubscriptionManagementPage /></ProtectedRoute>} />
+            <Route path="pricing" element={<ProtectedRoute roles={['super_admin']}><PricingConfigPage /></ProtectedRoute>} />
+            <Route path="subscription-expired" element={<SubscriptionExpiredPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
@@ -565,6 +575,51 @@ const UsersPage: React.FC = () => {
           </table>
         </div>
       }
+    </div>
+  );
+};
+
+const PublicTournamentsListPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [tournaments, setTournaments] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  useEffect(() => {
+    import('./services/api').then(({ tournamentApi }) => {
+      tournamentApi.listPublic()
+        .then((r: any) => setTournaments(r.data.data || []))
+        .finally(() => setLoading(false));
+    });
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-pitch-900 text-white">
+      <nav className="bg-pitch-800 border-b border-white/5 px-6 h-14 flex items-center justify-between">
+        <button onClick={() => navigate('/')} className="text-slate-400 hover:text-white text-sm transition-colors">← Back</button>
+        <span className="font-display font-bold text-white">Open Tournaments</span>
+        <div />
+      </nav>
+      <div className="max-w-5xl mx-auto px-6 py-10">
+        <h1 className="text-2xl font-display font-black text-white mb-6">Browse Tournaments</h1>
+        {loading ? (
+          <div className="grid md:grid-cols-2 gap-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-36 bg-pitch-800/60 rounded-2xl animate-pulse" />)}</div>
+        ) : tournaments.length === 0 ? (
+          <div className="text-center py-16 text-slate-500">No open tournaments at the moment.</div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {tournaments.map((t: any) => (
+              <div key={t._id} onClick={() => navigate(`/tournaments/${t.slug}`)} className="bg-pitch-800/60 border border-white/10 rounded-2xl p-5 cursor-pointer hover:border-volt-400/30 transition-colors">
+                <h3 className="font-bold text-white text-base">{t.name}</h3>
+                <p className="text-sm text-slate-400 mt-1">{t.venue || 'Venue TBD'}</p>
+                <div className="flex items-center gap-3 mt-3">
+                  <span className="text-xs text-slate-500">{t.maxTeams} teams max</span>
+                  {t.entryFee && <span className="text-xs text-volt-400">₹{t.entryFee} entry</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { store } from '../store';
-import { logout, setTokens } from '../store/slices/authSlice';
+import { logout, setTokens, subscriptionExpired } from '../store/slices/authSlice';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -25,8 +25,19 @@ api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+
+    // New Subscription Expiration Interceptor Check
+    if (error.response?.status === 403) {
+      const data = error.response.data as any;
+      if (data?.subscriptionExpired === true) {
+        store.dispatch(subscriptionExpired());
+        return Promise.reject(error);
+      }
+    }
+
     if (error.response?.status !== 401 || originalRequest._retry) return Promise.reject(error);
     originalRequest._retry = true;
+
     if (!refreshPromise) {
       refreshPromise = (async (): Promise<string> => {
         try {
@@ -45,6 +56,7 @@ api.interceptors.response.use(
         }
       })();
     }
+
     try {
       const newToken = await refreshPromise;
       originalRequest.headers = originalRequest.headers ?? {};
@@ -90,12 +102,57 @@ export const authApi = {
   },
 };
 
+// ===================== Enquiry API (New) =====================
+export const enquiryApi = {
+  submit: (data: {
+    name: string;
+    email: string;
+    phone?: string;
+    organisation?: string;
+    portalType: 'tournament' | 'auction';
+    message: string;
+  }) => api.post('/enquiries', data),
+  list: (params?: { status?: string; portalType?: string; page?: number; limit?: number }) =>
+    api.get('/enquiries', { params }),
+  getById: (id: string) => api.get(`/enquiries/${id}`),
+  update: (id: string, data: { status?: string; adminNotes?: string }) =>
+    api.patch(`/enquiries/${id}`, data),
+  convert: (id: string, data: Record<string, unknown>) =>
+    api.post(`/enquiries/${id}/convert`, data),
+};
+
+// ===================== Pricing API (New) =====================
+export const pricingApi = {
+  listPublic: () => api.get('/pricing/public'),
+  listAll: () => api.get('/pricing'),
+  upsert: (portalType: string, cycle: string, data: { amount: number; description?: string; isActive?: boolean }) =>
+    api.put(`/pricing/${portalType}/${cycle}`, data),
+};
+
+// ===================== Subscription API (New) =====================
+export const subscriptionApi = {
+  list: (params?: { page?: number; limit?: number }) => api.get('/subscriptions', { params }),
+  getById: (id: string) => api.get(`/subscriptions/${id}`),
+  markPaid: (id: string, data: { periodIndex: number; paymentDate: string; paymentReference?: string; notes?: string }) =>
+    api.post(`/subscriptions/${id}/mark-paid`, data),
+  addPeriod: (id: string) => api.post(`/subscriptions/${id}/add-period`),
+  update: (id: string, data: { cycle?: string; notes?: string }) =>
+    api.patch(`/subscriptions/${id}`, data),
+};
+
+// ===================== Admin API (New) =====================
+export const adminApi = {
+  stats: () => api.get('/admin/stats'),
+};
+
 // ===================== Association API =====================
 export const associationApi = {
   list: (params?: Record<string, unknown>) => api.get('/associations', { params }),
   create: (data: Record<string, unknown>) => api.post('/associations', data),
   getManagers: () => api.get('/associations/managers/list'),
+  listManagers: () => api.get('/associations/managers/list'), // Kept alias from new file
   getMine: () => api.get('/associations/mine'),
+  mine: () => api.get('/associations/mine'), // Kept alias from new file
   getById: (id: string) => api.get(`/associations/${id}`),
   update: (id: string, data: Record<string, unknown>) => api.patch(`/associations/${id}`, data),
   uploadLogo: (id: string, file: File) => {
@@ -115,7 +172,7 @@ export const tournamentApi = {
   listPublic: (params?: Record<string, unknown>) => api.get('/tournaments/public', { params }),
   getById: (id: string) => api.get(`/tournaments/${id}`),
   getBySlug: (slug: string) => api.get(`/tournaments/slug/${slug}`),
-  /** Full public tournament page data (no auth). Returns overview + matches + standings + stats */
+  getPublicBySlug: (slug: string) => api.get(`/tournaments/public/${slug}`),
   getPublicPage: (slug: string) => api.get(`/tournaments/public/${slug}`),
   update: (id: string, data: Record<string, unknown>) => api.patch(`/tournaments/${id}`, data),
   updateStatus: (id: string, status: string) => api.patch(`/tournaments/${id}/status`, { status }),
@@ -137,12 +194,13 @@ export const tournamentApi = {
     api.post(`/tournaments/${id}/register-team-inhand`, data),
   approveRegistration: (tournamentId: string, regId: string) =>
     api.patch(`/tournaments/${tournamentId}/registrations/${regId}/approve`),
-  rejectRegistration: (tournamentId: string, regId: string) =>
-    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/reject`),
-  markPaymentReceived: (tournamentId: string, regId: string, reference?: string) =>
-    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/payment`, { reference }),
-  closeRegistration: (id: string) =>
-    api.post(`/tournaments/${id}/close-registration`),
+  rejectRegistration: (tournamentId: string, regId: string, reason?: string) =>
+    api.patch(`/tournaments/${tournamentId}/registrations/${regId}/reject`, { reason }),
+  markPaymentReceived: (tournamentId: string, regId: string, data?: any) => {
+    const payload = typeof data === 'string' ? { reference: data } : data;
+    return api.patch(`/tournaments/${tournamentId}/registrations/${regId}/payment`, payload);
+  },
+  closeRegistration: (id: string) => api.post(`/tournaments/${id}/close-registration`),
 };
 
 // ===================== Player API =====================
@@ -152,8 +210,11 @@ export const playerApi = {
     return api.post('/players', { ...data, associationId: data.associationId || associationId });
   },
   registerViaQR: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data),
+  qrRegister: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data), // Alias compatibility
   listByTournament: (tournamentId: string, params?: Record<string, unknown>) =>
     api.get(`/players/tournament/${tournamentId}`, { params }),
+  list: (tournamentId: string, params?: Record<string, unknown>) =>
+    api.get(`/players/tournament/${tournamentId}`, { params }), // Alias compatibility
   getEligible: (tournamentId: string) => api.get(`/players/tournament/${tournamentId}/eligible`),
   getById: (id: string) => api.get(`/players/${id}`),
   update: (id: string, data: Record<string, unknown>) => api.patch(`/players/${id}`, data),
@@ -164,8 +225,11 @@ export const playerApi = {
   },
   updateEligibility: (id: string, eligibility: string) =>
     api.patch(`/players/${id}/eligibility`, { eligibility }),
+  updateRegistrationStatus: (id: string, registrationStatus: string) =>
+    api.patch(`/players/${id}/registration-status`, { registrationStatus }),
   delete: (id: string) => api.delete(`/players/${id}`),
   verifyByRegNumber: (regNumber: string) => api.get(`/players/verify/${regNumber}`),
+  verifyByNumber: (registrationNumber: string) => api.get(`/players/verify/${registrationNumber}`), // Alias compatibility
 };
 
 // ===================== Auction API =====================
@@ -186,52 +250,45 @@ export const auctionApi = {
   skip: (id: string, reason?: string) => api.post(`/auctions/${id}/skip`, { reason }),
   end: (id: string) => api.post(`/auctions/${id}/end`),
   withdraw: (id: string, playerId: string) => api.post(`/auctions/${id}/withdraw/${playerId}`),
+  updateConfig: (id: string, data: Record<string, unknown>) => api.patch(`/auctions/${id}/config`, data),
+  addPlayers: (id: string, playerIds: string[]) => api.post(`/auctions/${id}/players`, { playerIds }),
+  setupManagers: (id: string, managers: unknown[]) => api.post(`/auctions/${id}/managers`, { managers }),
+  convertToTournament: (id: string, data: { paymentReference?: string }) =>
+    api.post(`/auctions/${id}/convert-to-tournament`, data),
 };
 
 // ===================== Fixture API =====================
 export const fixtureApi = {
   listByTournament: (tournamentId: string, params?: Record<string, unknown>) =>
     api.get(`/fixtures/tournament/${tournamentId}`, { params }),
+  list: (tournamentId: string, params?: Record<string, unknown>) =>
+    api.get(`/fixtures/tournament/${tournamentId}`, { params }), // Alias compatibility
   getStandings: (tournamentId: string, groupId?: string) =>
     api.get(`/fixtures/tournament/${tournamentId}/standings`, { params: { groupId } }),
-  /** Full bracket/stage overview for a tournament */
   getOverview: (tournamentId: string) => api.get(`/fixtures/tournament/${tournamentId}/overview`),
   generateGroupStage: (data: Record<string, unknown>) => api.post('/fixtures/generate/group-stage', data),
   generateLeague: (data: Record<string, unknown>) => api.post('/fixtures/generate/league', data),
-  /**
-   * Generate knockout fixtures.
-   * Pass `teamIds` for direct pairing, or `crossPairings` for group cross-bracket (e.g. A1 vs B2).
-   */
   generateKnockout: (data: Record<string, unknown>) => api.post('/fixtures/generate/knockout', data),
-  /**
-   * Generate TBD (To Be Determined) knockout placeholders.
-   * slots: [{ homeSlotDesc, awaySlotDesc, homeGroupId?, homeRank?, awayGroupId?, awayRank? }]
-   */
   generateTBD: (data: Record<string, unknown>) => api.post('/fixtures/generate/tbd', data),
-  /** Resolve TBD placeholders after group stage is complete */
   resolveTBD: (tournamentId: string, stage?: string) => api.post(`/fixtures/tournament/${tournamentId}/resolve-tbd`, { stage }),
   updateResult: (id: string, data: Record<string, unknown>) => api.patch(`/fixtures/${id}/result`, data),
   addEvent: (matchId: string, event: Record<string, unknown>) =>
     api.post(`/fixtures/${matchId}/events`, event),
-
   editEvent: (matchId: string, eventId: string, patch: Record<string, unknown>) =>
     api.patch(`/fixtures/${matchId}/events/${eventId}`, patch),
-
   deleteEvent: (matchId: string, eventId: string) =>
     api.delete(`/fixtures/${matchId}/events/${eventId}`),
-
   completeMatch: (matchId: string, data: Record<string, unknown>) =>
     api.patch(`/fixtures/${matchId}/complete`, data),
-
+  complete: (id: string, data: Record<string, unknown>) => // Alias compatibility
+    api.patch(`/fixtures/${id}/complete`, data),
   setLive: (id: string) => api.patch(`/fixtures/${id}/live`),
-  reschedule: (id: string, newDate: string, reason?: string) =>
-    api.patch(`/fixtures/${id}/reschedule`, { newDate, reason }),
-  /**
-   * Get all registered players for both teams in a match.
-   * Returns { homeTeamId, awayTeamId, homePlayers[], awayPlayers[] }
-   * Used in the result/event entry modal so admins pick real players.
-   */
+  reschedule: (id: string, dataOrDate: any, reason?: string) => {
+    const payload = typeof dataOrDate === 'string' ? { newDate: dataOrDate, reason } : dataOrDate;
+    return api.patch(`/fixtures/${id}/reschedule`, payload);
+  },
   getMatchPlayers: (matchId: string) => api.get(`/fixtures/${matchId}/players`),
+  getPlayers: (id: string) => api.get(`/fixtures/${id}/players`), // Alias compatibility
 };
 
 // ===================== Stats API =====================
@@ -247,7 +304,7 @@ export const statsApi = {
   getTeamStats: (teamId: string) => api.get(`/stats/team/${teamId}`),
 };
 
-// ===================== Team API =====================
+// ===================== Team API (Restored) =====================
 export const teamApi = {
   create: (data: Record<string, unknown>) => {
     const associationId = getAssociationId();
@@ -270,7 +327,7 @@ export const teamApi = {
   },
 };
 
-// ===================== Dashboard API =====================
+// ===================== Dashboard API (Restored) =====================
 export const dashboardApi = {
   getSuperAdmin: () => api.get('/dashboard/super-admin'),
   getAssociation: () => api.get('/dashboard/association'),
@@ -285,7 +342,7 @@ export const notificationApi = {
   markAllRead: () => api.patch('/notifications/read-all'),
 };
 
-// ===================== User API (super admin) =====================
+// ===================== User API (super admin - Restored) =====================
 export const userApi = {
   list: (params?: Record<string, unknown>) => api.get('/users', { params }),
   toggleActive: (id: string) => api.patch(`/users/${id}/toggle`),

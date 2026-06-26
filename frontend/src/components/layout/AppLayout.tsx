@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { NavLink, useNavigate, Outlet } from 'react-router-dom';
+import { NavLink, useNavigate, Outlet, Navigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { clsx } from 'clsx';
 import {
   LayoutDashboard, Trophy, Users, Calendar,
   BarChart2, Settings, LogOut, Bell, Menu, X, Shield,
-  Building2, User, ChevronRight, Zap, ChevronLeft, ChevronDown,
-  ExternalLink,
+  Building2, User, ChevronRight, Zap, ChevronLeft,
+  ExternalLink, MessageSquare, CreditCard, Tag,
 } from 'lucide-react';
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
@@ -16,32 +16,81 @@ import { Avatar } from '../ui';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
 import { notificationApi } from '../../services/api';
+import { SubscriptionExpiredPage } from '../../pages/subscription/SubscriptionExpiredPage';
 
 interface NavItem {
   label: string;
   path: string;
   icon: React.ReactNode;
   roles?: string[];
+  portalTypes?: string[];
   badge?: number;
 }
 
-const ALL_NAV: NavItem[] = [
-  { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
-  { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" />, roles: ['association'] },
-  { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" />, roles: ['association', 'manager'] },
-  { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" />, roles: ['association', 'manager'] },
-  { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
-  { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" />, roles: ['association', 'manager', 'player'] },
-  { label: 'Associations', path: '/app/associations', icon: <Building2 className="w-4 h-4" />, roles: ['super_admin'] },
-  { label: 'Users', path: '/app/users', icon: <User className="w-4 h-4" />, roles: ['super_admin'] },
-  { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
-];
+const buildNav = (role: string | undefined, portalType: string | undefined): NavItem[] => {
+  if (role === 'super_admin') {
+    return [
+      { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { label: 'Enquiries', path: '/app/enquiries', icon: <MessageSquare className="w-4 h-4" /> },
+      { label: 'Associations', path: '/app/associations', icon: <Building2 className="w-4 h-4" /> },
+      { label: 'Subscriptions', path: '/app/subscriptions', icon: <CreditCard className="w-4 h-4" /> },
+      { label: 'Pricing Config', path: '/app/pricing', icon: <Tag className="w-4 h-4" /> },
+      { label: 'Users', path: '/app/users', icon: <User className="w-4 h-4" /> },
+      { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
+    ];
+  }
+
+  if (role === 'manager') {
+    return [
+      { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
+      { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
+      { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
+      { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" /> },
+      { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
+    ];
+  }
+
+  if (role === 'association') {
+    const items: NavItem[] = [
+      { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    ];
+
+    const isTournament = !portalType || portalType === 'tournament_only' || portalType === 'auction_tournament';
+    const isAuction = portalType === 'auction_only' || portalType === 'auction_tournament';
+
+    if (isTournament) {
+      items.push({ label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" /> });
+    }
+    if (isAuction) {
+      items.push({ label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" /> });
+    }
+    items.push(
+      { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
+      { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" /> },
+    );
+    if (isTournament) {
+      items.push(
+        { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
+        { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
+      );
+    }
+    items.push({ label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> });
+    return items;
+  }
+
+  return [
+    { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
+    { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
+    { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
+  ];
+};
 
 export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { user, accessToken } = useSelector((s: RootState) => s.auth);
+  const { user, accessToken, subscriptionStatus } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const dispatch = useDispatch<AppDispatch>();
@@ -56,9 +105,18 @@ export const AppLayout: React.FC = () => {
       .catch(() => {});
   }, [accessToken]);
 
-  const navItems = ALL_NAV.filter(
-    (item) => !item.roles || (user?.role && item.roles.includes(user.role))
-  );
+  const isNonAdmin = user?.role !== 'super_admin';
+  const isExpired = subscriptionStatus === 'expired' && isNonAdmin;
+
+  if (isExpired) {
+    return <SubscriptionExpiredPage />;
+  }
+
+  const portalType = typeof user?.associationId === 'object'
+    ? (user?.associationId as any)?.portalType
+    : undefined;
+
+  const navItems = buildNav(user?.role, portalType);
 
   const handleLogout = async () => {
     await dispatch(logoutThunk());
@@ -116,10 +174,7 @@ export const AppLayout: React.FC = () => {
           <div className="flex items-center gap-2 mt-1.5">
             <span className="text-[10px] text-slate-500 capitalize">{activeTournament.status?.replace(/_/g, ' ')}</span>
             <button
-              onClick={() => {
-                dispatch(clearActiveTournament());
-                toast.success('Tournament context cleared');
-              }}
+              onClick={() => { dispatch(clearActiveTournament()); toast.success('Tournament context cleared'); }}
               className="text-[10px] text-ember-400 hover:underline ml-auto"
             >
               Clear
@@ -166,11 +221,7 @@ export const AppLayout: React.FC = () => {
       <div className={clsx('py-4 border-t border-white/5', collapsed && !forMobile ? 'px-2' : 'px-3')}>
         {collapsed && !forMobile ? (
           <>
-            <div
-              className="flex justify-center py-2 cursor-pointer"
-              onClick={() => navigate('/app/settings')}
-              title={`${user?.firstName} ${user?.lastName}`}
-            >
+            <div className="flex justify-center py-2 cursor-pointer" onClick={() => navigate('/app/settings')} title={`${user?.firstName} ${user?.lastName}`}>
               <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
             </div>
             <button

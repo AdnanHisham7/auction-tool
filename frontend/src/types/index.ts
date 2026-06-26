@@ -1,4 +1,10 @@
+// ==========================================
+// 1. Core Auth & User Types
+// ==========================================
+
 export type UserRole = 'super_admin' | 'association' | 'manager' | 'player' | 'scorer';
+export type SubscriptionStatus = 'active' | 'expired' | 'not_applicable';
+export type PortalType = 'tournament_only' | 'auction_only' | 'auction_tournament';
 
 export interface User {
   _id: string;
@@ -12,7 +18,12 @@ export interface User {
   phone?: string;
   lastLogin?: string;
   createdAt: string;
+  subscriptionStatus?: SubscriptionStatus; // Added in new
 }
+
+// ==========================================
+// 2. Association & Subscription Management
+// ==========================================
 
 export interface Association {
   _id: string;
@@ -24,9 +35,89 @@ export interface Association {
   state?: string;
   city?: string;
   contactEmail: string;
+  contactPhone?: string; // Added in new
   isVerified: boolean;
+  isActive: boolean; // Added in new
+  portalType: PortalType; // Added in new
+  subscriptionId?: string; // Added in new
+  registrationFee?: number; // Added in new
+  registrationPaymentRef?: string; // Added in new
+  onboardedBy?: string; // Added in new
   createdAt: string;
 }
+
+export interface Enquiry {
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  organisation?: string;
+  portalType: 'tournament' | 'auction';
+  message: string;
+  status: 'new' | 'reviewed' | 'converted' | 'rejected';
+  convertedAssociationId?: string;
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PricingConfig {
+  _id: string;
+  portalType: string;
+  cycle: 'monthly' | 'yearly';
+  amount: number;
+  currency: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface SubscriptionPeriod {
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+  paymentStatus: 'paid' | 'unpaid' | 'overdue';
+  paymentDate?: string;
+  paymentReference?: string;
+  notes?: string;
+}
+
+export interface Subscription {
+  _id: string;
+  associationId: string | Association;
+  portalType: PortalType;
+  cycle: 'monthly' | 'yearly';
+  status: 'active' | 'expired' | 'cancelled';
+  startDate: string;
+  periods: SubscriptionPeriod[];
+  createdBy: string;
+  subscriptionStatus: 'active' | 'expired' | 'not_applicable';
+  createdAt: string;
+}
+
+export interface AdminStats {
+  totalRevenue: number;
+  revenueThisMonth: number;
+  revenueThisYear: number;
+  totalAssociations: number;
+  associationsByPortalType: {
+    tournament_only: number;
+    auction_only: number;
+    auction_tournament: number;
+  };
+  activeSubscriptions: number;
+  expiredSubscriptions: number;
+  newEnquiries: number;
+  recentPayments: Array<{
+    association: string;
+    amount: number;
+    date: string;
+    cycle: string;
+  }>;
+}
+
+// ==========================================
+// 3. Tournament & Registration Types
+// ==========================================
 
 export type TournamentStatus =
   | 'draft' | 'registration_open' | 'registration_closed'
@@ -78,22 +169,52 @@ export interface Tournament {
   settings: {
     publicRegistration: boolean;
     showStandings: boolean;
-    showStats: boolean;
+    showStats?: boolean; // Maintained from old configuration
+    allowInHandPayment: boolean; // Added in new
+    requirePaymentBeforeApproval: boolean; // Added in new
   };
-  auctionId?: string;
+  auctionId?: string; // Maintained from old configuration
+  teamRegistrations?: TeamRegistration[]; // Added in new
+  convertedTournamentId?: string; // Added in new
   createdAt: string;
 }
 
-export type PlayerPosition =
-  | 'GK' | 'CB' | 'RB' | 'LB' | 'RWB' | 'LWB'
-  | 'DMF' | 'CMF' | 'AMF' | 'RMF' | 'LMF'
-  | 'CF' | 'SS' | 'RWF' | 'LWF';
+export interface TeamRegistration {
+  _id: string;
+  managerId: string;
+  teamId?: string;
+  teamName: string;
+  managerName: string;
+  managerEmail: string;
+  managerPhone?: string;
+  paymentMethod: 'online' | 'in_hand';
+  paymentStatus: 'pending' | 'paid' | 'failed';
+  paymentReference?: string;
+  paymentAmount: number;
+  approvedAt?: string;
+  approvedBy?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
+  createdAt: string;
+}
 
-export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'icon' | 'emerging';
+// ==========================================
+// 4. Team & Player Engine
+// ==========================================
+
+// Position variants upgraded to match the new definitions
+export type PlayerPosition = 'goalkeeper' | 'defender' | 'midfielder' | 'forward' | 'all_rounder';
+
+// Categories upgraded to match the new definitions
+export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'uncategorized';
+
+export type PlayerRegistrationStatus = 'approved' | 'pending' | 'rejected';
 export type AuctionEligibility = 'eligible' | 'ineligible' | 'sold' | 'unsold' | 'withdrawn';
 
 export interface Player {
   _id: string;
+  tournamentId: string;
+  associationId: string; // Added in new
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -113,12 +234,23 @@ export interface Player {
     physical?: number;
     overall: number;
   };
-  auctionEligibility: AuctionEligibility;
-  teamId?: string | Team;
-  soldPrice?: number;
+  auctionEligibility: AuctionEligibility; // Combines variants smoothly
+  teamId?: string | Team; // Union pattern maintained from old configuration
+  soldPrice?: number; // Maintained from old configuration
   registrationNumber: string;
-  tournamentId: string;
-  bio?: string;
+  bio?: string; // Maintained from old configuration
+  qrRegistered: boolean; // Added in new
+  registrationStatus: PlayerRegistrationStatus; // Added in new
+  matchStats: { // Advanced match metrics from new configuration
+    goals: number;
+    assists: number;
+    ownGoals: number;
+    yellowCards: number;
+    redCards: number;
+    penaltyGoals: number;
+    penaltyMissed: number;
+    matchesPlayed: number;
+  };
   createdAt: string;
 }
 
@@ -149,6 +281,10 @@ export interface Team {
   };
   isConfirmed: boolean;
 }
+
+// ==========================================
+// 5. Match Engine Types (Restored from Old)
+// ==========================================
 
 export type MatchStatus = 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled' | 'walkover';
 export type FixtureStage = 'group_stage' | 'round_of_32' | 'round_of_16' | 'quarter_final' | 'semi_final' | 'third_place' | 'final' | 'league';
@@ -191,6 +327,10 @@ export interface MatchEvent {
   secondaryPlayerName?: string;
   timestamp: string;
 }
+
+// ==========================================
+// 6. Real-Time Auction Types (Restored from Old)
+// ==========================================
 
 export type AuctionStatus = 'pending' | 'active' | 'paused' | 'completed' | 'cancelled';
 
@@ -237,6 +377,10 @@ export interface Auction {
   startedAt?: string;
   completedAt?: string;
 }
+
+// ==========================================
+// 7. Standings, Performance Metrics & Utilities
+// ==========================================
 
 export interface StandingEntry {
   teamId: string;

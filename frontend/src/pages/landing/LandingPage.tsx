@@ -1,8 +1,26 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { Search, Trophy, Users, Calendar, ChevronRight, Filter, X, Globe, MapPin, Clock, Shield, Star, Zap, ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../store';
 import { api } from '../../services/api';
 import { format, isPast, differenceInDays } from 'date-fns';
+import { 
+  Search, 
+  Trophy, 
+  Users, 
+  Calendar, 
+  ChevronRight, 
+  Filter, 
+  X, 
+  Globe, 
+  MapPin, 
+  Clock, 
+  Shield, 
+  Star, 
+  Zap, 
+  ArrowRight,
+  Mail
+} from 'lucide-react';
 
 interface PublicTournament {
   _id: string;
@@ -162,6 +180,8 @@ const TournamentCard: React.FC<{ tournament: PublicTournament }> = ({ tournament
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { isAuthenticated } = useSelector((s: RootState) => s.auth);
+
   const [tournaments, setTournaments] = useState<PublicTournament[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -171,6 +191,12 @@ export const LandingPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [formatFilter, setFormatFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/app/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 350);
@@ -192,7 +218,7 @@ export const LandingPage: React.FC = () => {
       setTournaments(res.data.data || []);
       setTotal(res.data.pagination?.total || 0);
     } catch {
-      // silent
+      // silent catch
     } finally {
       setLoading(false);
     }
@@ -204,26 +230,29 @@ export const LandingPage: React.FC = () => {
   const totalPages = Math.ceil(total / 12);
   const hasFilters = statusFilter || formatFilter || debouncedSearch;
 
+  if (isAuthenticated) return null;
+
   return (
-    <div className="min-h-screen bg-[#080c12] text-white">
-      {/* Nav */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#080c12]/90 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 flex-shrink-0">
-            <div className="w-8 h-8 bg-[#c9f731] rounded-xl flex items-center justify-center">
-              <span className="font-black text-[#0d1117] text-sm">FP</span>
+    <div className="min-h-screen bg-pitch-900 text-white">
+      {/* Fixed Sticky Header Navigation */}
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-pitch-900/90 backdrop-blur-md border-b border-white/5">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-pitch-800">
+              <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
             </div>
-            <span className="font-black text-white text-lg tracking-tight hidden sm:block">FieldPulse</span>
+            <span className="font-display font-black text-lg tracking-tight">NOXPHERE</span>
           </div>
 
-          <div className="relative flex-1 max-w-md">
+          {/* Quick Search Field in Header */}
+          <div className="relative flex-1 max-w-sm hidden sm:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
             <input
               type="text"
               placeholder="Search tournaments..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-white/[0.05] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#c9f731]/40 focus:bg-white/[0.07] transition-all"
+              className="w-full pl-9 pr-4 py-1.5 bg-white/[0.05] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-volt-400/60 transition-all"
             />
             {search && (
               <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
@@ -232,31 +261,40 @@ export const LandingPage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-3 flex-shrink-0">
             <button
               onClick={() => setShowFilters(v => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition-all ${showFilters || hasFilters ? 'border-[#c9f731]/40 text-[#c9f731] bg-[#c9f731]/5' : 'border-white/[0.08] text-slate-400 hover:text-white'}`}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition-all ${showFilters || hasFilters ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
             >
               <Filter className="w-3.5 h-3.5" />
-              <span className="hidden sm:block">Filter</span>
+              <span className="hidden md:block">Filter</span>
             </button>
-            <Link to="/login" className="px-4 py-2 rounded-xl text-sm font-semibold bg-[#c9f731] text-[#0d1117] hover:bg-[#d4f74c] transition-colors">
+            <button
+              onClick={() => navigate('/login')}
+              className="text-sm text-slate-400 hover:text-white transition-colors px-3 py-2"
+            >
               Sign In
-            </Link>
+            </button>
+            <button
+              onClick={() => navigate('/contact-pricing')}
+              className="text-sm bg-volt-400 hover:bg-volt-300 text-pitch-900 font-semibold px-4 py-2 rounded-xl transition-colors"
+            >
+              Get Started
+            </button>
           </div>
         </div>
 
-        {/* Filter bar */}
+        {/* Slidedown Filters Toolbar Block */}
         {showFilters && (
-          <div className="border-t border-white/[0.06] bg-[#0d1117]/80 backdrop-blur-xl">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-3">
+          <div className="border-t border-white/5 bg-pitch-900/95 backdrop-blur-xl">
+            <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap gap-4 items-center">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500 font-medium">Status:</span>
                 {['', 'registration_open', 'ongoing', 'completed'].map(s => (
                   <button
                     key={s}
                     onClick={() => setStatusFilter(s)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${statusFilter === s ? 'border-[#c9f731]/40 text-[#c9f731] bg-[#c9f731]/5' : 'border-white/[0.08] text-slate-400 hover:text-white'}`}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${statusFilter === s ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
                   >
                     {s === '' ? 'All' : STATUS_CONFIG[s]?.label || s}
                   </button>
@@ -268,7 +306,7 @@ export const LandingPage: React.FC = () => {
                   <button
                     key={f}
                     onClick={() => setFormatFilter(f)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${formatFilter === f ? 'border-[#c9f731]/40 text-[#c9f731] bg-[#c9f731]/5' : 'border-white/[0.08] text-slate-400 hover:text-white'}`}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${formatFilter === f ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
                   >
                     {f === '' ? 'All' : FORMAT_LABELS[f]}
                   </button>
@@ -277,33 +315,31 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
         )}
-      </header>
+      </nav>
 
-      {/* Hero */}
-      <section className="relative py-20 px-4 sm:px-6 overflow-hidden">
+      {/* Hero Accent Section */}
+      <section className="pt-32 pb-16 px-6 text-center relative overflow-hidden">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#c9f731]/[0.03] rounded-full blur-3xl" />
-          <div className="absolute top-20 left-0 w-[400px] h-[400px] bg-blue-500/[0.03] rounded-full blur-3xl" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-volt-400/[0.03] rounded-full blur-3xl" />
         </div>
 
-        <div className="relative max-w-3xl mx-auto text-center space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#c9f731]/20 bg-[#c9f731]/5 text-[#c9f731] text-xs font-semibold">
-            <Zap className="w-3 h-3" />
+        <div className="max-w-3xl mx-auto space-y-6 relative z-10">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-volt-400/10 border border-volt-400/20 rounded-full text-volt-400 text-xs font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-volt-400 animate-pulse" />
             Live tournament platform
           </div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-tight tracking-tight">
-            Find Your Next
-            <br />
-            <span className="text-[#c9f731]">Tournament</span>
+          <h1 className="text-5xl md:text-6xl font-display font-black tracking-tight leading-none">
+            Find Your Next<br />
+            <span className="text-volt-400">Tournament</span>
           </h1>
-          <p className="text-slate-400 text-base sm:text-lg max-w-xl mx-auto leading-relaxed">
-            Browse open tournaments, register your team, and compete. Everything managed in one place.
+          <p className="text-lg text-slate-400 max-w-xl mx-auto leading-relaxed">
+            Browse open tournaments, register your team, and compete. Everything managed live in one place.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-6 pt-2">
             {[
-              { icon: Trophy, label: `${total} Tournaments` },
+              { icon: Trophy, label: `${total} Active Tournaments` },
               { icon: Globe, label: 'Multiple formats' },
-              { icon: Users, label: 'Team registration' },
+              { icon: Users, label: 'Instant team rosters' },
             ].map(({ icon: Icon, label }) => (
               <div key={label} className="flex items-center gap-2 text-slate-400 text-sm">
                 <Icon className="w-4 h-4 text-slate-600" />
@@ -314,8 +350,8 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Tournaments grid */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+      {/* Primary Infrastructure Grid Segment */}
+      <main className="max-w-7xl mx-auto px-6 pb-24">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="font-bold text-white text-lg">
@@ -328,7 +364,7 @@ export const LandingPage: React.FC = () => {
           {hasFilters && (
             <button
               onClick={() => { setSearch(''); setStatusFilter(''); setFormatFilter(''); }}
-              className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white border border-white/[0.08] px-3 py-1.5 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white border border-white/10 px-3 py-1.5 rounded-lg transition-colors"
             >
               <X className="w-3 h-3" />
               Clear filters
@@ -336,6 +372,7 @@ export const LandingPage: React.FC = () => {
           )}
         </div>
 
+        {/* Grid Engine Loader State vs Dynamic Display Card Loop */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -357,7 +394,7 @@ export const LandingPage: React.FC = () => {
           <div className="text-center py-24 space-y-4">
             <Trophy className="w-12 h-12 text-slate-700 mx-auto" />
             <p className="text-slate-400 font-medium">No tournaments found</p>
-            <p className="text-slate-600 text-sm">Try adjusting your filters or check back later</p>
+            <p className="text-slate-600 text-sm">Try adjusting your structural filters or parameters</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -365,13 +402,13 @@ export const LandingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Pagination */}
+        {/* Dynamic Navigational Pagination Controls bar */}
         {totalPages > 1 && (
-          <div className="flex justify-center gap-2 mt-10">
+          <div className="flex justify-center gap-2 mt-12">
             <button
               onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={page === 1}
-              className="px-4 py-2 rounded-xl text-sm border border-white/[0.08] text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="px-4 py-2 rounded-xl text-sm border border-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
             >
               Previous
             </button>
@@ -383,7 +420,7 @@ export const LandingPage: React.FC = () => {
                   <button
                     key={p}
                     onClick={() => setPage(p)}
-                    className={`w-9 h-9 rounded-xl text-sm border transition-all ${page === p ? 'border-[#c9f731]/40 bg-[#c9f731]/10 text-[#c9f731] font-bold' : 'border-white/[0.08] text-slate-400 hover:text-white'}`}
+                    className={`w-9 h-9 rounded-xl text-sm border transition-all ${page === p ? 'border-volt-400/40 bg-volt-400/10 text-volt-400 font-bold' : 'border-white/10 text-slate-400 hover:text-white'}`}
                   >
                     {p}
                   </button>
@@ -393,7 +430,7 @@ export const LandingPage: React.FC = () => {
             <button
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
               disabled={page === totalPages}
-              className="px-4 py-2 rounded-xl text-sm border border-white/[0.08] text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="px-4 py-2 rounded-xl text-sm border border-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
             >
               Next
             </button>
@@ -401,16 +438,15 @@ export const LandingPage: React.FC = () => {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-white/[0.06] py-8 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-[#c9f731] rounded-lg flex items-center justify-center">
-              <span className="font-black text-[#0d1117] text-xs">FP</span>
-            </div>
-            <span className="text-slate-500 text-sm">FieldPulse — Tournament Management</span>
+      <footer className="py-10 px-6 border-t border-white/5 bg-pitch-950">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+          <p className="text-sm text-slate-500">© {new Date().getFullYear()} Noxphere. All rights reserved.</p>
+          <div className="flex items-center gap-6">
+            <a href={`mailto:${import.meta.env.VITE_SUPPORT_EMAIL || 'support@fbsystem.in'}`} className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-300 transition-colors">
+              <Mail className="w-4 h-4" />
+              {import.meta.env.VITE_SUPPORT_EMAIL || 'support@fbsystem.in'}
+            </a>
           </div>
-          <p className="text-slate-600 text-xs">© {new Date().getFullYear()} FieldPulse. All rights reserved.</p>
         </div>
       </footer>
     </div>
