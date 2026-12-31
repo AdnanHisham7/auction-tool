@@ -138,15 +138,10 @@ export const StatsPage: React.FC = () => {
         </div>
       </div>
 
-      {!activeTournament ? (
+      {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="text-amber-400 text-sm">⚠️</span>
           <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to view stats.</p>
-        </div>
-      ) : (
-        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
-          <span className="text-volt-400 text-sm font-bold">📊</span>
-          <p className="text-sm text-volt-400">Showing stats for: <strong>{activeTournament.name}</strong></p>
         </div>
       )}
 

@@ -81,7 +81,7 @@ export const SettingsPage: React.FC = () => {
       await dispatch(fetchMeThunk());
       toast.success('Avatar updated!');
     } catch (err: any) {
-      toast.error('Failed to upload avatar');
+      toast.error('Image is too large to upload.');
     } finally {
       setUploadingAvatar(false);
     }

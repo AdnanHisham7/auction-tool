@@ -24,6 +24,7 @@ interface TournamentDetail {
   maxTeams: number;
   registeredTeams: number;
   entryFee: number;
+  prizePool?: number;
   currency: string;
   registrationConstraints: {
     minPlayersPerTeam: number;
@@ -128,17 +129,30 @@ const RegistrationModal: React.FC<{
         </div>
 
         <div className="p-5 space-y-5">
-          {/* Entry fee info */}
-          {tournament.entryFee > 0 && (
-            <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3 flex items-start gap-2">
-              <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-300 leading-relaxed">
-                <strong>Entry Fee: {tournament.currency === 'INR' ? '₹' : '$'}{tournament.entryFee.toLocaleString()}</strong>
-                <br />
-                Payment details will be shared upon registration approval. Include reference if already paid.
+          {/* Entry fee + Prize pool info */}
+          <div className="space-y-2">
+            {tournament.prizePool && tournament.prizePool > 0 ? (
+              <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl p-3 flex items-center gap-3">
+                <span className="text-xl">🏆</span>
+                <div>
+                  <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold">Total Prize Pool</p>
+                  <p className="text-lg font-black text-amber-400">
+                    {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
+            ) : null}
+            {tournament.entryFee > 0 && (
+              <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3 flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-300 leading-relaxed">
+                  <strong>Entry Fee: {tournament.currency === 'INR' ? '₹' : '$'}{tournament.entryFee.toLocaleString()}</strong>
+                  <br />
+                  Payment details will be shared upon registration approval. Include reference if already paid.
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Team info */}
           <div className="space-y-3">
@@ -443,6 +457,14 @@ export const PublicTournamentDetailPage: React.FC = () => {
                 ) : (
                   <p className="text-2xl font-black text-emerald-400">Free Entry</p>
                 )}
+                {tournament.prizePool && tournament.prizePool > 0 ? (
+                  <div className="mt-3 bg-amber-400/10 border border-amber-400/20 rounded-xl px-3 py-2.5">
+                    <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold">🏆 Prize Pool</p>
+                    <p className="text-2xl font-black text-amber-400 mt-0.5">
+                      {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
+                    </p>
+                  </div>
+                ) : null}
               </div>
 
               {/* Registration deadline */}

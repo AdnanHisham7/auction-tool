@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, useNavigate, Outlet, Navigate } from 'react-router-dom';
+import { NavLink, useNavigate, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { clsx } from 'clsx';
 import {
@@ -43,10 +43,10 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
   if (role === 'manager') {
     return [
       { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-      { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
+      { label: 'My Team', path: '/app/my-team', icon: <Shield className="w-4 h-4" /> },
+      { label: 'My Players', path: '/app/my-players', icon: <Users className="w-4 h-4" /> },
       { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
       { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
-      { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" /> },
       { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
     ];
   }
@@ -57,23 +57,30 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
     ];
 
     const isTournament = !portalType || portalType === 'tournament_only' || portalType === 'auction_tournament';
+    const isAuctionOnly = portalType === 'auction_only';
     const isAuction = portalType === 'auction_only' || portalType === 'auction_tournament';
 
     if (isTournament) {
       items.push({ label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" /> });
     }
     if (isAuction) {
+      // Standalone auction portal (no tournament context required)
+      items.push({ label: 'Auction Portals', path: '/app/auction-portals', icon: <Zap className="w-4 h-4" /> });
+    }
+    if (isTournament) {
+      // Tournament-context auctions (linked to a tournament)
       items.push({ label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" /> });
     }
-    items.push(
-      { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
-      { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" /> },
-    );
-    if (isTournament) {
+    if (!isAuctionOnly) {
       items.push(
+        { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
+        { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" /> },
         { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
         { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
       );
+    } else {
+      // Auction-only portal: still show players (for the auction pool)
+      items.push({ label: 'Player Pool', path: '/app/players', icon: <Users className="w-4 h-4" /> });
     }
     items.push({ label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> });
     return items;
@@ -95,6 +102,7 @@ export const AppLayout: React.FC = () => {
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useSocket();
 
@@ -147,7 +155,7 @@ export const AppLayout: React.FC = () => {
           </div>
         )}
         {collapsed && !forMobile && (
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0">
+          <div className="w-7 h-7 rounded-xl flex items-center justify-center flex-shrink-0">
             <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
           </div>
         )}
@@ -167,18 +175,18 @@ export const AppLayout: React.FC = () => {
         )}
       </div>
 
-      {activeTournament && (!collapsed || forMobile) && (
+      {user?.role !== 'manager' && activeTournament && (!collapsed || forMobile) && (
         <div className="mx-3 mt-3 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-2.5">
           <p className="text-[10px] text-volt-400/70 uppercase tracking-widest font-bold mb-0.5">Active Tournament</p>
           <p className="text-sm font-bold text-volt-400 truncate">{activeTournament.name}</p>
           <div className="flex items-center gap-2 mt-1.5">
             <span className="text-[10px] text-slate-500 capitalize">{activeTournament.status?.replace(/_/g, ' ')}</span>
-            <button
-              onClick={() => { dispatch(clearActiveTournament()); toast.success('Tournament context cleared'); }}
-              className="text-[10px] text-ember-400 hover:underline ml-auto"
-            >
-              Clear
-            </button>
+              <button
+                onClick={() => { dispatch(clearActiveTournament()); toast.success('Tournament context cleared'); }}
+                className="text-[10px] text-ember-400 hover:underline ml-auto"
+              >
+                Clear
+              </button>
           </div>
         </div>
       )}
@@ -191,31 +199,37 @@ export const AppLayout: React.FC = () => {
 
       <nav className={clsx('flex-1 py-4 space-y-0.5 overflow-y-auto scrollbar-none', collapsed && !forMobile ? 'px-2' : 'px-3')}>
         {(!collapsed || forMobile) && <p className="section-title px-3 mb-3">Navigation</p>}
-        {navItems.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            onClick={() => setSidebarOpen(false)}
-            className={({ isActive }) => clsx(
-              'flex items-center rounded-xl text-sm font-medium transition-all duration-150 group',
-              collapsed && !forMobile ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5',
-              isActive
-                ? 'bg-volt-400 text-pitch-900'
-                : 'text-slate-400 hover:text-white hover:bg-white/5'
-            )}
-            title={collapsed && !forMobile ? item.label : undefined}
-          >
-            <span className={clsx('flex items-center', collapsed && !forMobile ? '' : 'gap-3')}>
-              {item.icon}
-              {(!collapsed || forMobile) && item.label}
-            </span>
-            {item.badge && (!collapsed || forMobile) && (
-              <span className="text-xs bg-ember-400 text-white rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
-                {item.badge}
+        {navItems.map((item) => {
+          const isCustomActive = 
+            location.pathname === item.path || 
+            (item.path === '/app/my-team' && location.pathname.startsWith('/app/teams/'));
+
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              onClick={() => setSidebarOpen(false)}
+              className={clsx(
+                'flex items-center rounded-xl text-sm font-medium transition-all duration-150 group',
+                collapsed && !forMobile ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5',
+                isCustomActive
+                  ? 'bg-volt-400 text-pitch-900'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              )}
+              title={collapsed && !forMobile ? item.label : undefined}
+            >
+              <span className={clsx('flex items-center', collapsed && !forMobile ? '' : 'gap-3')}>
+                {item.icon}
+                {(!collapsed || forMobile) && item.label}
               </span>
-            )}
-          </NavLink>
-        ))}
+              {item.badge && (!collapsed || forMobile) && (
+                <span className="text-xs bg-ember-400 text-white rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
+                  {item.badge}
+                </span>
+              )}
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div className={clsx('py-4 border-t border-white/5', collapsed && !forMobile ? 'px-2' : 'px-3')}>

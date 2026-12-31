@@ -51,45 +51,95 @@ const AssociationDashboard: React.FC = () => {
 
   if (loading) return <div className="grid grid-cols-2 md:grid-cols-4 gap-4"><Skeleton className="h-28" count={4} /></div>;
 
+  const portalType = stats?.portalType || 'tournament_only';
+  const isTournament = portalType === 'tournament_only' || portalType === 'auction_tournament';
+  const isAuction = portalType === 'auction_only' || portalType === 'auction_tournament';
+
   return (
     <div className="space-y-6">
+      {/* Stats grid — adapts to portal type */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" />
-        <StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" />
+        {isTournament && (
+          <>
+            <StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" />
+            <StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" />
+          </>
+        )}
+        {isAuction && (
+          <>
+            <StatCard label="Auction Portals" value={stats?.auctionPortalsTotal ?? '-'} icon={<Activity className="w-5 h-5" />} color="volt" />
+            <StatCard label="Live Auctions" value={stats?.activeAuctionPortals ?? '-'} icon={<Activity className="w-5 h-5" />} color="ember" />
+          </>
+        )}
         <StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
         <StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="ember" />
       </div>
 
-      {/* Recent Tournaments */}
-      <Card className="p-0 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
-          <h3 className="font-bold text-white">Recent Tournaments</h3>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/app/tournaments')}>View all →</Button>
-        </div>
-        {stats?.recentTournaments?.length > 0 ? (
-          <div className="divide-y divide-white/5">
-            {stats.recentTournaments.map((t: Tournament) => (
-              <div
-                key={t._id}
-                className="flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.02] cursor-pointer transition-colors"
-                onClick={() => navigate(`/app/tournaments/${t._id}`)}
-              >
-                <div>
-                  <p className="text-sm font-semibold text-white">{t.name}</p>
-                  <p className="text-xs text-slate-500">
-                    {t.format.replace('_', ' ')} · {format(new Date(t.startDate), 'MMM d, yyyy')}
-                  </p>
-                </div>
-                <Badge variant={statusColor[t.status] || 'gray'} dot>
-                  {statusLabel[t.status] || t.status}
-                </Badge>
-              </div>
-            ))}
+      {/* Recent Tournaments — only for tournament portals */}
+      {isTournament && (
+        <Card className="p-0 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+            <h3 className="font-bold text-white">Recent Tournaments</h3>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/app/tournaments')}>View all →</Button>
           </div>
-        ) : (
-          <EmptyState icon="🏆" title="No tournaments yet" description="Create your first tournament" />
-        )}
-      </Card>
+          {stats?.recentTournaments?.length > 0 ? (
+            <div className="divide-y divide-white/5">
+              {stats.recentTournaments.map((t: Tournament) => (
+                <div
+                  key={t._id}
+                  className="flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.02] cursor-pointer transition-colors"
+                  onClick={() => navigate(`/app/tournaments/${t._id}`)}
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-white">{t.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {t.format.replace('_', ' ')} · {format(new Date(t.startDate), 'MMM d, yyyy')}
+                    </p>
+                  </div>
+                  <Badge variant={statusColor[t.status] || 'gray'} dot>
+                    {statusLabel[t.status] || t.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="🏆" title="No tournaments yet" description="Create your first tournament" />
+          )}
+        </Card>
+      )}
+
+      {/* Recent Auction Portals — for auction portals */}
+      {isAuction && (
+        <Card className="p-0 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+            <h3 className="font-bold text-white">Recent Auction Portals</h3>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/app/auction-portals')}>View all →</Button>
+          </div>
+          {stats?.recentAuctionPortals?.length > 0 ? (
+            <div className="divide-y divide-white/5">
+              {stats.recentAuctionPortals.map((p: any) => (
+                <div
+                  key={p._id}
+                  className="flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.02] cursor-pointer transition-colors"
+                  onClick={() => navigate(`/app/auction-portals/${p._id}`)}
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-white">{p.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.teams?.length || 0} teams · {p.players?.filter((pl: any) => pl.registrationStatus === 'approved').length || 0} players
+                    </p>
+                  </div>
+                  <Badge variant={p.status === 'completed' ? 'green' : p.status === 'active' ? 'yellow' : 'gray'} dot>
+                    {p.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="⚡" title="No auction portals yet" description="Create your first auction portal" />
+          )}
+        </Card>
+      )}
     </div>
   );
 };

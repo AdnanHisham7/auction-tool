@@ -59,15 +59,10 @@ export const TeamsPage: React.FC = () => {
       </div>
 
       {/* Active Tournament Banner */}
-      {!activeTournament ? (
+      {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="text-amber-400 text-sm">⚠️</span>
           <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to view teams.</p>
-        </div>
-      ) : (
-        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
-          <span className="text-volt-400 text-sm font-bold">🛡️</span>
-          <p className="text-sm text-volt-400">Showing teams for: <strong>{activeTournament.name}</strong></p>
         </div>
       )}
 
@@ -403,7 +398,7 @@ export const TeamDetailPage: React.FC = () => {
       const res = await teamApi.uploadLogo(id, file);
       setTeam((t: any) => ({ ...t, logo: res.data.data.url }));
       toast.success('Logo updated!');
-    } catch { toast.error('Failed to upload logo'); }
+    } catch { toast.error('Image is too large to upload.'); }
     finally { setUploadingLogo(false); }
   };
 
@@ -540,7 +535,7 @@ export const TeamDetailPage: React.FC = () => {
             {players.map((p: any) => (
               <div
                 key={p._id}
-                onClick={() => navigate(`/players/${p._id}`)}
+                onClick={() => navigate(`/app/players/${p._id}`)}
                 className="bg-pitch-800 border border-white/5 rounded-xl p-3 cursor-pointer hover:border-white/15 transition-all group"
               >
                 <div className="flex items-center gap-2 mb-2">

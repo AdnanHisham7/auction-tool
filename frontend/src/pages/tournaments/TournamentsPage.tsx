@@ -6,7 +6,7 @@ import {
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
   Bookmark,
 } from 'lucide-react';
-import { tournamentApi, api } from '../../services/api';
+import { tournamentApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
 import { AppDispatch } from '../../store';
@@ -534,9 +534,15 @@ export const TournamentDetailPage: React.FC = () => {
   const [showQR, setShowQR] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
   const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
   const [showSetupAuction, setShowSetupAuction] = useState(false);
+  // Derive portal type from user's association object (populated on login)
+  const portalType: string = typeof user?.associationId === 'object'
+    ? (user?.associationId as any)?.portalType || 'tournament_only'
+    : 'tournament_only';
+  const hasAuctionAccess = portalType === 'auction_only' || portalType === 'auction_tournament';
 
   const loadTournament = useCallback(async () => {
     if (!id) return;
@@ -560,6 +566,20 @@ export const TournamentDetailPage: React.FC = () => {
       setTournament({ ...tournament, status: status as any });
       toast.success('Status updated');
     } catch (err: any) { toast.error(err.response?.data?.message || 'Failed'); }
+  };
+
+  // Uses the dedicated /start endpoint which enforces:
+  // i) every team has >= minPlayersPerTeam  ii) at least one fixture is set
+  const handleStartTournament = async () => {
+    if (!id || !tournament) return;
+    if (!confirm('Start the tournament? This will lock team rosters and begin match tracking.')) return;
+    try {
+      await tournamentStartApi.start(id);
+      setTournament({ ...tournament, status: 'ongoing' as any });
+      toast.success('Tournament started! 🏆');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Cannot start tournament — check prerequisites');
+    }
   };
 
   if (loading) return <div className="space-y-4 px-4 sm:px-0"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
@@ -642,10 +662,10 @@ export const TournamentDetailPage: React.FC = () => {
               )}
               {tournament.status === 'registration_closed' && (
                 <>
-                  {!tournament.auctionId
+                  {hasAuctionAccess && (!tournament.auctionId
                     ? <Button size="sm" className="w-full sm:w-auto" onClick={() => setShowSetupAuction(true)}>Setup Auction</Button>
                     : <Button size="sm" className="w-full sm:w-auto" onClick={() => setActiveTab('auction')}>Manage Auction</Button>
-                  }
+                  )}
                   <Button size="sm" variant="secondary" className="w-full sm:w-auto" onClick={() => updateStatus('fixture_generation')}>Skip to Fixtures</Button>
                 </>
               )}
@@ -655,7 +675,7 @@ export const TournamentDetailPage: React.FC = () => {
               {tournament.status === 'fixture_generation' && (
                 <>
                   <Button size="sm" className="w-full sm:w-auto" onClick={() => navigate('/app/fixtures')}>Generate Fixtures</Button>
-                  <Button size="sm" variant="secondary" className="w-full sm:w-auto" onClick={() => updateStatus('ongoing')}>Start Tournament</Button>
+                  <Button size="sm" variant="primary" className="w-full sm:w-auto" onClick={handleStartTournament}>🏆 Start Tournament</Button>
                 </>
               )}
               {tournament.status === 'ongoing' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('completed')}>Complete</Button>}

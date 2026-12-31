@@ -6,7 +6,7 @@ import {
   Trophy, Wallet, ChevronRight, StopCircle, RefreshCw, AlertTriangle,
   ShoppingBag, RotateCcw, CheckCircle2, User, ChevronDown, ChevronUp,
 } from 'lucide-react';
-import { auctionApi } from '../../services/api';
+import { auctionApi, auctionPortalApi } from '../../services/api';
 import { RootState, AppDispatch } from '../../store';
 import { setAuction, tickCountdown, clearAuction, setSecondRound } from '../../store/slices/auctionSlice';
 import { useAuctionSocket } from '../../sockets';
@@ -375,12 +375,61 @@ export const AuctionRoomPage: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
+    // Try tournament-linked auction first; fall back to standalone AuctionPortal
     auctionApi.getById(id)
       .then((r) => {
         dispatch(setAuction(r.data.data));
         if (r.data.data.isSecondRound) dispatch(setSecondRound(true));
       })
-      .catch(() => toast.error('Failed to load auction'));
+      .catch(() => {
+        // Fallback: load as AuctionPortal and normalise to auction shape
+        auctionPortalApi.getById(id)
+          .then((r: any) => {
+            const portal = r.data.data;
+            // Normalise AuctionPortal to Auction shape for the existing room UI
+            const normalised: any = {
+              _id: portal._id,
+              status: portal.status === 'active' ? 'active' : portal.status,
+              isPortal: true,
+              roomCode: portal.roomCode,
+              config: {
+                baseBidIncrement: portal.config?.baseBidIncrement || 1000,
+                countdownDuration: portal.config?.countdownDuration || 30,
+                maxPlayersPerManager: portal.config?.maxPlayersPerManager || 15,
+              },
+              currentPlayerIndex: portal.currentPlayerIndex || 0,
+              currentHighestBid: portal.currentHighestBid,
+              currentBidderName: portal.currentBidderName,
+              countdownEndsAt: portal.countdownEndsAt,
+              totalBids: portal.totalBids || 0,
+              activeRoom: portal.activeRoom,
+              // Normalise players to playerSlots shape
+              playerSlots: (portal.players || [])
+                .filter((p: any) => p.registrationStatus === 'approved')
+                .map((p: any) => ({
+                  _id: p._id,
+                  playerId: p,
+                  status: p.auctionStatus || 'queued',
+                  soldPrice: p.soldPrice,
+                  soldToManagerId: p.soldToManagerId,
+                  order: p.order,
+                })),
+              // Normalise teams to managerWallets shape
+              managerWallets: (portal.teams || []).map((t: any) => ({
+                managerId: t.managerId,
+                managerName: t.managerName,
+                teamName: t.teamName,
+                budget: t.budget,
+                spent: 0,
+                remaining: t.budget,
+                players: [],
+              })),
+              isSecondRound: false,
+            };
+            dispatch(setAuction(normalised));
+          })
+          .catch(() => toast.error('Failed to load auction room'));
+      });
     return () => { dispatch(clearAuction()); };
   }, [id, dispatch]);
 

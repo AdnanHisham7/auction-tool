@@ -1071,11 +1071,16 @@ export const FixturesPage: React.FC = () => {
       stage: filterStage || undefined,
       page, limit: 40,
     }).then((r: any) => {
-      // Force it to stay an array even if backend returns null or an object
-      setMatches(Array.isArray(r.data.data) ? r.data.data : []);
-      setTotal(r.data.total || 0);
+      console.log("metahces", r.data.data);
+      
+      // Extract the matches array from the object wrapper safely
+      const matchData = r.data.data?.matches || [];
+      setMatches(Array.isArray(matchData) ? matchData : []);
+      
+      // Pull total from the data wrapper or fallback to response root metadata
+      setTotal(r.data.data?.total || r.data.total || 0);
     }).catch(() => {
-      setMatches([]); // Safely reset on error
+      setMatches([]); 
     }).finally(() => setLoading(false));
   }, [selectedTournament, filterStatus, filterStage, page]);
 
@@ -1083,11 +1088,13 @@ export const FixturesPage: React.FC = () => {
     if (!selectedTournament) { setAllMatches([]); return; }
     fixtureApi.listByTournament(selectedTournament, { limit: 500 })
       .then((r: any) => {
-        setAllMatches(Array.isArray(r.data.data) ? r.data.data : []);
+        // Fix here as well for the aggregate list
+        const matchData = r.data.data?.matches || [];
+        setAllMatches(Array.isArray(matchData) ? matchData : []);
       })
       .catch(() => setAllMatches([]));
   }, [selectedTournament]);
-
+  
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -1102,12 +1109,12 @@ export const FixturesPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="section-title mb-1">Competition</p>
           <h1 className="font-display font-black text-white text-3xl uppercase">Fixtures</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {isAdmin && selectedTournament && resolveButtons.map(btn => (
             <Button
               key={btn.stage}
@@ -1115,38 +1122,59 @@ export const FixturesPage: React.FC = () => {
               variant="secondary"
               isLoading={resolvingStage === btn.stage}
               onClick={() => handleResolveTBD(btn.stage)}
+              className="w-full sm:w-auto text-xs"
             >
               {btn.label}
             </Button>
           ))}
           {isAdmin && (
-            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)}>
+            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)} className="w-full sm:w-auto text-xs">
               Generate Fixtures
             </Button>
           )}
         </div>
       </div>
 
-      <Card className="p-4 flex flex-wrap gap-3">
-        {!activeTournament ? (
+      <Card className="p-3 flex flex-col gap-3">
+        {!activeTournament && (
           <div className="w-full bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
             <span className="text-amber-400 text-sm">⚠️</span>
             <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to manage fixtures.</p>
           </div>
-        ) : (
-          <div className="w-full bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
-            <span className="text-volt-400 text-sm font-bold">📅</span>
-            <p className="text-sm text-volt-400">Showing fixtures for: <strong>{activeTournament.name}</strong></p>
-          </div>
         )}
-        <select className="input min-w-36" value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(1); }}>
-          <option value="">All Statuses</option>
-          {['scheduled', 'live', 'completed', 'postponed', 'cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select className="input min-w-40" value={filterStage} onChange={e => { setFilterStage(e.target.value); setPage(1); }}>
-          <option value="">All Stages</option>
-          {Object.entries(stageLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+        
+        {/* Optimized Filters Container */}
+        <div className="flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap w-full">
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center sm:gap-3">
+            <select 
+              className="input text-xs h-9 bg-pitch-800 border-white/10 w-full sm:w-36 py-1 px-2.5 rounded-lg text-white" 
+              value={filterStatus} 
+              onChange={e => { setFilterStatus(e.target.value); setPage(1); }}
+            >
+              <option value="">All Statuses</option>
+              {['scheduled', 'live', 'completed', 'postponed', 'cancelled'].map(s => (
+                <option key={s} value={s} className="capitalize">{s}</option>
+              ))}
+            </select>
+            
+            <select 
+              className="input text-xs h-9 bg-pitch-800 border-white/10 w-full sm:w-44 py-1 px-2.5 rounded-lg text-white" 
+              value={filterStage} 
+              onChange={e => { setFilterStage(e.target.value); setPage(1); }}
+            >
+              <option value="">All Stages</option>
+              {Object.entries(stageLabel).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+          </div>
+          
+          {total > 0 && (
+            <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap hidden sm:inline">
+              Showing {matches.length} of {total} fixtures
+            </span>
+          )}
+        </div>
       </Card>
 
       {matches.some(m => m.status === 'live') && (

@@ -27,6 +27,7 @@ const eligibilityColor: Record<string, any> = {
 
 const registerSchema = z.object({
   tournamentId: z.string().min(1, 'Required'),
+  teamId: z.string().optional(),
   firstName: z.string().min(2),
   lastName: z.string().min(2),
   dateOfBirth: z.string().min(1, 'Required'),
@@ -45,27 +46,46 @@ const RegisterPlayerModal: React.FC<{
   isOpen: boolean; onClose: () => void; onCreated: () => void; tournaments: Tournament[];
 }> = ({ isOpen, onClose, onCreated, tournaments }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<RegisterForm>({
+  const [selectedTournamentId, setSelectedTournamentId] = useState('');
+  const [teams, setTeams] = useState<any[]>([]);
+  const [teamsLoading, setTeamsLoading] = useState(false);
+  const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
     defaultValues: { category: 'C', basePrice: 10000, overallRating: 70 },
   });
 
+  // Load teams when tournament changes
+  React.useEffect(() => {
+    if (!selectedTournamentId) { setTeams([]); return; }
+    setTeamsLoading(true);
+    import('../../services/api').then(({ teamApi }) => {
+      teamApi.listByTournament(selectedTournamentId)
+        .then((r: any) => setTeams(r.data?.data || []))
+        .catch(() => setTeams([]))
+        .finally(() => setTeamsLoading(false));
+    });
+  }, [selectedTournamentId]);
+
   const onSubmit = async (data: RegisterForm) => {
+    if (!selectedTournamentId) { toast.error('Please select a tournament'); return; }
+    if (!(data as any).teamId) { toast.error('Please select a team — all players must belong to a team'); return; }
     setIsLoading(true);
     try {
-      const tournament = tournaments.find(t => t._id === data.tournamentId);
-      // associationId may be a populated object or raw string; resolve to string
+      const tournament = tournaments.find(t => t._id === selectedTournamentId);
       const rawAssoc = tournament?.associationId;
       const associationId: string | undefined =
         typeof rawAssoc === 'string' ? rawAssoc : (rawAssoc as any)?._id;
 
       await playerApi.register({
         ...data,
+        tournamentId: selectedTournamentId,
         associationId,
         skills: { overall: data.overallRating },
       });
       toast.success('Player registered!');
       reset();
+      setSelectedTournamentId('');
+      setTeams([]);
       onCreated();
       onClose();
     } catch (err: any) {
@@ -78,13 +98,35 @@ const RegisterPlayerModal: React.FC<{
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Register Player" size="lg">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <Select
-          label="Tournament"
-          error={errors.tournamentId?.message}
-          options={tournaments.map(t => ({ value: t._id, label: t.name }))}
-          placeholder="Select tournament"
-          {...register('tournamentId')}
-        />
+        <div>
+          <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Tournament *</label>
+          <select
+            className="input w-full"
+            value={selectedTournamentId}
+            onChange={e => { setSelectedTournamentId(e.target.value); setValue('tournamentId' as any, e.target.value); }}
+            required
+          >
+            <option value="">Select tournament</option>
+            {tournaments.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}
+          </select>
+        </div>
+        {selectedTournamentId && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Assign to Team *</label>
+            <select
+              className="input w-full"
+              {...register('teamId' as any)}
+              required
+              disabled={teamsLoading}
+            >
+              <option value="">{teamsLoading ? 'Loading teams...' : 'Select team'}</option>
+              {teams.map((t: any) => <option key={t._id} value={t._id}>{t.name}</option>)}
+            </select>
+            {teams.length === 0 && !teamsLoading && selectedTournamentId && (
+              <p className="text-xs text-ember-400 mt-1">⚠️ No approved teams yet. Approve manager registrations first.</p>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <Input label="First Name" placeholder="John" error={errors.firstName?.message} {...register('firstName')} />
           <Input label="Last Name" placeholder="Doe" error={errors.lastName?.message} {...register('lastName')} />
@@ -284,41 +326,57 @@ export const PlayersPage: React.FC = () => {
       </div>
 
       {/* Active Tournament Banner */}
-      {!activeTournament ? (
+      {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="text-amber-400 text-sm">⚠️</span>
           <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
         </div>
-      ) : (
-        <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl px-4 py-2.5 flex items-center gap-3">
-          <span className="text-volt-400 text-sm font-bold">📋</span>
-          <p className="text-sm text-volt-400">Showing players for: <strong>{activeTournament.name}</strong></p>
-        </div>
       )}
 
       {/* Filters */}
-      <Card className="p-4 flex flex-wrap gap-3 items-end">
-        <div className="relative flex-1 min-w-48">
+      <Card className="p-4 flex flex-col sm:flex-row flex-wrap gap-3">
+        <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-48">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-          <input className="input pl-10" placeholder="Search players..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <input 
+            className="input pl-10 w-full" 
+            placeholder="Search players..." 
+            value={search} 
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }} 
+          />
         </div>
-        <select className="input min-w-32" value={filterPosition} onChange={(e) => { setFilterPosition(e.target.value); setPage(1); }}>
+        <select 
+          className="input w-full sm:w-auto sm:min-w-32" 
+          value={filterPosition} 
+          onChange={(e) => { setFilterPosition(e.target.value); setPage(1); }}
+        >
+          <option value="">All Positions</option>
           <option value="">All Positions</option>
           {positions.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
-        <select className="input min-w-32" value={filterCategory} onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}>
+        <select 
+          className="input w-full sm:w-auto sm:min-w-32" 
+          value={filterCategory} 
+          onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}
+        >
           <option value="">All Categories</option>
           {['icon','A','B','C','D','emerging'].map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-        <select className="input min-w-36" value={filterEligibility} onChange={(e) => { setFilterEligibility(e.target.value); setPage(1); }}>
+        <select 
+          className="input w-full sm:w-auto sm:min-w-36" 
+          value={filterEligibility} 
+          onChange={(e) => { setFilterEligibility(e.target.value); setPage(1); }}
+        >
           <option value="">All Eligibility</option>
           {['eligible','sold','unsold','withdrawn','ineligible'].map(e => <option key={e} value={e}>{e}</option>)}
         </select>
 
-        <div className="ml-auto flex items-center gap-1 bg-pitch-700 rounded-xl border border-white/10 overflow-hidden">
-          {(['grid','list'] as ViewMode[]).map(v => (
-            <button key={v} onClick={() => setViewMode(v)}
-              className={clsx('px-3 py-2 text-xs transition-colors', viewMode === v ? 'bg-volt-400 text-pitch-900 font-bold' : 'text-slate-400 hover:text-white')}>
+        <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-center gap-1 bg-pitch-700 rounded-xl border border-white/10 overflow-hidden">
+          {(([ 'grid', 'list' ] as ViewMode[])).map(v => (
+            <button 
+              key={v} 
+              onClick={() => setViewMode(v)}
+              className={clsx('px-3 py-3 text-xs transition-colors flex-1 sm:flex-none text-center', viewMode === v ? 'bg-volt-400 text-pitch-900 font-bold' : 'text-slate-400 hover:text-white')}
+            >
               {v === 'grid' ? '⊞' : '☰'}
             </button>
           ))}
@@ -418,7 +476,7 @@ export const PlayerDetailPage: React.FC = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const { user } = useSelector((s: RootState) => s.auth);
   const navigate = useNavigate();
-  const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
+  const isAdmin = user?.role === 'association' || user?.role === 'super_admin' || user?.role === 'manager';
 
   useEffect(() => {
     if (!id) return;
@@ -438,7 +496,7 @@ export const PlayerDetailPage: React.FC = () => {
       setPlayer(p => p ? { ...p, photo: res.data.data.url } : p);
       toast.success('Photo updated!');
     } catch {
-      toast.error('Failed to upload photo');
+      toast.error('Image is too large to upload.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -505,7 +563,7 @@ export const PlayerDetailPage: React.FC = () => {
           )}
 
           {/* Eligibility control */}
-          {isAdmin && (
+          {user?.role === 'association' || user?.role === 'super_admin' && (
             <Card className="p-4">
               <p className="section-title mb-3">Auction Eligibility</p>
               <div className="flex flex-col gap-2">

@@ -347,3 +347,48 @@ export const userApi = {
   list: (params?: Record<string, unknown>) => api.get('/users', { params }),
   toggleActive: (id: string) => api.patch(`/users/${id}/toggle`),
 };
+// ===================== Tournament: Start Tournament =====================
+// Extends tournamentApi with the start endpoint
+export const tournamentStartApi = {
+  start: (id: string) => api.post(`/tournaments/${id}/start`),
+};
+
+// ===================== Manager: My Team Players API =====================
+export const managerTeamApi = {
+  // Add a player to the manager's own team in a tournament
+  addPlayer: (data: Record<string, unknown>) => api.post('/players/my-team', data),
+  // Get the manager's own team and their players for a tournament
+  getMyTeamPlayers: (tournamentId: string) => api.get(`/players/my-team/${tournamentId}`),
+};
+
+// ===================== Auction Portal API (standalone, no tournament) =====================
+export const auctionPortalApi = {
+  // Association side
+  list: (params?: { page?: number; limit?: number }) => api.get('/auction-portals', { params }),
+  create: (data: { name: string; description?: string; config?: Record<string, unknown> }) =>
+    api.post('/auction-portals', data),
+  getById: (id: string) => api.get(`/auction-portals/${id}`),
+  updateConfig: (id: string, data: Record<string, unknown>) => api.patch(`/auction-portals/${id}/config`, data),
+  openRegistration: (id: string) => api.post(`/auction-portals/${id}/open-registration`),
+
+  // Teams
+  addTeam: (id: string, data: { managerId?: string; managerName: string; managerEmail: string; teamName: string; budget: number }) =>
+    api.post(`/auction-portals/${id}/teams`, data),
+  removeTeam: (id: string, teamId: string) => api.delete(`/auction-portals/${id}/teams/${teamId}`),
+
+  // Players
+  addPlayer: (id: string, data: Record<string, unknown>) => api.post(`/auction-portals/${id}/players`, data),
+  removePlayer: (id: string, playerId: string) => api.delete(`/auction-portals/${id}/players/${playerId}`),
+  approvePlayer: (id: string, playerId: string) => api.patch(`/auction-portals/${id}/players/${playerId}/approve`),
+  rejectPlayer: (id: string, playerId: string) => api.patch(`/auction-portals/${id}/players/${playerId}/reject`),
+
+  // Auction lifecycle
+  start: (id: string) => api.post(`/auction-portals/${id}/start`),
+  getResults: (id: string) => api.get(`/auction-portals/${id}/results`),
+  convertToTournament: (id: string, data: { tournamentName?: string; startDate: string; endDate: string; venue?: string; paymentReference?: string }) =>
+    api.post(`/auction-portals/${id}/convert-to-tournament`, data),
+
+  // Public: QR self-registration (no auth)
+  registerViaQR: (roomCode: string, data: Record<string, unknown>) =>
+    api.post(`/auction-portals/qr-register/${roomCode}`, data),
+};

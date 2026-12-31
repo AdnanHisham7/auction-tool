@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { loginThunk } from './authSlice';
 
 export interface ActiveTournament {
   _id: string;
@@ -13,8 +14,12 @@ interface ActiveTournamentState {
   tournament: ActiveTournament | null;
 }
 
+const storedTournament = (() => {
+  try { return JSON.parse(localStorage.getItem('activeTournament') || 'null'); } catch { return null; }
+})();
+
 const initialState: ActiveTournamentState = {
-  tournament: null,
+  tournament: storedTournament,
 };
 
 const activeTournamentSlice = createSlice({
@@ -23,11 +28,24 @@ const activeTournamentSlice = createSlice({
   reducers: {
     setActiveTournament: (state, action: PayloadAction<ActiveTournament | null>) => {
       state.tournament = action.payload;
+      if (action.payload) localStorage.setItem('activeTournament', JSON.stringify(action.payload));
+      else localStorage.removeItem('activeTournament');
     },
     clearActiveTournament: (state) => {
       state.tournament = null;
+      localStorage.removeItem('activeTournament');
     },
   },
+  extraReducers: (builder) => {
+    builder
+      // Automatically intercept successful logins to configure the active tournament payload
+      .addCase(loginThunk.fulfilled, (state, action: any) => {
+        if (action.payload?.activeTournament) {
+          state.tournament = action.payload.activeTournament;
+          localStorage.setItem('activeTournament', JSON.stringify(action.payload.activeTournament));
+        }
+      });
+  }
 });
 
 export const { setActiveTournament, clearActiveTournament } = activeTournamentSlice.actions;

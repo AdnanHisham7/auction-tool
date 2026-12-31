@@ -5,6 +5,8 @@ import { Provider, useSelector, useDispatch } from 'react-redux';
 import { Toaster } from 'sonner';
 import { store, RootState, AppDispatch } from './store';
 import { fetchMeThunk, logout } from './store/slices/authSlice';
+import { setActiveTournament } from './store/slices/activeTournamentSlice';
+import { tournamentApi } from './services/api';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoginPage, RegisterPage } from './pages/auth/AuthPages';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
@@ -14,6 +16,9 @@ import { ContactPricingPage } from './pages/landing/ContactPricingPage';
 import { PublicTournamentDetailPage } from './pages/landing/TournamentDetailPage';
 import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
+import { AuctionPortalsPage, AuctionPortalDetailPage } from './pages/auctions/AuctionPortalsPage';
+import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
+import { ManagerPlayersPage } from './pages/players/ManagerPlayersPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
 import { StatsPage } from './pages/stats/StatsPage';
@@ -21,11 +26,53 @@ import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
 import { Search, ArrowUp, ArrowDown } from 'lucide-react';
-import { auctionApi } from './services/api';
+import { auctionApi, teamApi } from './services/api';
 import { EnquiriesPage } from './pages/admin/EnquiriesPage';
 import { SubscriptionManagementPage } from './pages/admin/SubscriptionManagementPage';
 import { PricingConfigPage } from './pages/admin/PricingConfigPage';
 import { SubscriptionExpiredPage } from './pages/subscription/SubscriptionExpiredPage';
+
+// ======================== Manager My Team Redirect ========================
+// Redirects manager directly to /app/teams/:teamId using their activeTournament
+const ManagerMyTeamRedirect: React.FC = () => {
+  const navigate = useNavigate();
+  const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    // 2. Remove the require line entirely
+    if (!activeTournament?._id) { 
+      navigate('/app/dashboard'); 
+      return; 
+    }
+
+    teamApi.listByTournament(activeTournament._id)
+      .then((res: any) => {
+        const teams: any[] = res.data?.data || [];
+        const myTeam = teams.find((t: any) => {
+          const mid = typeof t.managerId === 'object' ? t.managerId?._id : t.managerId;
+          return mid === user?._id;
+        });
+        
+        if (myTeam) {
+          navigate(`/app/teams/${myTeam._id}`, { replace: true });
+        } else {
+          navigate('/app/dashboard');
+        }
+      })
+      .catch(() => navigate('/app/dashboard'))
+      .finally(() => setLoading(false));
+  }, [activeTournament, user, navigate]);
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-64">
+      <Spinner size="lg" />
+    </div>
+  );
+  
+  return null;
+};
 
 // ======================== Protected Route ========================
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({ children, roles }) => {
@@ -64,6 +111,19 @@ const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) =
     if (isAuthenticated && accessToken) {
       dispatch(fetchMeThunk())
         .unwrap()
+        .then(async (user: any) => {
+          // Auto-set activeTournament for managers (managers are tied to a single tournament)
+          if (user?.role === 'manager') {
+            try {
+              const res = await tournamentApi.getPublic({ limit: 1 });
+              const tournaments = res.data?.data || [];
+              if (tournaments.length > 0) {
+                const t = tournaments[0];
+                dispatch(setActiveTournament({ _id: t._id, name: t.name, slug: t.slug, status: t.status, format: t.format, logo: t.logo }));
+              }
+            } catch { /* non-critical */ }
+          }
+        })
         .catch(() => { dispatch(logout()); })
         .finally(() => setInitializing(false));
     } else {
@@ -116,6 +176,7 @@ const AppRouter: React.FC = () => {
            *        full match events timeline.
            */}
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
+          <Route path="/auction-register/:roomCode" element={<AuctionQRRegisterPage />} />
 
           {/* ─── Protected app routes ─── */}
           <Route path="/app" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
@@ -135,6 +196,15 @@ const AppRouter: React.FC = () => {
             <Route path="auctions" element={<AuctionsPage />} />
             <Route path="auctions/:id" element={<AuctionRoomPage />} />
             <Route path="auctions/:id/results" element={<AuctionResultsPage />} />
+
+            {/* Standalone Auction Portals (no tournament required) */}
+            <Route path="auction-portals" element={<AuctionPortalsPage />} />
+            <Route path="auction-portals/:id" element={<AuctionPortalDetailPage />} />
+
+            {/* Manager: manage players in their own team */}
+            <Route path="my-players" element={<ManagerPlayersPage />} />
+            {/* Manager: My Team redirects to their team detail page */}
+            <Route path="my-team" element={<ManagerMyTeamRedirect />} />
 
             <Route path="fixtures" element={<FixturesPage />} />
 
