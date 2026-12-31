@@ -335,10 +335,10 @@ export const AppLayout: React.FC = () => {
                     <button
                       onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
                       className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-volt-400 px-2 py-1 rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap"
-                      title="View public tournament page"
+                      title="Open Live Match Center"
                     >
                       <ExternalLink className="w-3 h-3" />
-                      <span className="hidden sm:inline">Public</span>
+                      <span className="hidden sm:inline">Live Center</span>
                     </button>
                   )}
                   <button
@@ -631,7 +631,7 @@ export const AppLayout: React.FC = () => {
                 <button
                   onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
                   className="text-slate-500 hover:text-volt-400 transition-colors"
-                  title="View public page"
+                  title="Open Live Match Center"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
@@ -644,7 +644,7 @@ export const AppLayout: React.FC = () => {
               <button
                 onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
                 className="text-slate-500 hover:text-volt-400 transition-colors"
-                title="View public page"
+                title="Open Live Match Center"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>

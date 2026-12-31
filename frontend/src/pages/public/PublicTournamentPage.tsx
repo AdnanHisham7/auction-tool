@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { 
   MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
   Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
-  RefreshCw, X, Building2, Volume2, VolumeX, ArrowRight,
+  RefreshCw, X, Building2, Volume2, VolumeX, ArrowRight, Info,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
@@ -868,6 +868,21 @@ export const PublicTournamentPage: React.FC = () => {
             <Home className="w-3.5 h-3.5" /> Home
           </button>
           <div className="flex items-center gap-2">
+            <Link
+              to={`/tournaments/${t.slug}`}
+              className={clsx(
+                "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200 border",
+                t.status === 'registration_open'
+                  ? "text-volt-400 border-volt-400/30 hover:bg-volt-400/10"
+                  : "text-slate-300 border-white/10 hover:text-white hover:bg-white/10"
+              )}
+              title="Tournament info & team registration"
+            >
+              <Info className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {t.status === 'registration_open' ? 'Register Team' : 'Tournament Info'}
+              </span>
+            </Link>
             <button
               onClick={toggleSound}
               className={clsx(
@@ -1290,7 +1305,11 @@ export const PublicTournamentPage: React.FC = () => {
       {/* Footer */}
       <footer className="border-t border-white/5 mt-8 py-6 text-center relative z-10">
         <p className="text-xs text-slate-600">
-          Public tournament page · {t.name} ·{' '}
+          Live Match Center · {t.name} ·{' '}
+          <Link to={`/tournaments/${t.slug}`} className="text-slate-400 hover:text-white hover:underline">
+            Tournament Info & Registration
+          </Link>
+          {' '}·{' '}
           <a href="/login" className="text-volt-400 hover:underline">Admin Login</a>
         </p>
       </footer>

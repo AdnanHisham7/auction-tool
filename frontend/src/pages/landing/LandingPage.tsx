@@ -168,11 +168,30 @@ const TournamentCard: React.FC<{ tournament: PublicTournament }> = ({ tournament
               <p className="text-sm font-bold text-emerald-400">Free Entry</p>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-500">
-              {tournament.registrationConstraints?.minPlayersPerTeam ?? 11}–{tournament.registrationConstraints?.maxPlayersPerTeam ?? 25} players
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+          <div className="flex items-center gap-2">
+            {['ongoing', 'completed', 'fixture_generation'].includes(tournament.status) ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/t/${tournament.slug}`);
+                }}
+                className="flex items-center gap-1 text-xs font-semibold text-[#c9f731] hover:underline"
+              >
+                {tournament.status === 'ongoing' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+                )}
+                <span>Live Center</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            ) : (
+              <>
+                <span className="text-xs text-slate-500">
+                  {tournament.registrationConstraints?.minPlayersPerTeam ?? 11}–{tournament.registrationConstraints?.maxPlayersPerTeam ?? 25} players
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+              </>
+            )}
           </div>
         </div>
       </div>

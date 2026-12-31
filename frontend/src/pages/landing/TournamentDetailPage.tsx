@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Trophy, Calendar, MapPin, Users, Shield, Globe, Phone, Mail, ArrowLeft, Clock,
-  CheckCircle, AlertCircle, Info, ChevronDown, ChevronUp, X, Eye, EyeOff,
+  CheckCircle, AlertCircle, Info, ChevronDown, ChevronUp, X, Eye, EyeOff, Activity, ArrowRight,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { format, isPast, differenceInDays } from 'date-fns';
@@ -385,11 +385,26 @@ export const PublicTournamentDetailPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span className="text-sm">All Tournaments</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <Link
+              to={`/t/${tournament.slug}`}
+              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                tournament.status === 'ongoing'
+                  ? 'bg-red-500/15 border-red-500/30 text-red-400 hover:bg-red-500/25'
+                  : 'bg-[#c9f731]/10 border-[#c9f731]/25 text-[#c9f731] hover:bg-[#c9f731]/20'
+              }`}
+            >
+              {tournament.status === 'ongoing' ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+              ) : (
+                <Activity className="w-3.5 h-3.5" />
+              )}
+              <span>Live Center</span>
+            </Link>
             <div className="w-7 h-7 bg-[#c9f731] rounded-lg flex items-center justify-center">
               <span className="font-black text-[#0d1117] text-xs">FP</span>
             </div>
-            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors ml-2">Sign In</Link>
+            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors">Sign In</Link>
           </div>
         </div>
       </header>
@@ -605,6 +620,29 @@ export const PublicTournamentDetailPage: React.FC = () => {
               <p className="text-xs text-slate-600 text-center">
                 Already registered? <Link to="/login" className="text-slate-400 hover:text-[#c9f731] transition-colors">Sign in →</Link>
               </p>
+
+              <Link
+                to={`/t/${tournament.slug}`}
+                className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                  ['fixture_generation', 'ongoing', 'completed'].includes(tournament.status)
+                    ? 'bg-[#c9f731]/10 border-[#c9f731]/30 text-[#c9f731] hover:bg-[#c9f731]/20'
+                    : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                }`}
+              >
+                {tournament.status === 'ongoing' ? (
+                  <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {tournament.status === 'ongoing'
+                    ? 'Watch Live Scores & Lineups'
+                    : tournament.status === 'completed'
+                    ? 'View Final Standings & Results'
+                    : 'View Fixtures, Standings & Stats'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
         </div>

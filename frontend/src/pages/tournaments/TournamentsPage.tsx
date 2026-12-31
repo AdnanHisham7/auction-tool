@@ -689,9 +689,10 @@ export const TournamentsPage: React.FC = () => {
                     window.open(`/t/${t.slug}`, '_blank');
                   }}
                   className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5 transition-all"
+                  title="Open Live Match Center (fixtures, scores, standings, lineups)"
                 >
                   <ExternalLink className="w-3 h-3" />
-                  Public Page
+                  Live Center
                 </button>
               </div>
             </Card>
@@ -711,6 +712,7 @@ export const TournamentDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [showQR, setShowQR] = useState(false);
+  const [qrMode, setQrMode] = useState<'register' | 'live'>('register');
   const [showCloseRegModal, setShowCloseRegModal] = useState(false);
   const [closingReg, setClosingReg] = useState(false);
   const [closeRegTeams, setCloseRegTeams] = useState<any[]>([]);
@@ -836,18 +838,32 @@ export const TournamentDetailPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {tournament.slug && (
-              <Button
-                variant="secondary" size="sm"
-                icon={<Share2 className="w-4 h-4" />}
-                className="flex-1 md:flex-none justify-center"
-                onClick={() => {
-                  const url = `${window.location.origin}/tournaments/${tournament.slug}`;
-                  navigator.clipboard?.writeText(url).then(() => toast.success('Public link copied!')).catch(() => {});
-                  window.open(url, '_blank');
-                }}
-              >
-                Public Page
-              </Button>
+              <>
+                <Button
+                  variant="secondary" size="sm"
+                  icon={<ExternalLink className="w-4 h-4" />}
+                  className="flex-1 md:flex-none justify-center"
+                  onClick={() => {
+                    const url = `${window.location.origin}/t/${tournament.slug}`;
+                    navigator.clipboard?.writeText(url).then(() => toast.success('Live Center link copied!')).catch(() => {});
+                    window.open(url, '_blank');
+                  }}
+                >
+                  Live Center
+                </Button>
+                <Button
+                  variant="secondary" size="sm"
+                  icon={<Share2 className="w-4 h-4" />}
+                  className="flex-1 md:flex-none justify-center"
+                  onClick={() => {
+                    const url = `${window.location.origin}/tournaments/${tournament.slug}`;
+                    navigator.clipboard?.writeText(url).then(() => toast.success('Registration link copied!')).catch(() => {});
+                    window.open(url, '_blank');
+                  }}
+                >
+                  Registration Page
+                </Button>
+              </>
             )}
             {tournament.qrCodeUrl && (
               <Button variant="secondary" size="sm" icon={<QrCode className="w-4 h-4" />} className="flex-1 md:flex-none justify-center" onClick={() => setShowQR(true)}>QR Code</Button>
@@ -1056,19 +1072,51 @@ export const TournamentDetailPage: React.FC = () => {
 
       {/* QR Modal */}
       <Modal isOpen={showQR} onClose={() => setShowQR(false)} title="Tournament QR Code" size="sm">
-        <div className="text-center space-y-4 px-2">
-          <p className="text-sm text-slate-400">Share this link for public registration</p>
-          <div className="bg-white p-4 rounded-xl inline-block max-w-full">
-            <QRCode value={`${window.location.origin}/tournaments/${tournament.slug}`} size={180} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-          </div>
-          <p className="text-xs text-slate-500 font-mono break-all bg-pitch-900 p-2 rounded border border-white/5">{window.location.origin}/tournaments/{tournament.slug}</p>
-          <Button onClick={() => {
-            const link = document.createElement('a');
-            link.download = `${tournament.slug}-qr.png`;
-            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(`${window.location.origin}/tournaments/${tournament.slug}`)}`;
-            link.click();
-          }} icon={<Download className="w-4 h-4" />} className="w-full">Download QR Code</Button>
-        </div>
+        {(() => {
+          const qrUrl =
+            qrMode === 'register'
+              ? `${window.location.origin}/tournaments/${tournament.slug}`
+              : `${window.location.origin}/t/${tournament.slug}`;
+          return (
+            <div className="text-center space-y-4 px-2">
+              <div className="grid grid-cols-2 gap-1.5 bg-pitch-900 p-1 rounded-xl border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setQrMode('register')}
+                  className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    qrMode === 'register' ? 'bg-volt-400 text-pitch-900' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Registration Page
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrMode('live')}
+                  className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    qrMode === 'live' ? 'bg-volt-400 text-pitch-900' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Live Center
+                </button>
+              </div>
+              <p className="text-sm text-slate-400">
+                {qrMode === 'register'
+                  ? 'Share this link for team registration & rules'
+                  : 'Share this link for live scores, standings & lineups'}
+              </p>
+              <div className="bg-white p-4 rounded-xl inline-block max-w-full">
+                <QRCode value={qrUrl} size={180} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
+              </div>
+              <p className="text-xs text-slate-500 font-mono break-all bg-pitch-900 p-2 rounded border border-white/5">{qrUrl}</p>
+              <Button onClick={() => {
+                const link = document.createElement('a');
+                link.download = `${tournament.slug}-${qrMode}-qr.png`;
+                link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(qrUrl)}`;
+                link.click();
+              }} icon={<Download className="w-4 h-4" />} className="w-full">Download QR Code</Button>
+            </div>
+          );
+        })()}
       </Modal>
 
       <SetupAuctionModal
