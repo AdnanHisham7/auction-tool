@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Provider, useSelector, useDispatch } from 'react-redux';
+import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'sonner';
 import { store, RootState, AppDispatch } from './store';
 import { fetchMeThunk, logout } from './store/slices/authSlice';
@@ -18,14 +19,14 @@ import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
 import { AuctionPortalsPage, AuctionPortalDetailPage } from './pages/auctions/AuctionPortalsPage';
 import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
-import { ManagerPlayersPage } from './pages/players/ManagerPlayersPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
+import { PublicMatchDetailPage } from './pages/public/PublicMatchDetailPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
-import { Search, ArrowUp, ArrowDown } from 'lucide-react';
+import { Search, ArrowUp, ArrowDown, ArrowUpDown, CheckCircle2, XCircle, Mail, Building2 } from 'lucide-react';
 import { auctionApi, auctionPortalApi, teamApi, userApi } from './services/api';
 import { EnquiriesPage } from './pages/admin/EnquiriesPage';
 import { SubscriptionManagementPage } from './pages/admin/SubscriptionManagementPage';
@@ -72,6 +73,35 @@ const ManagerMyTeamRedirect: React.FC = () => {
   );
   
   return null;
+};
+
+// ======================== Portal Guards ========================
+// Blocks `auction_only` association accounts from tournament-scoped pages
+const TournamentPortalGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useSelector((s: RootState) => s.auth);
+  if (user?.role === 'association') {
+    const portalType = typeof user.associationId === 'object'
+      ? (user.associationId as any)?.portalType
+      : undefined;
+    if (portalType === 'auction_only') {
+      return <Navigate to="/app/dashboard" replace />;
+    }
+  }
+  return <>{children}</>;
+};
+
+// Blocks `tournament_only` association accounts from auction pages
+const AuctionPortalGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useSelector((s: RootState) => s.auth);
+  if (user?.role === 'association') {
+    const portalType = typeof user.associationId === 'object'
+      ? (user.associationId as any)?.portalType
+      : undefined;
+    if (portalType === 'tournament_only') {
+      return <Navigate to="/app/dashboard" replace />;
+    }
+  }
+  return <>{children}</>;
 };
 
 // ======================== Protected Route ========================
@@ -156,7 +186,8 @@ const AppRouter: React.FC = () => {
         <Routes>
           {/* ─── Landing page (public, no auth) ─── */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/contact-pricing" element={<ContactPricingPage />} />
+          <Route path="/get-started" element={<ContactPricingPage />} />
+          <Route path="/contact-pricing" element={<Navigate to="/get-started" replace />} />
           <Route path="/tournaments" element={<PublicTournamentsListPage />} />
           <Route path="/tournaments/:slug" element={<PublicTournamentDetailPage />} />
 
@@ -177,6 +208,7 @@ const AppRouter: React.FC = () => {
            *        full match events timeline.
            */}
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
+          <Route path="/t/:slug/match/:matchId" element={<PublicMatchDetailPage />} />
           <Route path="/auction-register/:roomCode" element={<AuctionQRRegisterPage />} />
 
           {/* ─── Protected app routes ─── */}
@@ -184,33 +216,33 @@ const AppRouter: React.FC = () => {
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
 
-            <Route path="tournaments" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentsPage /></ProtectedRoute>} />
-            <Route path="tournaments/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentDetailPage /></ProtectedRoute>} />
-            <Route path="tournaments/:id/edit" element={<ProtectedRoute roles={['association', 'super_admin']}><TournamentEditPage /></ProtectedRoute>} />
+            <Route path="tournaments" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TournamentsPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="tournaments/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TournamentDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="tournaments/:id/edit" element={<ProtectedRoute roles={['association', 'super_admin']}><TournamentPortalGuard><TournamentEditPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="players" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><PlayersPage /></ProtectedRoute>} />
-            <Route path="players/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager', 'player']}><PlayerDetailPage /></ProtectedRoute>} />
+            <Route path="players" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><PlayersPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="players/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager', 'player']}><TournamentPortalGuard><PlayerDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="teams" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamsPage /></ProtectedRoute>} />
-            <Route path="teams/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamDetailPage /></ProtectedRoute>} />
+            <Route path="teams" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TeamsPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="teams/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TeamDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="auctions" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionsPage /></ProtectedRoute>} />
-            <Route path="auctions/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionRoomPage /></ProtectedRoute>} />
-            <Route path="auctions/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionResultsPage /></ProtectedRoute>} />
+            <Route path="auctions" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><AuctionPortalGuard><AuctionsPage /></AuctionPortalGuard></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="auctions/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionPortalGuard><AuctionRoomPage /></AuctionPortalGuard></ProtectedRoute>} />
+            <Route path="auctions/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><AuctionPortalGuard><AuctionResultsPage /></AuctionPortalGuard></TournamentPortalGuard></ProtectedRoute>} />
 
             {/* Standalone Auction Portals (no tournament required) */}
-            <Route path="auction-portals" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalsPage /></ProtectedRoute>} />
-            <Route path="auction-portals/:id" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalDetailPage /></ProtectedRoute>} />
-            <Route path="auction-portals/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionPortalResultsPage /></ProtectedRoute>} />
+            <Route path="auction-portals" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalGuard><AuctionPortalsPage /></AuctionPortalGuard></ProtectedRoute>} />
+            <Route path="auction-portals/:id" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalGuard><AuctionPortalDetailPage /></AuctionPortalGuard></ProtectedRoute>} />
+            <Route path="auction-portals/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionPortalGuard><AuctionPortalResultsPage /></AuctionPortalGuard></ProtectedRoute>} />
 
-            {/* Manager: manage players in their own team */}
-            <Route path="my-players" element={<ProtectedRoute roles={['manager']}><ManagerPlayersPage /></ProtectedRoute>} />
+            {/* Manager: redirect legacy /my-players to unified My Team / Squad Details page */}
+            <Route path="my-players" element={<Navigate to="/app/my-team" replace />} />
             {/* Manager: My Team redirects to their team detail page */}
             <Route path="my-team" element={<ProtectedRoute roles={['manager']}><ManagerMyTeamRedirect /></ProtectedRoute>} />
 
-            <Route path="fixtures" element={<FixturesPage />} />
+            <Route path="fixtures" element={<TournamentPortalGuard><FixturesPage /></TournamentPortalGuard>} />
 
-            <Route path="stats" element={<StatsPage />} />
+            <Route path="stats" element={<TournamentPortalGuard><StatsPage /></TournamentPortalGuard>} />
 
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
@@ -250,7 +282,9 @@ const VerifyEmailPage: React.FC = () => {
         {status === 'loading' && <Spinner size="lg" className="mx-auto" />}
         {status === 'success' && (
           <>
-            <div className="text-5xl mb-4">✅</div>
+            <div className="w-16 h-16 rounded-2xl bg-field-400/10 border border-field-400/20 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 className="w-8 h-8 text-field-400" />
+            </div>
             <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Email Verified!</h1>
             <p className="text-slate-400 mb-6">Your account is now active.</p>
             <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Sign In</Link>
@@ -258,7 +292,9 @@ const VerifyEmailPage: React.FC = () => {
         )}
         {status === 'error' && (
           <>
-            <div className="text-5xl mb-4">❌</div>
+            <div className="w-16 h-16 rounded-2xl bg-ember-400/10 border border-ember-400/20 flex items-center justify-center mx-auto mb-4">
+              <XCircle className="w-8 h-8 text-ember-400" />
+            </div>
             <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Invalid Link</h1>
             <p className="text-slate-400 mb-6">The verification link is invalid or expired.</p>
             <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Back to Login</Link>
@@ -300,7 +336,9 @@ const ForgotPasswordPage: React.FC = () => {
         <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           {sent ? (
             <div className="text-center">
-              <div className="text-4xl mb-3">📧</div>
+              <div className="w-14 h-14 rounded-2xl bg-volt-400/10 border border-volt-400/20 flex items-center justify-center mx-auto mb-4">
+                <Mail className="w-7 h-7 text-volt-400" />
+              </div>
               <p className="text-white font-bold mb-2">Check your email</p>
               <p className="text-slate-400 text-sm">If that email exists, we've sent reset instructions.</p>
               <Link to="/login" className="text-volt-400 text-sm hover:underline mt-4 block">Back to login</Link>
@@ -357,7 +395,9 @@ const ResetPasswordPage: React.FC = () => {
         <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           {done ? (
             <div className="text-center">
-              <div className="text-4xl mb-3">✅</div>
+              <div className="w-14 h-14 rounded-2xl bg-field-400/10 border border-field-400/20 flex items-center justify-center mx-auto mb-4">
+                <CheckCircle2 className="w-7 h-7 text-field-400" />
+              </div>
               <p className="text-white font-bold mb-2">Password Reset!</p>
               <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block mt-4">Sign In</Link>
             </div>
@@ -506,7 +546,7 @@ export const AuctionResultsPage: React.FC = () => {
                       <span className="text-slate-500 group-hover:text-slate-300 transition-colors">
                         {sortKey === h.key
                           ? sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-volt-400" /> : <ArrowDown className="w-3.5 h-3.5 text-volt-400" />
-                          : <span className="opacity-0 group-hover:opacity-100 text-[10px] ml-0.5">↕</span>}
+                          : <ArrowUpDown className="w-3 h-3 opacity-0 group-hover:opacity-60 ml-0.5" />}
                       </span>
                     </div>
                   </th>
@@ -577,7 +617,7 @@ const AssociationsPage: React.FC = () => {
             {associations.map((a: any) => (
               <div key={a._id} className="bg-pitch-800 border border-white/5 rounded-2xl p-5">
                 <div className="flex items-center gap-3 mb-3">
-                  {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center text-xl">🏟️</div>}
+                  {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center"><Building2 className="w-6 h-6 text-volt-400" /></div>}
                   <div>
                     <p className="font-bold text-white">{a.name}</p>
                     <p className="text-xs text-slate-500">{a.country} {a.city ? `· ${a.city}` : ''}</p>
@@ -795,7 +835,9 @@ const NotFoundPage: React.FC = () => (
 const App: React.FC = () => {
   return (
     <Provider store={store}>
-      <AppRouter />
+      <MotionConfig reducedMotion="user">
+        <AppRouter />
+      </MotionConfig>
       <Toaster
         position="top-right"
         toastOptions={{

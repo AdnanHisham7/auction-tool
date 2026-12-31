@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Zap } from 'lucide-react';
+import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Zap, Trophy, Clock } from 'lucide-react';
 import { auctionPortalApi } from '../../services/api';
 import { AppDispatch } from '../../store';
 import { fetchMeThunk } from '../../store/slices/authSlice';
@@ -86,7 +86,12 @@ const AddTeamModal: React.FC<{ isOpen: boolean; onClose: () => void; portalId: s
     e.preventDefault();
     setLoading(true);
     try {
-      await auctionPortalApi.addTeam(portalId, { ...form, managerId: '' });
+      await auctionPortalApi.addTeam(portalId, {
+        managerName: form.managerName.trim(),
+        managerEmail: form.managerEmail.trim(),
+        teamName: form.teamName.trim(),
+        budget: Number(form.budget),
+      });
       toast.success('Team added');
       onAdded(); onClose();
       setForm({ managerName: '', managerEmail: '', teamName: '', budget: 1000000 });
@@ -183,7 +188,9 @@ const ConvertToTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void;
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Convert to Tournament Portal">
       <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl p-4 mb-4">
-        <p className="text-sm font-bold text-volt-400 mb-1">🏆 Upgrade to Tournament Portal</p>
+        <p className="text-sm font-bold text-volt-400 mb-1 flex items-center gap-1.5">
+          <Trophy className="w-4 h-4" /> Upgrade to Tournament Portal
+        </p>
         <p className="text-xs text-slate-400">All auction results (managers with their acquired players) will be transferred automatically into a new tournament. You'll gain full fixture, match, and stats management.</p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -293,7 +300,9 @@ export const AuctionPortalDetailPage: React.FC = () => {
             <Button variant="primary" size="sm" onClick={() => navigate(`/app/auctions/${id}`)}><Zap className="w-4 h-4 mr-1.5" />Enter Live Room</Button>
           )}
           {isCompleted && !portal.convertedTournamentId && (
-            <Button variant="primary" size="sm" onClick={() => setShowConvert(true)}>🏆 Convert to Tournament</Button>
+            <Button variant="primary" size="sm" onClick={() => setShowConvert(true)}>
+              <Trophy className="w-4 h-4 mr-1.5" /> Convert to Tournament
+            </Button>
           )}
           {isCompleted && (
             <Button variant="secondary" size="sm" onClick={() => navigate(`/app/auction-portals/${id}/results`)}><Eye className="w-4 h-4 mr-1.5" />Results</Button>
@@ -317,12 +326,34 @@ export const AuctionPortalDetailPage: React.FC = () => {
       </div>
 
       {portal.qrCodeUrl && portal.status === 'open' && (
-        <div className="bg-pitch-800 border border-volt-400/20 rounded-2xl p-5 flex items-center gap-5">
+        <div className="bg-pitch-800 border border-volt-400/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center gap-5">
           <img src={portal.qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-xl bg-white p-1 flex-shrink-0" />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-bold text-white mb-1">Player Self-Registration QR</p>
-            <p className="text-sm text-slate-400 mb-2">Players can scan this QR code to register themselves. Their entries will be marked as <strong className="text-ember-400">Pending</strong> and need your approval.</p>
-            <p className="text-xs font-mono text-slate-500">Room Code: {portal.roomCode}</p>
+            <p className="text-sm text-slate-400 mb-2">Players can scan this QR code or open the link below to register themselves. Entries arrive as <strong className="text-ember-400">Pending</strong> for your approval.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono text-slate-400 bg-pitch-900 border border-white/10 px-2.5 py-1 rounded-lg">
+                Room Code: {portal.roomCode}
+              </span>
+              <a
+                href={`/auction-register/${portal.roomCode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-volt-400 hover:underline font-medium break-all"
+              >
+                {`${window.location.origin}/auction-register/${portal.roomCode}`}
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(`${window.location.origin}/auction-register/${portal.roomCode}`);
+                  toast.success('Registration link copied');
+                }}
+                className="text-xs text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1 rounded-lg transition-colors"
+              >
+                Copy Link
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -377,7 +408,9 @@ export const AuctionPortalDetailPage: React.FC = () => {
           </div>
           {pendingPlayers.length > 0 && (
             <div className="bg-ember-400/10 border border-ember-400/20 rounded-xl p-3">
-              <p className="text-sm font-bold text-ember-400 mb-2">⏳ Pending QR Registrations ({pendingPlayers.length})</p>
+              <p className="text-sm font-bold text-ember-400 mb-2 flex items-center gap-1.5">
+                <Clock className="w-4 h-4" /> Pending QR Registrations ({pendingPlayers.length})
+              </p>
               <div className="space-y-2">
                 {pendingPlayers.map((p: any) => (
                   <div key={p._id} className="flex items-center justify-between bg-pitch-800 rounded-xl px-3 py-2">

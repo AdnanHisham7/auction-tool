@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import { Trophy, Users, Shield, Activity } from 'lucide-react';
-import { RootState } from '../../store';
+import { useSelector, useDispatch } from 'react-redux';
+import { Trophy, Users, Shield, Activity, Zap, User as UserIcon, ClipboardList } from 'lucide-react';
+import { FootballIcon } from '../../components/match/MatchEventIcon';
+import { RootState, AppDispatch } from '../../store';
+import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 // Imported dashboardApi to fix the undefined api errors
 import { tournamentApi, dashboardApi } from '../../services/api'; 
 import { Tournament } from '../../types';
 import { StatCard, Card, Badge, Skeleton, EmptyState, Button } from '../../components/ui';
+import { StaggerGrid, StaggerItem, FadeIn } from '../../components/ui/Motion';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminDashboardStats } from '../admin/AdminDashboardStats';
@@ -49,7 +52,12 @@ const AssociationDashboard: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="grid grid-cols-2 md:grid-cols-4 gap-4"><Skeleton className="h-28" count={4} /></div>;
+  if (loading) return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4"><Skeleton className="h-28" count={4} /></div>
+      <Skeleton className="h-64" />
+    </div>
+  );
 
   const portalType = stats?.portalType || 'tournament_only';
   const isTournament = portalType === 'tournament_only' || portalType === 'auction_tournament';
@@ -58,25 +66,26 @@ const AssociationDashboard: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Stats grid — adapts to portal type */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <StaggerGrid stagger={0.055} className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {isTournament && (
           <>
-            <StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" />
-            <StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" />
+            <StaggerItem><StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" /></StaggerItem>
+            <StaggerItem><StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" /></StaggerItem>
           </>
         )}
         {isAuction && (
           <>
-            <StatCard label="Auction Portals" value={stats?.auctionPortalsTotal ?? '-'} icon={<Activity className="w-5 h-5" />} color="volt" />
-            <StatCard label="Live Auctions" value={stats?.activeAuctionPortals ?? '-'} icon={<Activity className="w-5 h-5" />} color="ember" />
+            <StaggerItem><StatCard label="Auction Portals" value={stats?.auctionPortalsTotal ?? '-'} icon={<Activity className="w-5 h-5" />} color="volt" /></StaggerItem>
+            <StaggerItem><StatCard label="Live Auctions" value={stats?.activeAuctionPortals ?? '-'} icon={<Activity className="w-5 h-5" />} color="ember" /></StaggerItem>
           </>
         )}
-        <StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
-        <StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="ember" />
-      </div>
+        <StaggerItem><StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" /></StaggerItem>
+        <StaggerItem><StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="ember" /></StaggerItem>
+      </StaggerGrid>
 
       {/* Recent Tournaments — only for tournament portals */}
       {isTournament && (
+        <FadeIn delay={0.18} distance={14}>
         <Card className="p-0 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
             <h3 className="font-bold text-white">Recent Tournaments</h3>
@@ -103,9 +112,10 @@ const AssociationDashboard: React.FC = () => {
               ))}
             </div>
           ) : (
-            <EmptyState icon="🏆" title="No tournaments yet" description="Create your first tournament" />
+            <EmptyState icon={<Trophy className="w-10 h-10 text-volt-400/60" />} title="No tournaments yet" description="Create your first tournament" />
           )}
         </Card>
+        </FadeIn>
       )}
 
       {/* Recent Auction Portals — for auction portals */}
@@ -136,7 +146,12 @@ const AssociationDashboard: React.FC = () => {
               ))}
             </div>
           ) : (
-            <EmptyState icon="⚡" title="No auction portals yet" description="Create your first auction portal" />
+            <EmptyState
+              icon={<Zap className="w-10 h-10 text-volt-400/60" />}
+              title="No auction portals yet"
+              description="Create your first standalone auction portal to start adding teams and players."
+              action={<Button onClick={() => navigate('/app/auction-portals')}>Open Auction Portals</Button>}
+            />
           )}
         </Card>
       )}
@@ -149,6 +164,7 @@ const ManagerDashboard: React.FC = () => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
     dashboardApi.getManager()
@@ -159,13 +175,109 @@ const ManagerDashboard: React.FC = () => {
 
   if (loading) return <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Skeleton className="h-40" count={4} /></div>;
 
+  const hasTeams = (data?.teams?.length ?? 0) > 0;
+  const hasPortals = (data?.auctionPortals?.length ?? 0) > 0;
+
   return (
     <div className="space-y-6">
-      {data?.teams?.length > 0 ? (
+      {hasPortals && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-white flex items-center gap-2">
+              <Zap className="w-4 h-4 text-volt-400" />
+              Assigned Auction Portals
+            </h3>
+            <span className="text-xs text-slate-500">{data.auctionPortals.length} portal(s)</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {data.auctionPortals.map((portal: any) => {
+              const isCompleted = portal.status === 'completed';
+              const isLive = portal.status === 'active';
+              const usedPct = portal.budget > 0 ? Math.min(100, (portal.amountSpent / portal.budget) * 100) : 0;
+              return (
+                <Card key={portal._id} className="p-5 flex flex-col gap-4 border border-white/10 hover:border-volt-400/30 transition-colors">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{portal.name}</p>
+                      <p className="text-xs text-slate-400 truncate mt-0.5">{portal.teamName}</p>
+                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">Room #{portal.roomCode}</p>
+                    </div>
+                    <Badge variant={isLive ? 'yellow' : isCompleted ? 'green' : portal.status === 'open' ? 'blue' : 'gray'} dot>
+                      {isLive ? 'LIVE' : portal.status}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-pitch-800 rounded-lg p-2">
+                      <p className="font-display text-base text-field-400">₹{(portal.remainingBudget / 1000).toFixed(0)}K</p>
+                      <p className="text-[10px] text-slate-500 uppercase">Left</p>
+                    </div>
+                    <div className="bg-pitch-800 rounded-lg p-2">
+                      <p className="font-display text-base text-volt-400">{portal.playersAcquired}</p>
+                      <p className="text-[10px] text-slate-500 uppercase">Bought</p>
+                    </div>
+                    <div className="bg-pitch-800 rounded-lg p-2">
+                      <p className="font-display text-base text-ice-400">{portal.approvedPlayersCount}</p>
+                      <p className="text-[10px] text-slate-500 uppercase">Pool</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="text-slate-500">Budget Used</span>
+                      <span className="text-slate-300 font-mono">
+                        ₹{Number(portal.amountSpent || 0).toLocaleString()} / ₹{Number(portal.budget || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-pitch-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-volt-400 rounded-full" style={{ width: `${usedPct}%` }} />
+                    </div>
+                  </div>
+
+                  <Button
+                    size="sm"
+                    variant={isLive ? 'primary' : 'secondary'}
+                    className="w-full"
+                    onClick={() =>
+                      navigate(
+                        isCompleted
+                          ? `/app/auction-portals/${portal._id}/results`
+                          : `/app/auctions/${portal._id}`
+                      )
+                    }
+                  >
+                    {isCompleted ? 'View Results' : isLive ? 'Enter Live Auction Room →' : 'Open Auction Room'}
+                  </Button>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {hasTeams ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {data.teams.map((team: any) => (
-              <Card key={team._id} className="p-5 cursor-pointer" hover onClick={() => navigate(`/app/teams/${team._id}`)}>
+              <Card
+                key={team._id}
+                className="p-5 cursor-pointer"
+                hover
+                onClick={() => {
+                  const t = team.tournamentId as any;
+                  if (t?._id) {
+                    dispatch(setActiveTournament({
+                      _id: t._id,
+                      name: t.name,
+                      slug: t.slug,
+                      status: t.status,
+                      format: t.format,
+                      logo: t.logo,
+                    }));
+                  }
+                  navigate(`/app/teams/${team._id}`);
+                }}
+              >
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" style={{ backgroundColor: team.primaryColor + '20', color: team.primaryColor }}>
                     {team.shortName}
@@ -230,14 +342,14 @@ const ManagerDashboard: React.FC = () => {
             </Card>
           )}
         </>
-      ) : (
+      ) : !hasPortals ? (
         <EmptyState
-          icon="⚽"
+          icon={<FootballIcon className="w-10 h-10 text-slate-500" />}
           title="No teams yet"
           description="Register for a tournament to get started"
           action={<Button onClick={() => navigate('/')}>Browse Tournaments</Button>}
         />
-      )}
+      ) : null}
     </div>
   );
 };
@@ -301,7 +413,7 @@ const PlayerDashboard: React.FC = () => {
           ))}
         </div>
       ) : (
-        <EmptyState icon="👤" title="No registrations" description="Scan a QR code to register for a tournament" />
+        <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No registrations" description="Scan a QR code to register for a tournament" />
       )}
     </div>
   );
@@ -335,7 +447,7 @@ const ScorerDashboard: React.FC = () => {
           <Button variant="ghost" size="sm" onClick={() => navigate('/app/fixtures')}>Open Fixtures →</Button>
         </div>
         {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].length === 0 ? (
-          <EmptyState icon="📋" title="No matches assigned yet" description="Live and scheduled matches for your association will appear here." />
+          <EmptyState icon={<ClipboardList className="w-10 h-10 text-slate-500" />} title="No matches assigned yet" description="Live and scheduled matches for your association will appear here." />
         ) : (
           <div className="divide-y divide-white/5">
             {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].map((m: any) => (

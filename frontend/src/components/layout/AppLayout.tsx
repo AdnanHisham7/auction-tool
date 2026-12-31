@@ -11,13 +11,15 @@ import {
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
 import { setNotifications, clearNotifications } from '../../store/slices/notificationSlice';
-import { clearActiveTournament } from '../../store/slices/activeTournamentSlice';
+import { clearActiveTournament, setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { clearAuction } from '../../store/slices/auctionSlice';
 import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
+import { SignOutConfirmModal } from './SignOutConfirmModal';
+import { PageTransition } from '../ui/Motion';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
-import { notificationApi } from '../../services/api';
+import { notificationApi, tournamentApi } from '../../services/api';
 import { SubscriptionExpiredPage } from '../../pages/subscription/SubscriptionExpiredPage';
 
 interface NavItem {
@@ -46,7 +48,6 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
     return [
       { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
       { label: 'My Team', path: '/app/my-team', icon: <Shield className="w-4 h-4" /> },
-      { label: 'My Players', path: '/app/my-players', icon: <Users className="w-4 h-4" /> },
       { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
       { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
       { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
@@ -58,28 +59,14 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
       { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
     ];
 
-    const isTournament = !portalType || portalType === 'tournament_only' || portalType === 'auction_tournament';
-    const isAuctionOnly = portalType === 'auction_only';
+    const isTournament = portalType === 'tournament_only' || portalType === 'auction_tournament';
     const isAuction = portalType === 'auction_only' || portalType === 'auction_tournament';
 
     if (isTournament) {
       items.push({ label: 'Tournaments', path: '/app/tournaments', icon: <Trophy className="w-4 h-4" /> });
     }
     if (isAuction) {
-      // Standalone auction portal (no tournament context required)
       items.push({ label: 'Auction Portals', path: '/app/auction-portals', icon: <Zap className="w-4 h-4" /> });
-    }
-    if (isTournament) {
-      // Tournament-context auctions (linked to a tournament)
-      items.push({ label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-4 h-4" /> });
-    }
-    if (!isAuctionOnly) {
-      items.push(
-        { label: 'Teams', path: '/app/teams', icon: <Shield className="w-4 h-4" /> },
-        { label: 'Players', path: '/app/players', icon: <Users className="w-4 h-4" /> },
-        { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
-        { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
-      );
     }
     items.push({ label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> });
     return items;
@@ -93,9 +80,21 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
   ];
 };
 
+const TOURNAMENT_SUB_NAV: NavItem[] = [
+  { label: 'Teams', path: '/app/teams', icon: <Shield className="w-3.5 h-3.5" /> },
+  { label: 'Players', path: '/app/players', icon: <Users className="w-3.5 h-3.5" /> },
+  { label: 'Auctions', path: '/app/auctions', icon: <Zap className="w-3.5 h-3.5" /> },
+  { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-3.5 h-3.5" /> },
+  { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-3.5 h-3.5" /> },
+];
+
 export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [managerTournaments, setManagerTournaments] = useState<any[]>([]);
   const { user, accessToken, subscriptionStatus } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
@@ -106,6 +105,14 @@ export const AppLayout: React.FC = () => {
   const isNonAdmin = user?.role !== 'super_admin';
   const isExpired = subscriptionStatus === 'expired' && isNonAdmin;
 
+  const portalType = typeof user?.associationId === 'object'
+    ? (user?.associationId as any)?.portalType
+    : undefined;
+
+  const isAssociation = user?.role === 'association';
+  const isAuctionOnly = isAssociation && portalType === 'auction_only';
+  const canUseTournaments = isAssociation && (portalType === 'tournament_only' || portalType === 'auction_tournament');
+
   useSocket(!isExpired);
 
   React.useEffect(() => {
@@ -115,24 +122,57 @@ export const AppLayout: React.FC = () => {
       .catch(() => {});
   }, [accessToken, isExpired, dispatch]);
 
+  // Defensively clear any stale tournament context for auction_only accounts
+  React.useEffect(() => {
+    if (isAuctionOnly && activeTournament) {
+      dispatch(clearActiveTournament());
+    }
+  }, [isAuctionOnly, activeTournament, dispatch]);
+
+  // Auto-load & sync activeTournament for managers (supports single & multi-tournament managers)
+  React.useEffect(() => {
+    if (!accessToken || isExpired || user?.role !== 'manager') return;
+    tournamentApi.list()
+      .then((res) => {
+        const list: any[] = res.data?.data || [];
+        setManagerTournaments(list);
+        if (list.length > 0 && (!activeTournament || !list.some((t) => t._id === activeTournament._id))) {
+          const t = list[0];
+          dispatch(setActiveTournament({ _id: t._id, name: t.name, slug: t.slug, status: t.status, format: t.format, logo: t.logo }));
+        } else if (list.length === 0 && activeTournament) {
+          dispatch(clearActiveTournament());
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, isExpired, user?.role]);
+
   if (isExpired) {
     return <SubscriptionExpiredPage />;
   }
 
-  const portalType = typeof user?.associationId === 'object'
-    ? (user?.associationId as any)?.portalType
-    : undefined;
-
   const navItems = buildNav(user?.role, portalType);
 
   const handleLogout = async () => {
-    await dispatch(logoutThunk());
-    dispatch(clearActiveTournament());
-    dispatch(clearAuction());
-    dispatch(clearNotifications());
-    dispatch(resetTournaments());
-    toast.success('Logged out successfully');
-    navigate('/login');
+    setSigningOut(true);
+    try {
+      await dispatch(logoutThunk());
+      dispatch(clearActiveTournament());
+      dispatch(clearAuction());
+      dispatch(clearNotifications());
+      dispatch(resetTournaments());
+      setShowSignOutModal(false);
+      toast.success('Logged out successfully');
+      navigate('/login');
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const requestSignOut = () => {
+    setMobileMenuOpen(false);
+    setSidebarOpen(false);
+    setShowSignOutModal(true);
   };
 
   const roleBadge: Record<string, { label: string; color: string }> = {
@@ -142,6 +182,265 @@ export const AppLayout: React.FC = () => {
     player: { label: 'Player', color: 'text-field-400' },
     scorer: { label: 'Scorer', color: 'text-ember-400' },
   };
+
+  // ==================== Association Topbar-only Layout ====================
+  if (isAssociation) {
+    const showTournamentBar = canUseTournaments && Boolean(activeTournament);
+    const hasAuctionAccess = portalType === 'auction_tournament';
+    const visibleSubNav = TOURNAMENT_SUB_NAV.filter(
+      (item) => item.path !== '/app/auctions' || hasAuctionAccess
+    );
+    const portalBadgeLabel =
+      portalType === 'auction_only'
+        ? 'Auction Portal'
+        : portalType === 'auction_tournament'
+        ? 'Auction + Tournament'
+        : portalType === 'tournament_only'
+        ? 'Tournament Portal'
+        : 'Association';
+
+    return (
+      <div className="min-h-screen flex flex-col bg-pitch-900">
+        {/* Primary Topbar */}
+        <header className="sticky top-0 z-40 bg-pitch-800/95 backdrop-blur-md border-b border-white/5 flex-shrink-0">
+          <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex items-center gap-4">
+            {/* Brand */}
+            <button
+              onClick={() => navigate('/app/dashboard')}
+              className="flex items-center gap-2.5 flex-shrink-0 group"
+            >
+              <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0">
+                <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
+              </div>
+              <div className="text-left hidden sm:block">
+                <p className="font-display font-black text-white text-base leading-none tracking-tight group-hover:text-volt-400 transition-colors">
+                  NOXPHERE
+                </p>
+                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">{portalBadgeLabel}</p>
+              </div>
+            </button>
+
+            {/* Primary Nav (Desktop) */}
+            <nav className="hidden md:flex items-center gap-1 ml-4">
+              {navItems.map((item) => {
+                const isActive =
+                  location.pathname === item.path ||
+                  (item.path !== '/app/dashboard' && location.pathname.startsWith(item.path));
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    className={clsx(
+                      'flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 whitespace-nowrap',
+                      isActive
+                        ? 'bg-volt-400 text-pitch-900 font-semibold'
+                        : 'text-slate-400 hover:text-white hover:bg-white/5'
+                    )}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            <div className="flex-1" />
+
+            {/* Right Controls */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => navigate('/app/notifications')}
+                className="relative p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all"
+                title="Notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 w-4 h-4 bg-ember-400 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                onClick={() => navigate('/app/settings')}
+                className="hidden sm:flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl hover:bg-white/5 transition-colors"
+                title="Account Settings"
+              >
+                <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
+                <div className="text-left hidden lg:block">
+                  <p className="text-xs font-semibold text-white leading-none">{user?.firstName} {user?.lastName}</p>
+                  <p className="text-[10px] text-volt-400 font-medium mt-0.5">{portalBadgeLabel}</p>
+                </div>
+              </button>
+
+              <button
+                onClick={requestSignOut}
+                className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-ember-400 hover:bg-ember-400/10 transition-colors"
+                title="Sign out"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden lg:inline">Sign out</span>
+              </button>
+
+              <button
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="md:hidden p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+                aria-label="Toggle navigation menu"
+              >
+                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Contextual Secondary Sub-bar — ONLY when a tournament is active (never for auction_only) */}
+          {showTournamentBar && activeTournament && (
+            <div className="border-t border-white/5 bg-pitch-900/80">
+              <div className="max-w-7xl mx-auto px-4 md:px-6 py-2 flex items-center gap-3 overflow-x-auto scrollbar-none">
+                <div className="flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-lg px-2.5 py-1 flex-shrink-0">
+                  <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
+                  <span className="text-xs font-bold text-volt-400 max-w-[160px] truncate">{activeTournament.name}</span>
+                  <span className="hidden sm:inline text-[10px] text-volt-400/60 capitalize">
+                    · {activeTournament.status?.replace(/_/g, ' ')}
+                  </span>
+                </div>
+
+                <div className="h-4 w-px bg-white/10 flex-shrink-0" />
+
+                <nav className="flex items-center gap-1 flex-shrink-0">
+                  {visibleSubNav.map((item) => {
+                    const isActive =
+                      location.pathname === item.path ||
+                      location.pathname.startsWith(item.path + '/');
+                    return (
+                      <NavLink
+                        key={item.path}
+                        to={item.path}
+                        className={clsx(
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap',
+                          isActive
+                            ? 'bg-white/10 text-volt-400 font-semibold border border-volt-400/30'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
+                        )}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </nav>
+
+                <div className="flex-1 min-w-2" />
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {activeTournament.slug && (
+                    <button
+                      onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
+                      className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-volt-400 px-2 py-1 rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap"
+                      title="Open Live Match Center"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span className="hidden sm:inline">Live Center</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      dispatch(clearActiveTournament());
+                      toast.success('Tournament context cleared');
+                      if (['/app/teams', '/app/players', '/app/auctions', '/app/fixtures', '/app/stats'].some((p) => location.pathname === p)) {
+                        navigate('/app/tournaments');
+                      }
+                    }}
+                    className="text-[11px] text-ember-400 hover:text-ember-300 px-2 py-1 rounded-lg hover:bg-ember-400/10 transition-colors whitespace-nowrap"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Menu Drawer */}
+          {mobileMenuOpen && (
+            <div className="md:hidden border-t border-white/5 bg-pitch-800 px-4 py-3 space-y-2">
+              <div className="space-y-1">
+                {navItems.map((item) => {
+                  const isActive =
+                    location.pathname === item.path ||
+                    (item.path !== '/app/dashboard' && location.pathname.startsWith(item.path));
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={clsx(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
+                        isActive
+                          ? 'bg-volt-400 text-pitch-900 font-semibold'
+                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                      )}
+                    >
+                      {item.icon}
+                      {item.label}
+                    </NavLink>
+                  );
+                })}
+              </div>
+
+              {showTournamentBar && activeTournament && (
+                <div className="pt-2 border-t border-white/5 space-y-1">
+                  <p className="text-[10px] font-bold text-volt-400/80 uppercase tracking-widest px-3 py-1">
+                    {activeTournament.name}
+                  </p>
+                  {visibleSubNav.map((item) => {
+                    const isActive =
+                      location.pathname === item.path ||
+                      location.pathname.startsWith(item.path + '/');
+                    return (
+                      <NavLink
+                        key={item.path}
+                        to={item.path}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={clsx(
+                          'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all',
+                          isActive
+                            ? 'bg-white/10 text-volt-400'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        )}
+                      >
+                        {item.icon}
+                        {item.label}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-white/5">
+                <button
+                  onClick={requestSignOut}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-ember-400 hover:bg-ember-400/10 transition-all"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign out
+                </button>
+              </div>
+            </div>
+          )}
+        </header>
+
+        <main className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6">
+          <Outlet />
+        </main>
+
+        <SignOutConfirmModal
+          isOpen={showSignOutModal}
+          onClose={() => setShowSignOutModal(false)}
+          onConfirm={handleLogout}
+          isLoading={signingOut}
+        />
+      </div>
+    );
+  }
 
   const SidebarContent = ({ forMobile = false }: { forMobile?: boolean }) => (
     <div className="flex flex-col h-full">
@@ -242,7 +541,7 @@ export const AppLayout: React.FC = () => {
               <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
             </div>
             <button
-              onClick={handleLogout}
+              onClick={requestSignOut}
               className="w-full flex items-center justify-center px-2 py-2.5 rounded-xl text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
               title="Sign out"
             >
@@ -262,7 +561,7 @@ export const AppLayout: React.FC = () => {
               <ChevronRight className="w-4 h-4 text-slate-600" />
             </div>
             <button
-              onClick={handleLogout}
+              onClick={requestSignOut}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
             >
               <LogOut className="w-4 h-4" />
@@ -301,14 +600,52 @@ export const AppLayout: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
 
-          {activeTournament && (
+          {user?.role === 'manager' && managerTournaments.length > 1 ? (
+            <div className="flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-xl px-2.5 py-1">
+              <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
+              <select
+                value={activeTournament?._id || managerTournaments[0]?._id || ''}
+                onChange={(e) => {
+                  const picked = managerTournaments.find((t) => t._id === e.target.value);
+                  if (picked) {
+                    dispatch(setActiveTournament({
+                      _id: picked._id,
+                      name: picked.name,
+                      slug: picked.slug,
+                      status: picked.status,
+                      format: picked.format,
+                      logo: picked.logo,
+                    }));
+                    toast.success(`Switched to ${picked.name}`);
+                  }
+                }}
+                className="bg-transparent text-sm font-bold text-volt-400 focus:outline-none max-w-[200px] truncate cursor-pointer"
+                aria-label="Switch tournament"
+              >
+                {managerTournaments.map((t) => (
+                  <option key={t._id} value={t._id} className="bg-pitch-800 text-white">
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              {activeTournament?.slug && (
+                <button
+                  onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
+                  className="text-slate-500 hover:text-volt-400 transition-colors"
+                  title="Open Live Match Center"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : activeTournament && (
             <div className="hidden md:flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-1.5">
               <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
               <span className="text-sm font-bold text-volt-400 max-w-[200px] truncate">{activeTournament.name}</span>
               <button
                 onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
                 className="text-slate-500 hover:text-volt-400 transition-colors"
-                title="View public page"
+                title="Open Live Match Center"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
@@ -335,9 +672,18 @@ export const AppLayout: React.FC = () => {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 scrollbar-none">
-          <Outlet />
+          <PageTransition routeKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
+
+      <SignOutConfirmModal
+        isOpen={showSignOutModal}
+        onClose={() => setShowSignOutModal(false)}
+        onConfirm={handleLogout}
+        isLoading={signingOut}
+      />
     </div>
   );
 };

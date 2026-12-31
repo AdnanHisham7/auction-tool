@@ -126,7 +126,7 @@ export const enquiryApi = {
     email: string;
     phone?: string;
     organisation?: string;
-    portalType: 'tournament' | 'auction';
+    portalType: 'tournament' | 'auction' | 'auction_tournament';
     message: string;
   }) => api.post('/enquiries', data),
   list: (params?: { status?: string; portalType?: string; page?: number; limit?: number }) =>
@@ -206,6 +206,11 @@ export const tournamentApi = {
     form.append('file', file);
     return api.post(`/tournaments/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
   },
+  uploadTrophy: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/tournaments/${id}/trophy`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
   registerTeam: (id: string, data: Record<string, unknown>) =>
     api.post(`/tournaments/${id}/register-team`, data),
   registerTeamInHand: (id: string, data: Record<string, unknown>) =>
@@ -224,8 +229,8 @@ export const tournamentApi = {
 // ===================== Player API =====================
 export const playerApi = {
   register: (data: Record<string, unknown>) => {
-    const associationId = getAssociationId();
-    return api.post('/players', { ...data, associationId: data.associationId || associationId });
+    const { associationId: _omit, ...rest } = data;
+    return api.post('/players', rest);
   },
   registerViaQR: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data),
   qrRegister: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data), // Alias compatibility
@@ -310,6 +315,15 @@ export const fixtureApi = {
   },
   getMatchPlayers: (matchId: string) => api.get(`/fixtures/${matchId}/players`),
   getPlayers: (id: string) => api.get(`/fixtures/${id}/players`), // Alias compatibility
+  getDetail: (matchId: string) => api.get(`/fixtures/${matchId}/detail`),
+  updateLineup: (
+    matchId: string,
+    data: {
+      side: 'home' | 'away';
+      formation: string;
+      slots: Array<{ slotIndex: number; x: number; y: number; role: string; playerId: string | null }>;
+    }
+  ) => api.put(`/fixtures/${matchId}/lineup`, data),
 };
 
 // ===================== Stats API =====================
@@ -328,13 +342,8 @@ export const statsApi = {
 // ===================== Team API (Restored) =====================
 export const teamApi = {
   create: (data: Record<string, unknown>) => {
-    const associationId = getAssociationId();
-    const managerId = getUserId();
-    return api.post('/teams', {
-      ...data,
-      associationId: data.associationId || associationId,
-      managerId: data.managerId || managerId,
-    });
+    const { associationId: _omit, ...rest } = data;
+    return api.post('/teams', rest);
   },
   listByTournament: (tournamentId: string) => api.get(`/teams/tournament/${tournamentId}`),
   getById: (id: string) => api.get(`/teams/${id}`),
@@ -394,7 +403,7 @@ export const auctionPortalApi = {
   openRegistration: (id: string) => api.post(`/auction-portals/${id}/open-registration`),
 
   // Teams
-  addTeam: (id: string, data: { managerId?: string; managerName: string; managerEmail: string; teamName: string; budget: number }) =>
+  addTeam: (id: string, data: { managerName: string; managerEmail: string; teamName: string; budget: number }) =>
     api.post(`/auction-portals/${id}/teams`, data),
   removeTeam: (id: string, teamId: string) => api.delete(`/auction-portals/${id}/teams/${teamId}`),
 

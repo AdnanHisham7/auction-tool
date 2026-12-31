@@ -81,6 +81,13 @@ export class MediaService {
     });
   }
 
+  static async uploadTournamentTrophy(file: Buffer, tournamentId: string): Promise<UploadResult> {
+    return MediaService.uploadImage(file, 'tournaments/trophies', {
+      publicId: `tournament_trophy_${tournamentId}`,
+      transformation: [{ width: 600, height: 800, crop: 'limit', quality: 'auto:good' }],
+    });
+  }
+
   static async uploadTeamLogo(file: Buffer, teamId: string): Promise<UploadResult> {
     return MediaService.uploadImage(file, 'teams', {
       publicId: `team_logo_${teamId}`,

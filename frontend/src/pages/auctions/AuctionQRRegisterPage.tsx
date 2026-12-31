@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Zap, ClipboardList } from 'lucide-react';
 import { auctionPortalApi } from '../../services/api';
 import { toast } from 'sonner';
 
@@ -40,7 +41,7 @@ export const AuctionQRRegisterPage: React.FC = () => {
       <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
         <div className="bg-pitch-800 border border-white/5 rounded-3xl p-8 max-w-md w-full text-center">
           <div className="w-16 h-16 rounded-full bg-field-400/20 flex items-center justify-center mx-auto mb-4">
-            <span className="text-3xl">✅</span>
+            <CheckCircle2 className="w-8 h-8 text-field-400" />
           </div>
           <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Registered!</h1>
           <p className="text-slate-400 text-sm mb-6">
@@ -62,7 +63,7 @@ export const AuctionQRRegisterPage: React.FC = () => {
       <div className="bg-pitch-800 border border-white/5 rounded-3xl p-8 max-w-md w-full">
         <div className="text-center mb-6">
           <div className="w-14 h-14 rounded-2xl bg-volt-400/10 border border-volt-400/20 flex items-center justify-center mx-auto mb-3">
-            <span className="text-2xl">⚡</span>
+            <Zap className="w-6 h-6 text-volt-400" />
           </div>
           <h1 className="font-display font-black text-white text-2xl uppercase">Player Registration</h1>
           <p className="text-sm text-slate-400 mt-1">Auction Room: <span className="font-mono text-volt-400">{roomCode}</span></p>
@@ -70,7 +71,8 @@ export const AuctionQRRegisterPage: React.FC = () => {
 
         <div className="bg-ember-400/10 border border-ember-400/20 rounded-xl p-3 mb-5">
           <p className="text-xs text-ember-400">
-            📋 Your registration will be <strong>pending review</strong> by the association before you're added to the auction pool.
+            <ClipboardList className="w-4 h-4 flex-shrink-0 mt-0.5 inline mr-1.5" />
+        Your registration will be <strong>pending review</strong> by the association before you're added to the auction pool.
           </p>
         </div>
 

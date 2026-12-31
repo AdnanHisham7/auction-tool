@@ -88,6 +88,7 @@ export interface ITournament extends Document {
   description?: string;
   banner?: string;
   logo?: string;
+  trophyImage?: string;
   qrCodeUrl?: string;
   registrationDeadline: Date;
   startDate: Date;
@@ -188,6 +189,7 @@ const TournamentSchema = new Schema<ITournament>(
     description: { type: String },
     banner: { type: String },
     logo: { type: String },
+    trophyImage: { type: String },
     qrCodeUrl: { type: String },
     registrationDeadline: { type: Date, required: true },
     startDate: { type: Date, required: true },

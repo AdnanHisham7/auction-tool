@@ -7,6 +7,8 @@ import { CacheService } from '../../config/redis';
 import { EmailService } from '../../infrastructure/email/email.service';
 import { logger } from '../../utils/logger';
 import { TeamModel } from '../../infrastructure/database/models/Match.model';
+import { SubscriptionModel } from '../../infrastructure/database/models/Subscription.model';
+import { deriveSubscriptionStatus } from './subscription.service';
 
 interface LoginDTO {
   email: string;
@@ -33,7 +35,8 @@ interface AuthResult {
     role: string;
     avatar?: string;
     isEmailVerified: boolean;
-    associationId?: string;
+    associationId?: string | { _id: string; name?: string; logo?: string; slug?: string; portalType?: string };
+    subscriptionStatus?: 'active' | 'expired' | 'not_applicable';
   };
 }
 
@@ -43,17 +46,24 @@ export const hashToken = (token: string): string =>
 export class AuthService {
   static async login(dto: LoginDTO): Promise<AuthResult & { activeTournament?: any }> {
     const user = await UserModel.findOne({ email: dto.email.toLowerCase(), isActive: true })
-      .select('+passwordHash +refreshTokens');
+      .select('+passwordHash +refreshTokens')
+      .populate('associationId', 'name logo slug portalType');
     if (!user) throw new AppError('Invalid email or password', 401);
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!isPasswordValid) throw new AppError('Invalid email or password', 401);
 
+    const assocObj =
+      user.associationId && typeof user.associationId === 'object' && (user.associationId as any)._id
+        ? (user.associationId as any)
+        : null;
+    const associationIdStr = assocObj ? assocObj._id.toString() : user.associationId?.toString();
+
     const accessToken = generateAccessToken({
       userId: user._id.toString(),
       email: user.email,
       role: user.role,
-      associationId: user.associationId?.toString(),
+      associationId: associationIdStr,
     });
 
     const refreshToken = generateRefreshToken({
@@ -66,6 +76,20 @@ export class AuthService {
       refreshTokens: updatedTokens,
       lastLogin: new Date(),
     });
+
+    let subscriptionStatus: 'active' | 'expired' | 'not_applicable' = 'not_applicable';
+    if (user.role !== 'super_admin' && associationIdStr) {
+      const subscription = await SubscriptionModel.findOne({
+        associationId: associationIdStr,
+      })
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .lean();
+      subscriptionStatus = subscription
+        ? deriveSubscriptionStatus(subscription as any)
+        : 'expired';
+    } else if (user.role === 'association' && !associationIdStr) {
+      subscriptionStatus = 'expired';
+    }
 
     let activeTournament = null;
     if (user.role === 'manager') {
@@ -115,7 +139,16 @@ export class AuthService {
         role: user.role,
         avatar: user.avatar || '',
         isEmailVerified: user.isEmailVerified,
-        associationId: user.associationId?.toString(),
+        associationId: assocObj
+          ? {
+              _id: assocObj._id.toString(),
+              name: assocObj.name,
+              logo: assocObj.logo,
+              slug: assocObj.slug,
+              portalType: assocObj.portalType,
+            }
+          : associationIdStr,
+        subscriptionStatus,
       },
       ...(activeTournament && { activeTournament }),
     };

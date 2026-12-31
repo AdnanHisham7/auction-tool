@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Target, Zap, Shield } from 'lucide-react';
+import { Target, Zap, Shield, AlertTriangle, BarChart3, Award } from 'lucide-react';
+import { FootballIcon } from '../../components/match/MatchEventIcon';
 import { toast } from 'sonner';
 import { statsApi } from '../../services/api';
 import { RootState } from '../../store';
@@ -69,8 +70,8 @@ const TopScorerRow: React.FC<{ stat: any; rank: number }> = ({ stat, rank }) => 
         rank === 1 ? 'bg-gold-400/5 border border-gold-400/20' : 'border border-white/5 bg-pitch-800/40'
       )}
     >
-      <span className={clsx('text-sm font-bold w-6 text-center', rank === 1 ? 'text-gold-400' : rank <= 3 ? 'text-volt-400' : 'text-slate-500')}>
-        {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank}
+      <span className={clsx('text-sm font-bold w-6 text-center flex items-center justify-center', rank === 1 ? 'text-gold-400' : rank === 2 ? 'text-slate-300' : rank === 3 ? 'text-amber-600' : 'text-slate-500')}>
+        {rank <= 3 ? <Award className="w-4 h-4" /> : rank}
       </span>
       {stat.player?.photo ? (
         <img src={stat.player.photo} alt={name} className="w-9 h-9 rounded-xl object-cover object-top flex-shrink-0" />
@@ -155,7 +156,7 @@ export const StatsPage: React.FC = () => {
 
       {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
-          <span className="text-amber-400 text-sm">⚠️</span>
+          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
           <p className="text-sm text-amber-400">
             No tournament selected. Go to{' '}
             <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link>{' '}
@@ -165,7 +166,7 @@ export const StatsPage: React.FC = () => {
       )}
 
       {!selectedTournament ? (
-        <EmptyState icon="📊" title="Set an active tournament" description="Go to Tournaments and click 'Set Active' to view statistics and awards" />
+        <EmptyState icon={<BarChart3 className="w-10 h-10 text-slate-500" />} title="Set an active tournament" description="Go to Tournaments and click 'Set Active' to view statistics and awards" />
       ) : loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Skeleton className="h-40" count={4} /></div>
       ) : (
@@ -270,7 +271,7 @@ export const StatsPage: React.FC = () => {
               )}
               <div className="space-y-2">
                 {topScorers.length === 0 ? (
-                  <EmptyState icon="⚽" title="No goals scored yet" />
+                  <EmptyState icon={<FootballIcon className="w-10 h-10 text-slate-500" />} title="No goals scored yet" />
                 ) : (
                   topScorers.map((s, i) => (
                     <TopScorerRow key={String(s.playerId || i)} stat={s} rank={i + 1} />
@@ -283,7 +284,7 @@ export const StatsPage: React.FC = () => {
           {activeTab === 'assists' && (
             <div className="space-y-2">
               {topAssists.length === 0 ? (
-                <EmptyState icon="🎯" title="No assists recorded yet" />
+                <EmptyState icon={<Target className="w-10 h-10 text-slate-500" />} title="No assists recorded yet" />
               ) : (
                 topAssists.map((s, i) => {
                   const name = getDisplayName(s);
@@ -295,8 +296,8 @@ export const StatsPage: React.FC = () => {
                         i === 0 ? 'bg-field-400/5 border-field-400/20' : 'border-white/5 bg-pitch-800/40'
                       )}
                     >
-                      <span className={clsx('text-sm font-bold w-6 text-center', i === 0 ? 'text-gold-400' : 'text-slate-500')}>
-                        {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
+                      <span className={clsx('text-sm font-bold w-6 text-center flex items-center justify-center', i === 0 ? 'text-gold-400' : i === 1 ? 'text-slate-300' : i === 2 ? 'text-amber-600' : 'text-slate-500')}>
+                        {i < 3 ? <Award className="w-4 h-4" /> : i + 1}
                       </span>
                       {s.player?.photo ? (
                         <img src={s.player.photo} alt={name} className="w-9 h-9 rounded-xl object-cover" />

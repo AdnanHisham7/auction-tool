@@ -49,7 +49,9 @@ const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecond
       isActive ? 'border-volt-400/60 shadow-2xl shadow-volt-400/20 auction-live' : 'border-white/10')}>
       {isSecondRound && (
         <div className="absolute top-0 left-0 right-0 z-30 bg-amber-500/90 py-1 text-center">
-          <span className="text-[10px] font-black text-black uppercase tracking-wider">🔄 Second Round</span>
+          <span className="inline-flex items-center justify-center gap-1 text-[10px] font-black text-black uppercase tracking-wider">
+            <RefreshCw className="w-3 h-3" /> Second Round
+          </span>
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-br from-pitch-600 to-pitch-900" />
@@ -805,7 +807,7 @@ export const AuctionRoomPage: React.FC = () => {
               <Trophy className="w-16 h-16 text-gold-400 mx-auto mb-4" />
               <h2 className="font-display font-black text-white text-3xl uppercase mb-2">Auction Complete!</h2>
               <p className="text-slate-400 mb-6">{soldCount} players sold · {auction.totalBids} total bids</p>
-              <Button onClick={() => navigate(`/app/auctions/${id}/results`)}>View Results</Button>
+              <Button onClick={() => navigate(isPortal ? `/app/auction-portals/${id}/results` : `/app/auctions/${id}/results`)}>View Results</Button>
             </div>
           ) : auction.status === 'pending' ? (
             <div className="text-center py-12">

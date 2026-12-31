@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuthController } from '../controllers/auth.controller';
 import { TournamentController } from '../controllers/tournament.controller';
 import { authenticate, authorize, AuthRequest } from '../middlewares/auth.middleware';
-import { checkSubscriptionActive } from '../middlewares/subscription.middleware';
+import { checkSubscriptionActive, requireTournamentPortal, requireAuctionPortal } from '../middlewares/subscription.middleware';
 import { multerOptions } from '../../../infrastructure/media/cloudinary.service';
 import { EnquiryService } from '../../../application/services/enquiry.service';
 import { PricingService } from '../../../application/services/pricing.service';
@@ -42,7 +42,7 @@ const enquiryCreateSchema = z
     email: z.string().email(),
     phone: z.string().max(30).trim().optional(),
     organisation: z.string().max(150).trim().optional(),
-    portalType: z.enum(['tournament', 'auction']),
+    portalType: z.enum(['tournament', 'auction', 'auction_tournament']),
     message: z.string().min(5).max(2000).trim(),
   })
   .strict();
@@ -336,7 +336,7 @@ tournamentRouter.post('/:id/register-team', TournamentController.registerTeam);
 tournamentRouter.get('/:id/stats', authenticate, TournamentController.getStats);
 tournamentRouter.get('/:id', authenticate, TournamentController.getById);
 
-tournamentRouter.use(authenticate, checkSubscriptionActive);
+tournamentRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal);
 tournamentRouter.get('/', authorize('association', 'super_admin', 'manager'), TournamentController.list);
 tournamentRouter.post('/', authorize('association', 'super_admin'), TournamentController.create);
 tournamentRouter.patch('/:id', authorize('association', 'super_admin'), TournamentController.update);
@@ -353,6 +353,7 @@ tournamentRouter.post('/:id/close-registration', authorize('association', 'super
 tournamentRouter.delete('/:id', authorize('association', 'super_admin'), TournamentController.delete);
 tournamentRouter.post('/:id/banner', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadBanner);
 tournamentRouter.post('/:id/logo', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadLogo);
+tournamentRouter.post('/:id/trophy', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadTrophy);
 tournamentRouter.post('/:id/register-team-inhand', authorize('association', 'super_admin'), TournamentController.registerTeamInHand);
 tournamentRouter.patch('/:id/registrations/:registrationId/approve', authorize('association', 'super_admin'), TournamentController.approveRegistration);
 tournamentRouter.patch('/:id/registrations/:registrationId/reject', authorize('association', 'super_admin'), TournamentController.rejectRegistration);
@@ -388,7 +389,7 @@ playerRouter.post('/qr-register/:slug', validateBody(playerRegisterSchema), asyn
   }
 });
 
-playerRouter.use(authenticate, checkSubscriptionActive);
+playerRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal);
 
 // Manager-specific routes (strictly scoped to own team)
 playerRouter.post('/my-team', authorize('manager'), validateBody(playerRegisterSchema), async (req: AuthRequest, res, next) => {
@@ -576,7 +577,7 @@ playerRouter.delete('/:id', authorize('association', 'super_admin'), async (req:
 
 // ---- Auction Routes ----
 export const auctionRouter = Router();
-auctionRouter.use(authenticate, checkSubscriptionActive);
+auctionRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal, requireAuctionPortal);
 
 auctionRouter.post('/', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {
@@ -830,7 +831,32 @@ fixtureRouter.get('/:id/players', async (req, res, next) => {
   }
 });
 
-fixtureRouter.use(authenticate, checkSubscriptionActive);
+// Public match details (pitch lineups, events, players, tournament branding)
+fixtureRouter.get('/:id/detail', async (req, res, next) => {
+  try {
+    const data = await FixtureService.getMatchDetail(req.params.id);
+    sendSuccess(res, data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+fixtureRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal);
+
+fixtureRouter.put('/:id/lineup', authorize('manager', 'association', 'super_admin'), async (req: AuthRequest, res, next) => {
+  try {
+    const { side, formation, slots } = req.body || {};
+    const result = await FixtureService.updateMatchLineup(
+      req.params.id,
+      req.user!,
+      side,
+      { formation, slots }
+    );
+    sendSuccess(res, result, 'Lineup updated');
+  } catch (err) {
+    next(err);
+  }
+});
 
 fixtureRouter.post('/generate/group-stage', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {
@@ -1081,7 +1107,7 @@ auctionPortalRouter.post('/qr-register/:roomCode', validateBody(portalPlayerSche
   }
 });
 
-auctionPortalRouter.use(authenticate, checkSubscriptionActive);
+auctionPortalRouter.use(authenticate, checkSubscriptionActive, requireAuctionPortal);
 
 auctionPortalRouter.get('/', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {

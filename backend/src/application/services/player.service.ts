@@ -73,6 +73,9 @@ export class PlayerService {
     let resolvedTeamId: string | undefined;
 
     if (dto.managerId) {
+      if (tournament.status === 'ongoing') {
+        throw new AppError('Team rosters are locked once the tournament has started.', 400);
+      }
       const team = await TeamModel.findOne({
         tournamentId: dto.tournamentId,
         managerId: dto.managerId,

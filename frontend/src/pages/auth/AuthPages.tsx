@@ -4,10 +4,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff, Trophy } from 'lucide-react';
+import { Eye, EyeOff, Trophy, ArrowLeft } from 'lucide-react';
 import { loginThunk, registerThunk } from '../../store/slices/authSlice';
+import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { RootState, AppDispatch } from '../../store';
 import { Button, Input, Select } from '../../components/ui';
+import { FadeIn, RevealText } from '../../components/ui/Motion';
 import { toast } from 'sonner';
 
 // ======================== LOGIN ========================
@@ -31,6 +33,17 @@ export const LoginPage: React.FC = () => {
   const onSubmit = async (data: LoginForm) => {
     const result = await dispatch(loginThunk(data));
     if (loginThunk.fulfilled.match(result)) {
+      const t = (result.payload as any)?.activeTournament;
+      if (t?._id) {
+        dispatch(setActiveTournament({
+          _id: t._id,
+          name: t.name,
+          slug: t.slug,
+          status: t.status,
+          format: t.format,
+          logo: t.logo,
+        }));
+      }
       toast.success('Welcome back!');
       // Yield to the microtask queue so Redux store (token) is fully
       // flushed before page components fire their useEffect API calls.
@@ -42,31 +55,40 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4 relative">
+      <Link
+        to="/"
+        className="absolute top-5 left-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-volt-400 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Home
+      </Link>
       <div className="w-full max-w-md">
         {/* Logo */}
-        <div className="text-center mb-8 flex flex-col items-center">
+        <Link to="/" className="text-center mb-8 flex flex-col items-center group">
           {/* Premium Brand Logo Wrapper */}
-          <div className="w-16 h-16 md:w-20 md:h-20 mb-3 flex items-center justify-center select-none pointer-events-none">
+          <FadeIn direction="down" distance={14} delay={0.05} className="w-16 h-16 md:w-20 md:h-20 mb-3 flex items-center justify-center select-none transition-transform group-hover:scale-105">
             <img 
               src="/logo.png" 
               alt="Noxphere Logo" 
               className="w-full h-full object-contain filter drop-shadow-[0_4px_15px_rgba(255,255,255,0.05)]"
             />
-          </div>
+          </FadeIn>
           
           {/* Brand Name Typography */}
           <h1 className="font-display text-3xl md:text-4xl font-black text-volt-400 uppercase tracking-tight leading-none">
-            Noxphere
+            <RevealText text="Noxphere" mode="chars" delay={0.12} stagger={0.032} />
           </h1>
           
           {/* Brand Metadata Subtitle */}
-          <p className="text-slate-500 font-medium text-xs tracking-wider uppercase mt-2">
-            Tournament & Auction Management
-          </p>
-        </div>
+          <FadeIn delay={0.36} distance={8}>
+            <p className="text-slate-500 font-medium text-xs tracking-wider uppercase mt-2">
+              Tournament & Auction Management
+            </p>
+          </FadeIn>
+        </Link>
 
-        <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
+        <FadeIn delay={0.22} distance={18} className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           <h2 className="text-xl font-bold text-white mb-6">Sign in to your account</h2>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -105,7 +127,7 @@ export const LoginPage: React.FC = () => {
             Don't have an account?{' '}
             <Link to="/register" className="text-volt-400 hover:underline font-semibold">Sign up</Link>
           </p>
-        </div>
+        </FadeIn>
 
        <div className="mt-6 text-center space-y-1">
         <p className="text-xs text-slate-600">
@@ -168,17 +190,30 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4 relative">
+      <Link
+        to="/"
+        className="absolute top-5 left-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-volt-400 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Home
+      </Link>
       <div className="w-full max-w-lg">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4">
-            <Trophy className="w-8 h-8 text-pitch-900" />
-          </div>
-          <h1 className="font-display text-4xl font-black text-white uppercase tracking-tight">Noxphere</h1>
-          <p className="text-slate-500 mt-1 text-sm">Create your account</p>
-        </div>
+        <Link to="/" className="block text-center mb-8 group">
+          <FadeIn direction="down" distance={14} delay={0.05}>
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4 transition-transform group-hover:scale-105">
+              <Trophy className="w-8 h-8 text-pitch-900" />
+            </div>
+          </FadeIn>
+          <h1 className="font-display text-4xl font-black text-white uppercase tracking-tight">
+            <RevealText text="Noxphere" mode="chars" delay={0.12} stagger={0.032} />
+          </h1>
+          <FadeIn delay={0.34} distance={8}>
+            <p className="text-slate-500 mt-1 text-sm">Create your account</p>
+          </FadeIn>
+        </Link>
 
-        <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
+        <FadeIn delay={0.2} distance={18} className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <Input label="First Name" placeholder="John" error={errors.firstName?.message} {...register('firstName')} />
@@ -229,7 +264,7 @@ export const RegisterPage: React.FC = () => {
             Already have an account?{' '}
             <Link to="/login" className="text-volt-400 hover:underline font-semibold">Sign in</Link>
           </p>
-        </div>
+        </FadeIn>
       </div>
     </div>
   );

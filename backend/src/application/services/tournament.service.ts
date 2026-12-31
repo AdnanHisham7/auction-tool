@@ -285,6 +285,20 @@ export class TournamentService {
       );
     }
 
+    if (dto.maxTeams !== undefined && dto.maxTeams < tournament.registeredTeams) {
+      throw new AppError(
+        `maxTeams (${dto.maxTeams}) cannot be less than already approved teams (${tournament.registeredTeams})`,
+        400
+      );
+    }
+
+    if (dto.format && dto.format !== tournament.format) {
+      const fixtureCount = await MatchModel.countDocuments({ tournamentId, isDeleted: false });
+      if (fixtureCount > 0) {
+        throw new AppError('Cannot change tournament format after fixtures have been generated', 400);
+      }
+    }
+
     // Explicitly allowlist mutable fields (block status / associationId / teamRegistrations / isDeleted)
     const safeUpdate: Record<string, unknown> = {};
     const allowlist = [
@@ -512,6 +526,70 @@ export class TournamentService {
       throw new AppError(`Cannot transition from ${tournament.status} to ${status}`, 400);
     }
 
+    if (status === 'registration_closed') {
+      const pendingRegs = (tournament.teamRegistrations || []).filter(
+        (r: any) => r.status === 'pending'
+      ).length;
+      if (pendingRegs > 0) {
+        throw new AppError(
+          `Cannot close registration while ${pendingRegs} team registration(s) are still pending. Approve or reject them first.`,
+          400
+        );
+      }
+
+      const teams = await TeamModel.find({ tournamentId, isDeleted: false }).lean();
+      if (teams.length < tournament.maxTeams) {
+        throw new AppError(
+          `Cannot close registration yet: only ${teams.length}/${tournament.maxTeams} teams are registered. Register ${tournament.maxTeams - teams.length} more team(s) or reduce Max Teams in Edit Tournament.`,
+          400
+        );
+      }
+
+      // Enforce per-team minimum squad size for non-auction tournaments
+      // (auction-enabled tournaments draft players into teams after registration closes)
+      const assoc = await AssociationModel.findById(tournament.associationId)
+        .select('portalType')
+        .lean();
+      const isAuctionEnabled = ['auction_only', 'auction_tournament'].includes(
+        (assoc as any)?.portalType
+      );
+
+      if (!isAuctionEnabled) {
+        const minPlayers: number =
+          tournament.registrationConstraints?.minPlayersPerTeam ??
+          tournament.squadRules?.minPlayers ??
+          11;
+
+        const underManned: string[] = [];
+        for (const team of teams) {
+          const count = await PlayerModel.countDocuments({
+            teamId: team._id,
+            isDeleted: false,
+            registrationStatus: { $ne: 'rejected' },
+          });
+          if (count < minPlayers) {
+            underManned.push(`${team.name} (${count}/${minPlayers})`);
+          }
+        }
+        if (underManned.length > 0) {
+          throw new AppError(
+            `Cannot close registration — these teams do not have enough players (min ${minPlayers}): ${underManned.join(', ')}`,
+            400
+          );
+        }
+      }
+    }
+
+    if (status === 'auction_pending' || status === 'fixture_generation') {
+      const teamCount = await TeamModel.countDocuments({ tournamentId, isDeleted: false });
+      if (teamCount < 2) {
+        throw new AppError(
+          `At least 2 approved teams are required before moving to ${status.replace(/_/g, ' ')}. Currently: ${teamCount}.`,
+          400
+        );
+      }
+    }
+
     const updated = await TournamentModel.findByIdAndUpdate(
       tournamentId,
       { status },
@@ -549,6 +627,14 @@ export class TournamentService {
     const emailLower = dto.managerEmail.toLowerCase().trim();
     if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
       throw new AppError('This email is already registered for this tournament', 409);
+    }
+    const teamNameLower = dto.teamName.trim().toLowerCase();
+    if (
+      tournament.teamRegistrations.some(
+        (r) => r.status !== 'rejected' && r.teamName.trim().toLowerCase() === teamNameLower
+      )
+    ) {
+      throw new AppError('A team with this name is already registered for this tournament', 409);
     }
 
     let user = await UserModel.findOne({ email: emailLower });
@@ -657,6 +743,14 @@ export class TournamentService {
     const emailLower = dto.managerEmail.toLowerCase().trim();
     if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
       throw new AppError('This email is already registered', 409);
+    }
+    const teamNameLower = dto.teamName.trim().toLowerCase();
+    if (
+      tournament.teamRegistrations.some(
+        (r) => r.status !== 'rejected' && r.teamName.trim().toLowerCase() === teamNameLower
+      )
+    ) {
+      throw new AppError('A team with this name is already registered for this tournament', 409);
     }
 
     let user = await UserModel.findOne({ email: emailLower });
@@ -930,6 +1024,24 @@ export class TournamentService {
     return result.url;
   }
 
+  static async uploadTrophy(
+    tournamentId: string,
+    associationId: string | undefined,
+    file: Buffer
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const result = await MediaService.uploadTournamentTrophy(file, tournamentId);
+    await TournamentModel.findByIdAndUpdate(tournamentId, { trophyImage: result.url });
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return result.url;
+  }
+
   static async startTournament(tournamentId: string, associationId?: string) {
     assertObjectId(tournamentId, 'tournamentId');
     const filter: any = { _id: tournamentId, isDeleted: false };
@@ -962,7 +1074,11 @@ export class TournamentService {
 
     const underMannedTeams: string[] = [];
     for (const team of teams) {
-      const playerCount = await PlayerModel.countDocuments({ teamId: team._id, isDeleted: false });
+      const playerCount = await PlayerModel.countDocuments({
+        teamId: team._id,
+        isDeleted: false,
+        registrationStatus: { $ne: 'rejected' },
+      });
       if (playerCount < minPlayers) {
         underMannedTeams.push(`${team.name} (${playerCount}/${minPlayers} players)`);
       }

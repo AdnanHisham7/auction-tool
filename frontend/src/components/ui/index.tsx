@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
 import { clsx } from 'clsx';
 import { Loader2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 // ===================== Button =====================
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -232,24 +233,40 @@ interface ModalProps {
 }
 
 export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, size = 'md' }) => {
-  if (!isOpen) return null;
   const sizes = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-7xl' };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className={clsx('relative w-full bg-pitch-800 border border-white/10 rounded-2xl shadow-2xl animate-slide-up', sizes[size])}>
-        {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
-            <h2 className="font-display text-xl text-white uppercase tracking-wide">{title}</h2>
-            <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
-          </div>
-        )}
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={onClose}
+          />
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={clsx('relative w-full bg-pitch-800 border border-white/10 rounded-2xl shadow-2xl', sizes[size])}
+          >
+            {title && (
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
+                <h2 className="font-display text-xl text-white uppercase tracking-wide">{title}</h2>
+                <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+            )}
+            <div className="p-6">{children}</div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 };
 
@@ -257,7 +274,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, 
 export const Skeleton: React.FC<{ className?: string; count?: number }> = ({ className, count = 1 }) => (
   <>
     {Array.from({ length: count }).map((_, i) => (
-      <div key={i} className={clsx('animate-pulse bg-pitch-600 rounded-xl', className)} />
+      <div key={i} className={clsx('skeleton-shimmer rounded-xl', className)} />
     ))}
   </>
 );
@@ -271,12 +288,17 @@ interface EmptyStateProps {
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, description, action }) => (
-  <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+  <motion.div
+    initial={{ opacity: 0, y: 12 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+    className="flex flex-col items-center justify-center py-16 px-4 text-center"
+  >
     {icon && <div className="text-5xl mb-4 opacity-40">{icon}</div>}
     <h3 className="text-lg font-bold text-slate-300 mb-2">{title}</h3>
     {description && <p className="text-sm text-slate-500 max-w-sm mb-6">{description}</p>}
     {action}
-  </div>
+  </motion.div>
 );
 
 // ===================== Stat Card =====================

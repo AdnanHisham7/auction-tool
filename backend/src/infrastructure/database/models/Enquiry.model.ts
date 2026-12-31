@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export type EnquiryStatus = 'new' | 'reviewed' | 'converted' | 'rejected';
-export type EnquiryPortalType = 'tournament' | 'auction';
+export type EnquiryPortalType = 'tournament' | 'auction' | 'auction_tournament';
 
 export interface IEnquiry extends Document {
   name: string;
@@ -23,7 +23,7 @@ const EnquirySchema = new Schema<IEnquiry>(
     email: { type: String, required: true, lowercase: true, trim: true },
     phone: { type: String, trim: true },
     organisation: { type: String, trim: true },
-    portalType: { type: String, enum: ['tournament', 'auction'], required: true },
+    portalType: { type: String, enum: ['tournament', 'auction', 'auction_tournament'], required: true },
     message: { type: String, required: true },
     status: { type: String, enum: ['new', 'reviewed', 'converted', 'rejected'], default: 'new' },
     convertedAssociationId: { type: Schema.Types.ObjectId, ref: 'Association' },

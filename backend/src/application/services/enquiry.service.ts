@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { EnquiryModel } from '../../infrastructure/database/models/Enquiry.model';
+import { EnquiryModel, EnquiryPortalType } from '../../infrastructure/database/models/Enquiry.model';
 import { AssociationModel } from '../../infrastructure/database/models/Tournament.model';
 import { UserModel } from '../../infrastructure/database/models/User.model';
 import { SubscriptionModel } from '../../infrastructure/database/models/Subscription.model';
@@ -28,7 +28,7 @@ export class EnquiryService {
     email: string;
     phone?: string;
     organisation?: string;
-    portalType: 'tournament' | 'auction';
+    portalType: EnquiryPortalType;
     message: string;
   }) {
     // Allowlist strictly — prevent status/adminNotes mass assignment

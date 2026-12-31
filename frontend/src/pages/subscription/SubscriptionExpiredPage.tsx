@@ -1,20 +1,29 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Lock, Clock, Mail, Phone, LogOut } from 'lucide-react';
+import { Lock, Mail, Phone, LogOut } from 'lucide-react';
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { SignOutConfirmModal } from '../../components/layout/SignOutConfirmModal';
 
 export const SubscriptionExpiredPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const { user } = useSelector((s: RootState) => s.auth);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const handleLogout = async () => {
-    await dispatch(logoutThunk());
-    toast.success('Logged out');
-    navigate('/login');
+    setSigningOut(true);
+    try {
+      await dispatch(logoutThunk());
+      setShowSignOutModal(false);
+      toast.success('Logged out');
+      navigate('/login');
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@fbsystem.in';
@@ -68,13 +77,20 @@ export const SubscriptionExpiredPage: React.FC = () => {
         </div>
 
         <button
-          onClick={handleLogout}
+          onClick={() => setShowSignOutModal(true)}
           className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all font-medium"
         >
           <LogOut className="w-4 h-4" />
           Sign Out
         </button>
       </div>
+
+      <SignOutConfirmModal
+        isOpen={showSignOutModal}
+        onClose={() => setShowSignOutModal(false)}
+        onConfirm={handleLogout}
+        isLoading={signingOut}
+      />
     </div>
   );
 };

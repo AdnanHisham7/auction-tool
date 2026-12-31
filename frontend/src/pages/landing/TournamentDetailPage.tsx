@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  BRAND_EASE,
+  ScrollProgressBar,
+  RevealText,
+  FadeIn,
+} from '../../components/ui/Motion';
 import {
   Trophy, Calendar, MapPin, Users, Shield, Globe, Phone, Mail, ArrowLeft, Clock,
-  CheckCircle, AlertCircle, Info, ChevronDown, ChevronUp, X, Eye, EyeOff,
+  CheckCircle, AlertCircle, Info, ChevronDown, ChevronUp, X, Eye, EyeOff, Activity, ArrowRight,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { format, isPast, differenceInDays } from 'date-fns';
@@ -120,141 +127,224 @@ const RegistrationModal: React.FC<{
     },
   });
 
+  const minPlayers = tournament.registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules?.minPlayers;
+  const maxPlayers = tournament.registrationConstraints?.maxPlayersPerTeam ?? tournament.squadRules?.maxPlayers;
+  const minAge = tournament.registrationConstraints?.minAge ?? tournament.registrationConstraints?.ageMin;
+  const maxAge = tournament.registrationConstraints?.maxAge ?? tournament.registrationConstraints?.ageMax;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-[#0d1117] border-b border-white/[0.06] px-5 py-4 flex items-center justify-between z-10">
+      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-4xl bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="bg-[#0d1117] border-b border-white/[0.06] px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div>
-            <h3 className="font-bold text-white">Register Your Team</h3>
+            <h3 className="font-bold text-white text-lg leading-tight">Register Your Team</h3>
             <p className="text-xs text-slate-500 mt-0.5">{tournament.name}</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-center text-slate-400 hover:text-white transition-colors">
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+            aria-label="Close modal"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
-          {/* Entry fee + Prize pool info */}
-          <div className="space-y-2">
-            {tournament.prizePool && tournament.prizePool > 0 ? (
-              <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl p-3 flex items-center gap-3">
-                <span className="text-xl">🏆</span>
+        {/* Two-side Body */}
+        <div className="grid md:grid-cols-5 overflow-y-auto flex-1">
+          {/* Left Side — Tournament Summary & Details */}
+          <div className="md:col-span-2 bg-white/[0.02] border-b md:border-b-0 md:border-r border-white/[0.06] p-6 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                {tournament.logo ? (
+                  <img src={tournament.logo} alt={tournament.name} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1 flex-shrink-0" />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-[#c9f731]/10 border border-[#c9f731]/20 flex items-center justify-center flex-shrink-0">
+                    <Trophy className="w-6 h-6 text-[#c9f731]" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{tournament.name}</p>
+                  <p className="text-xs text-slate-400">{FORMAT_LABELS[tournament.format] || tournament.format}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs text-slate-400">
+                {tournament.venue && (
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                    <span className="truncate">{tournament.venue}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                  <span>
+                    {format(new Date(tournament.startDate), 'MMM d')} – {format(new Date(tournament.endDate), 'MMM d, yyyy')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                  <span>{tournament.registeredTeams} / {tournament.maxTeams} teams registered</span>
+                </div>
+              </div>
+
+              {tournament.prizePool && tournament.prizePool > 0 ? (
+                <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl p-3.5 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center flex-shrink-0">
+                    <Trophy className="w-5 h-5 text-amber-400" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-amber-400/70 uppercase tracking-wider font-bold">Total Prize Pool</p>
+                    <p className="text-xl font-black text-amber-400 leading-tight">
+                      {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {tournament.entryFee > 0 && (
+                <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3.5 flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <div className="text-xs text-amber-300 leading-relaxed">
+                    <strong>Entry Fee: {tournament.currency === 'INR' ? '₹' : '$'}{tournament.entryFee.toLocaleString()}</strong>
+                    <br />
+                    Payment details will be shared upon approval. Add your reference if already paid.
+                  </div>
+                </div>
+              )}
+
+              {(minPlayers || maxPlayers || minAge || maxAge) && (
+                <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-3.5 space-y-1.5 text-xs">
+                  <p className="font-semibold text-slate-300 uppercase tracking-wider text-[10px]">Squad Requirements</p>
+                  {(minPlayers || maxPlayers) && (
+                    <p className="text-slate-400">
+                      Squad size: <span className="text-white font-medium">{minPlayers ?? '—'} – {maxPlayers ?? '—'} players</span>
+                    </p>
+                  )}
+                  {(minAge || maxAge) && (
+                    <p className="text-slate-400">
+                      Age range: <span className="text-white font-medium">{minAge ?? '—'} – {maxAge ?? '—'} yrs</span>
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-blue-400/5 border border-blue-400/20 rounded-xl p-3.5 text-xs text-blue-300 leading-relaxed">
+              <strong className="text-blue-200">Note:</strong> Your manager account activates once the association approves your registration. You can log in and add your squad right after approval.
+            </div>
+          </div>
+
+          {/* Right Side — Registration Form */}
+          <div className="md:col-span-3 p-6 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2.5">Team Information</p>
                 <div>
-                  <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold">Total Prize Pool</p>
-                  <p className="text-lg font-black text-amber-400">
-                    {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
-                  </p>
+                  <label className="block text-xs text-slate-400 mb-1">Team Name *</label>
+                  <input
+                    {...field('teamName')}
+                    className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.teamName ? 'border-red-500/50' : 'border-white/[0.08]'}`}
+                    placeholder="FC Barcelona"
+                  />
+                  {errors.teamName && <p className="text-xs text-red-400 mt-1">{errors.teamName}</p>}
                 </div>
               </div>
-            ) : null}
-            {tournament.entryFee > 0 && (
-              <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3 flex items-start gap-2">
-                <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-300 leading-relaxed">
-                  <strong>Entry Fee: {tournament.currency === 'INR' ? '₹' : '$'}{tournament.entryFee.toLocaleString()}</strong>
-                  <br />
-                  Payment details will be shared upon registration approval. Include reference if already paid.
+
+              <div className="space-y-3">
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Manager Account</p>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Your Name *</label>
+                    <input
+                      {...field('managerName')}
+                      className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.managerName ? 'border-red-500/50' : 'border-white/[0.08]'}`}
+                      placeholder="John Doe"
+                    />
+                    {errors.managerName && <p className="text-xs text-red-400 mt-1">{errors.managerName}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Email Address *</label>
+                    <input
+                      type="email"
+                      {...field('managerEmail')}
+                      className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.managerEmail ? 'border-red-500/50' : 'border-white/[0.08]'}`}
+                      placeholder="john@example.com"
+                    />
+                    {errors.managerEmail && <p className="text-xs text-red-400 mt-1">{errors.managerEmail}</p>}
+                  </div>
+                </div>
+
+                <div className={`grid gap-3 ${tournament.entryFee > 0 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Phone (optional)</label>
+                    <input
+                      type="tel"
+                      {...field('managerPhone')}
+                      className="w-full px-3 py-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all"
+                      placeholder="+91 98765 43210"
+                    />
+                  </div>
+                  {tournament.entryFee > 0 && (
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Payment Reference (if paid)</label>
+                      <input
+                        {...field('paymentReference')}
+                        className="w-full px-3 py-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all"
+                        placeholder="UTR / Transaction ID"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Password *</label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        {...field('password')}
+                        className={`w-full px-3 py-2.5 pr-10 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.password ? 'border-red-500/50' : 'border-white/[0.08]'}`}
+                        placeholder="Min 8 chars, 1 A-Z, 1 0-9"
+                      />
+                      <button type="button" onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    {errors.password && <p className="text-xs text-red-400 mt-1">{errors.password}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Confirm Password *</label>
+                    <input
+                      type="password"
+                      {...field('confirmPassword')}
+                      className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.confirmPassword ? 'border-red-500/50' : 'border-white/[0.08]'}`}
+                      placeholder="Repeat password"
+                    />
+                    {errors.confirmPassword && <p className="text-xs text-red-400 mt-1">{errors.confirmPassword}</p>}
+                  </div>
                 </div>
               </div>
-            )}
-          </div>
+            </div>
 
-          {/* Team info */}
-          <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Team Information</p>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Team Name *</label>
-              <input
-                {...field('teamName')}
-                className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.teamName ? 'border-red-500/50' : 'border-white/[0.08]'}`}
-                placeholder="FC Barcelona"
-              />
-              {errors.teamName && <p className="text-xs text-red-400 mt-1">{errors.teamName}</p>}
-            </div>
-          </div>
-
-          {/* Manager info */}
-          <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Manager Account</p>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Your Name *</label>
-              <input
-                {...field('managerName')}
-                className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.managerName ? 'border-red-500/50' : 'border-white/[0.08]'}`}
-                placeholder="John Doe"
-              />
-              {errors.managerName && <p className="text-xs text-red-400 mt-1">{errors.managerName}</p>}
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Email Address *</label>
-              <input
-                type="email"
-                {...field('managerEmail')}
-                className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.managerEmail ? 'border-red-500/50' : 'border-white/[0.08]'}`}
-                placeholder="john@example.com"
-              />
-              {errors.managerEmail && <p className="text-xs text-red-400 mt-1">{errors.managerEmail}</p>}
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Phone (optional)</label>
-              <input
-                type="tel"
-                {...field('managerPhone')}
-                className="w-full px-3 py-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all"
-                placeholder="+91 98765 43210"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Password *</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  {...field('password')}
-                  className={`w-full px-3 py-2.5 pr-10 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.password ? 'border-red-500/50' : 'border-white/[0.08]'}`}
-                  placeholder="Min 8 chars, 1 uppercase, 1 number"
-                />
-                <button type="button" onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              {errors.password && <p className="text-xs text-red-400 mt-1">{errors.password}</p>}
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Confirm Password *</label>
-              <input
-                type="password"
-                {...field('confirmPassword')}
-                className={`w-full px-3 py-2.5 bg-white/[0.04] border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all ${errors.confirmPassword ? 'border-red-500/50' : 'border-white/[0.08]'}`}
-                placeholder="Repeat password"
-              />
-              {errors.confirmPassword && <p className="text-xs text-red-400 mt-1">{errors.confirmPassword}</p>}
+            <div className="flex gap-3 pt-2">
+              <button
+                onClick={onClose}
+                type="button"
+                className="px-5 py-3 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 font-semibold rounded-xl text-sm transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="flex-1 py-3 bg-[#c9f731] hover:bg-[#d4f74c] text-[#0d1117] font-bold rounded-xl text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {submitting ? 'Submitting...' : 'Submit Registration'}
+              </button>
             </div>
           </div>
-
-          {/* Payment reference */}
-          {tournament.entryFee > 0 && (
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Payment Reference (if already paid)</label>
-              <input
-                {...field('paymentReference')}
-                className="w-full px-3 py-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-[#c9f731]/40 transition-all"
-                placeholder="UTR / Transaction ID"
-              />
-            </div>
-          )}
-
-          <div className="bg-blue-400/5 border border-blue-400/20 rounded-xl p-3 text-xs text-blue-300 leading-relaxed">
-            <strong className="text-blue-200">Note:</strong> Your account will be activated after the association reviews and approves your registration. You'll be able to log in and add your players once approved.
-          </div>
-
-          <button
-            onClick={handleSubmit}
-            disabled={submitting}
-            className="w-full py-3 bg-[#c9f731] hover:bg-[#d4f74c] text-[#0d1117] font-bold rounded-xl text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {submitting ? 'Submitting...' : 'Submit Registration'}
-          </button>
         </div>
       </div>
     </div>
@@ -280,8 +370,17 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#080c12] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[#c9f731]/30 border-t-[#c9f731] rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#080c12] text-white">
+        <div className="h-16 border-b border-white/[0.06] bg-[#080c12]" />
+        <div className="h-48 sm:h-64 skeleton-shimmer" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 -mt-16 relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 pb-20">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="h-56 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+            <div className="h-44 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+            <div className="h-32 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+          </div>
+          <div className="h-80 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+        </div>
       </div>
     );
   }
@@ -295,6 +394,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#080c12] text-white">
+      <ScrollProgressBar />
       {/* Nav */}
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#080c12]/90 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -302,20 +402,47 @@ export const PublicTournamentDetailPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span className="text-sm">All Tournaments</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <Link
+              to={`/t/${tournament.slug}`}
+              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                tournament.status === 'ongoing'
+                  ? 'bg-red-500/15 border-red-500/30 text-red-400 hover:bg-red-500/25'
+                  : 'bg-[#c9f731]/10 border-[#c9f731]/25 text-[#c9f731] hover:bg-[#c9f731]/20'
+              }`}
+            >
+              {tournament.status === 'ongoing' ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+              ) : (
+                <Activity className="w-3.5 h-3.5" />
+              )}
+              <span>Live Center</span>
+            </Link>
             <div className="w-7 h-7 bg-[#c9f731] rounded-lg flex items-center justify-center">
               <span className="font-black text-[#0d1117] text-xs">FP</span>
             </div>
-            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors ml-2">Sign In</Link>
+            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors">Sign In</Link>
           </div>
         </div>
       </header>
 
       {/* Banner */}
       <div className="relative h-48 sm:h-64 bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] overflow-hidden">
-        {tournament.banner && (
-          <img src={tournament.banner} alt="" className="w-full h-full object-cover opacity-40" />
-        )}
+        <motion.img
+          initial={{ scale: 1.05, opacity: 0.25 }}
+          animate={{ scale: 1, opacity: 0.45 }}
+          transition={{ duration: 0.9, ease: BRAND_EASE }}
+          src={tournament.banner || '/default-banner.jpg'}
+          alt=""
+          onError={(e) => {
+            const img = e.target as HTMLImageElement;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = '/default-banner.jpg';
+            }
+          }}
+          className="w-full h-full object-cover"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-[#080c12] via-[#080c12]/30 to-transparent" />
       </div>
 
@@ -324,24 +451,31 @@ export const PublicTournamentDetailPage: React.FC = () => {
           {/* Main info */}
           <div className="lg:col-span-2 space-y-6">
             {/* Title card */}
-            <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+            <FadeIn delay={0.08} distance={18} className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4">
               <div className="flex items-start gap-4">
-                {tournament.logo ? (
-                  <div className="w-14 h-14 rounded-xl bg-white/5 border border-white/10 overflow-hidden flex-shrink-0">
-                    <img src={tournament.logo} alt="" className="w-full h-full object-contain p-1" />
-                  </div>
-                ) : (
-                  <div className="w-14 h-14 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
-                    <Trophy className="w-7 h-7 text-slate-600" />
-                  </div>
-                )}
+                <div className="w-14 h-14 rounded-xl bg-[#0e161d] border border-white/10 overflow-hidden flex-shrink-0">
+                  <img
+                    src={tournament.logo || '/default-logo.jpg'}
+                    alt=""
+                    onError={(e) => {
+                      const img = e.target as HTMLImageElement;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = '/default-logo.jpg';
+                      }
+                    }}
+                    className="w-full h-full object-contain p-0.5"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{tournament.associationId?.name}</span>
                     <span className="text-slate-700">·</span>
                     <span className="text-xs text-slate-500">{FORMAT_LABELS[tournament.format]}</span>
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">{tournament.name}</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                    <RevealText text={tournament.name} mode="words" delay={0.14} stagger={0.055} />
+                  </h1>
                 </div>
               </div>
               {tournament.description && (
@@ -363,7 +497,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-            </div>
+            </FadeIn>
 
             {/* Registration constraints */}
             <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl overflow-hidden">
@@ -446,7 +580,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-4">
+          <FadeIn delay={0.22} direction="left" distance={16} className="space-y-4">
             {/* Register card */}
             <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4 sticky top-20">
               <div className="text-center">
@@ -462,7 +596,9 @@ export const PublicTournamentDetailPage: React.FC = () => {
                 )}
                 {tournament.prizePool && tournament.prizePool > 0 ? (
                   <div className="mt-3 bg-amber-400/10 border border-amber-400/20 rounded-xl px-3 py-2.5">
-                    <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold">🏆 Prize Pool</p>
+                    <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" /> Prize Pool
+                </p>
                     <p className="text-2xl font-black text-amber-400 mt-0.5">
                       {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
                     </p>
@@ -520,8 +656,31 @@ export const PublicTournamentDetailPage: React.FC = () => {
               <p className="text-xs text-slate-600 text-center">
                 Already registered? <Link to="/login" className="text-slate-400 hover:text-[#c9f731] transition-colors">Sign in →</Link>
               </p>
+
+              <Link
+                to={`/t/${tournament.slug}`}
+                className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                  ['fixture_generation', 'ongoing', 'completed'].includes(tournament.status)
+                    ? 'bg-[#c9f731]/10 border-[#c9f731]/30 text-[#c9f731] hover:bg-[#c9f731]/20'
+                    : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                }`}
+              >
+                {tournament.status === 'ongoing' ? (
+                  <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {tournament.status === 'ongoing'
+                    ? 'Watch Live Scores & Lineups'
+                    : tournament.status === 'completed'
+                    ? 'View Final Standings & Results'
+                    : 'View Fixtures, Standings & Stats'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-          </div>
+          </FadeIn>
         </div>
       </div>
 

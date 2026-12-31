@@ -18,6 +18,7 @@ const STATUS_COLORS: Record<string, string> = {
 const PORTAL_LABELS: Record<string, string> = {
   tournament: 'Tournament',
   auction: 'Auction',
+  auction_tournament: 'Auction + Tournament',
 };
 
 interface ConvertFormData {
@@ -118,7 +119,12 @@ export const EnquiriesPage: React.FC = () => {
       ...f,
       email: selected.email,
       associationName: selected.organisation || '',
-      portalType: selected.portalType === 'auction' ? 'auction_only' : 'tournament_only',
+      portalType:
+        selected.portalType === 'auction_tournament'
+          ? 'auction_tournament'
+          : selected.portalType === 'auction'
+          ? 'auction_only'
+          : 'tournament_only',
     }));
     setShowConvertModal(true);
   };
@@ -186,6 +192,7 @@ export const EnquiriesPage: React.FC = () => {
               <option value="">All Portal Types</option>
               <option value="tournament">Tournament</option>
               <option value="auction">Auction</option>
+              <option value="auction_tournament">Auction + Tournament</option>
             </select>
           </div>
         </div>
