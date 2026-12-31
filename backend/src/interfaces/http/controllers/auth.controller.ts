@@ -169,10 +169,16 @@ export class AuthController {
         sendError(res, 'No file uploaded', 400);
         return;
       }
-      const url = await MediaService.uploadImage(req.file.buffer, 'avatars');
+      
+      const uploadResult = await MediaService.uploadImage(req.file.buffer, 'avatars');
       const { UserModel } = await import('../../../infrastructure/database/models/User.model');
-      await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: url });
-      sendSuccess(res, { url }, 'Avatar uploaded');
+      
+      // Extract the string URL property here 
+      const avatarUrl = typeof uploadResult === 'object' ? uploadResult.url : uploadResult;
+
+      await UserModel.findByIdAndUpdate(req.user!.userId, { avatar: avatarUrl });
+      
+      sendSuccess(res, { url: avatarUrl }, 'Avatar uploaded');
     } catch (err) {
       next(err);
     }

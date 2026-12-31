@@ -48,6 +48,7 @@ export interface IAuction extends Document {
   completedAt?: Date;
   isSecondRound: boolean;
   isDeleted: boolean;
+  convertedTournamentId?: mongoose.Types.ObjectId;
 }
 
 const AuctionSchema = new Schema<IAuction>(
@@ -109,6 +110,7 @@ const AuctionSchema = new Schema<IAuction>(
     completedAt: Date,
     isDeleted: { type: Boolean, default: false },
     isSecondRound: { type: Boolean, default: false },
+    convertedTournamentId: { type: Schema.Types.ObjectId, ref: 'Tournament' },
   },
   { timestamps: true }
 );

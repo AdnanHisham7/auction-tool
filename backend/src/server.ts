@@ -27,6 +27,7 @@ import {
   pricingRouter,
   subscriptionRouter,
   adminRouter,
+  auctionPortalRouter,
 } from './interfaces/http/routes/index';
 
 // Association + Team routes inline
@@ -342,17 +343,35 @@ dashboardRouter.get('/super-admin', authorize('super_admin'), async (_req, res, 
 dashboardRouter.get('/association', authorize('association', 'super_admin'), async (req: any, res, next) => {
   try {
     const assocId = req.user.associationId;
-    const { TournamentModel } = await import('./infrastructure/database/models/Tournament.model');
+    const { TournamentModel, AssociationModel: AssocMdl } = await import('./infrastructure/database/models/Tournament.model');
     const { PlayerModel } = await import('./infrastructure/database/models/Player.model');
-    const [tournamentsTotal, activeTournaments, totalPlayers, totalTeams] = await Promise.all([
+    const { AuctionPortalModel } = await import('./infrastructure/database/models/AuctionPortal.model');
+
+    const association = await AssocMdl.findById(assocId).lean();
+    const portalType = (association as any)?.portalType || 'tournament_only';
+
+    const [tournamentsTotal, activeTournaments, totalPlayers, totalTeams, auctionPortalsTotal, activeAuctionPortals] = await Promise.all([
       TournamentModel.countDocuments({ associationId: assocId, isDeleted: false }),
       TournamentModel.countDocuments({ associationId: assocId, status: 'ongoing', isDeleted: false }),
       PlayerModel.countDocuments({ associationId: assocId, isDeleted: false }),
       TeamModel.countDocuments({ associationId: assocId, isDeleted: false }),
+      AuctionPortalModel.countDocuments({ associationId: assocId, isDeleted: false }),
+      AuctionPortalModel.countDocuments({ associationId: assocId, status: 'active', isDeleted: false }),
     ]);
+
     const recentTournaments = await TournamentModel.find({ associationId: assocId, isDeleted: false })
       .sort({ createdAt: -1 }).limit(5).lean();
-    sendSuccess(res, { tournamentsTotal, activeTournaments, totalPlayers, totalTeams, recentTournaments });
+    const recentAuctionPortals = await AuctionPortalModel.find({ associationId: assocId, isDeleted: false })
+      .sort({ createdAt: -1 }).limit(5).lean();
+
+    sendSuccess(res, {
+      portalType,
+      tournamentsTotal, activeTournaments,
+      totalPlayers, totalTeams,
+      auctionPortalsTotal, activeAuctionPortals,
+      recentTournaments,
+      recentAuctionPortals,
+    });
   } catch (err) { next(err); }
 });
 
@@ -433,6 +452,7 @@ app.use('/api/teams', teamRouter);
 app.use('/api/notifications', notificationRouter);
 app.use('/api/users', userRouter);
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/auction-portals', auctionPortalRouter);
 
 // Health check
 app.get('/health', (_req, res) => {

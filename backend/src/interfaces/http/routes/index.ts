@@ -455,6 +455,7 @@ fixtureRouter.get('/tournament/:tournamentId', async (req, res, next) => {
       teamId: req.query.teamId as string,
       groupId: req.query.groupId as string,
     });
+    console.log(matches)
     sendSuccess(res, matches);
   } catch (err) { next(err); }
 });
@@ -640,5 +641,182 @@ statsRouter.get('/team/:teamId', async (req, res, next) => {
   try {
     const stats = await StatsService.getTeamStats(req.params.teamId);
     sendSuccess(res, stats);
+  } catch (err) { next(err); }
+});
+
+// ---- Tournament: Start Tournament Route ----
+tournamentRouter.post('/:id/start', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const { TournamentService: TS } = await import('../../../application/services/tournament.service');
+    const result = await TS.startTournament(req.params.id, (req as any).user.associationId);
+    sendSuccess(res, result, 'Tournament started');
+  } catch (err) { next(err); }
+});
+
+// ---- Manager: Add Player to Own Team ----
+// POST /players/my-team — manager adds a player directly to their own team in a tournament
+playerRouter.post('/my-team', authorize('manager'), async (req, res, next) => {
+  try {
+    const managerId = (req as any).user.userId;
+    const player = await PlayerService.registerPlayer({
+      ...req.body,
+      managerId,
+    });
+    sendCreated(res, player, 'Player added to team');
+  } catch (err) { next(err); }
+});
+
+// ---- Manager: List players in their own team ----
+playerRouter.get('/my-team/:tournamentId', authorize('manager'), async (req, res, next) => {
+  try {
+    const { TeamModel: TM } = await import('../../../infrastructure/database/models/Match.model');
+    const { PlayerModel: PM } = await import('../../../infrastructure/database/models/Player.model');
+    const managerId = (req as any).user.userId;
+    const team = await TM.findOne({ tournamentId: req.params.tournamentId, managerId, isDeleted: false }).lean();
+    if (!team) { res.status(404).json({ success: false, message: 'Team not found for this manager' }); return; }
+    const players = await PM.find({ teamId: team._id, isDeleted: false }).lean();
+    sendSuccess(res, { team, players });
+  } catch (err) { next(err); }
+});
+
+// ---- Auction Portal Routes (standalone, no tournament required) ----
+export const auctionPortalRouter = Router();
+import { AuctionPortalService } from '../../../application/services/auctionPortal.service';
+
+// Public: QR player self-registration
+auctionPortalRouter.post('/qr-register/:roomCode', async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.registerPlayerViaQR(req.params.roomCode, req.body);
+    sendCreated(res, portal, 'Registration submitted for review');
+  } catch (err) { next(err); }
+});
+
+auctionPortalRouter.use(authenticate, checkSubscriptionActive);
+
+// List portals for this association
+auctionPortalRouter.get('/', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const associationId = (req as any).user.associationId;
+    const { portals, total } = await AuctionPortalService.list(associationId, {
+      page: Number(req.query.page) || 1,
+      limit: Number(req.query.limit) || 10,
+    });
+    sendPaginated(res, portals, total, Number(req.query.page) || 1, Number(req.query.limit) || 10);
+  } catch (err) { next(err); }
+});
+
+// Create new auction portal
+auctionPortalRouter.post('/', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const associationId = (req as any).user.associationId;
+    const portal = await AuctionPortalService.create(associationId, req.body);
+    sendCreated(res, portal, 'Auction portal created');
+  } catch (err) { next(err); }
+});
+
+// Get single portal
+auctionPortalRouter.get('/:id', async (req, res, next) => {
+  try {
+    const associationId = (req as any).user.role === 'super_admin' ? undefined : (req as any).user.associationId;
+    const portal = await AuctionPortalService.getById(req.params.id, associationId);
+    sendSuccess(res, portal);
+  } catch (err) { next(err); }
+});
+
+// Update config
+auctionPortalRouter.patch('/:id/config', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const associationId = (req as any).user.associationId;
+    const portal = await AuctionPortalService.updateConfig(req.params.id, associationId, req.body);
+    sendSuccess(res, portal, 'Config updated');
+  } catch (err) { next(err); }
+});
+
+// Open registration (QR accessible)
+auctionPortalRouter.post('/:id/open-registration', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.openRegistration(req.params.id, (req as any).user.associationId);
+    sendSuccess(res, portal, 'Registration opened');
+  } catch (err) { next(err); }
+});
+
+// Add team (manager) to portal
+auctionPortalRouter.post('/:id/teams', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    console.log(req.params.id, (req as any).user.associationId, req.body)
+    const portal = await AuctionPortalService.addTeam(req.params.id, (req as any).user.associationId, req.body);
+    sendSuccess(res, portal, 'Team added');
+  } catch (err) { next(err); }
+});
+
+// Remove team from portal
+auctionPortalRouter.delete('/:id/teams/:teamId', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.removeTeam(req.params.id, (req as any).user.associationId, req.params.teamId);
+    sendSuccess(res, portal, 'Team removed');
+  } catch (err) { next(err); }
+});
+
+// Add player to portal (association side)
+auctionPortalRouter.post('/:id/players', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.addPlayer(req.params.id, (req as any).user.associationId, req.body);
+    sendSuccess(res, portal, 'Player added');
+  } catch (err) { next(err); }
+});
+
+// Remove player from portal
+auctionPortalRouter.delete('/:id/players/:playerId', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.removePlayer(req.params.id, (req as any).user.associationId, req.params.playerId);
+    sendSuccess(res, portal, 'Player removed');
+  } catch (err) { next(err); }
+});
+
+// Approve QR-registered player
+auctionPortalRouter.patch('/:id/players/:playerId/approve', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.approvePlayer(req.params.id, (req as any).user.associationId, req.params.playerId);
+    sendSuccess(res, portal, 'Player approved');
+  } catch (err) { next(err); }
+});
+
+// Reject QR-registered player
+auctionPortalRouter.patch('/:id/players/:playerId/reject', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.rejectPlayer(req.params.id, (req as any).user.associationId, req.params.playerId);
+    sendSuccess(res, portal, 'Player rejected');
+  } catch (err) { next(err); }
+});
+
+// Start auction
+auctionPortalRouter.post('/:id/start', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const portal = await AuctionPortalService.startAuction(
+      req.params.id,
+      (req as any).user.associationId,
+      (req as any).user.userId
+    );
+    sendSuccess(res, portal, 'Auction started');
+  } catch (err) { next(err); }
+});
+
+// Get results
+auctionPortalRouter.get('/:id/results', async (req, res, next) => {
+  try {
+    const results = await AuctionPortalService.getResults(req.params.id);
+    sendSuccess(res, results);
+  } catch (err) { next(err); }
+});
+
+// Convert completed auction to tournament
+auctionPortalRouter.post('/:id/convert-to-tournament', authorize('association', 'super_admin'), async (req, res, next) => {
+  try {
+    const result = await AuctionPortalService.convertToTournament(
+      req.params.id,
+      (req as any).user.associationId,
+      req.body
+    );
+    sendSuccess(res, result, 'Auction converted to tournament successfully');
   } catch (err) { next(err); }
 });

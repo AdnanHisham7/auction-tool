@@ -1,5 +1,6 @@
 import { PlayerModel } from '../../infrastructure/database/models/Player.model';
 import { TournamentModel } from '../../infrastructure/database/models/Tournament.model';
+import { TeamModel } from '../../infrastructure/database/models/Match.model';
 import { AppError, paginate } from '../../utils/response';
 import { MediaService } from '../../infrastructure/media/cloudinary.service';
 import { EmailService } from '../../infrastructure/email/email.service';
@@ -9,6 +10,8 @@ import crypto from 'crypto';
 interface RegisterPlayerDTO {
   tournamentId: string;
   associationId: string;
+  managerId?: string;
+  teamId?: string;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -37,18 +40,44 @@ export class PlayerService {
     const tournament = await TournamentModel.findOne({
       _id: dto.tournamentId,
       isDeleted: false,
-      status: { $in: ['registration_open', 'registration_closed', 'auction_pending'] },
+      status: { $in: ['registration_open', 'registration_closed', 'auction_pending', 'fixture_generation', 'ongoing'] },
     });
 
-    if (!tournament) throw new AppError('Tournament not found or registration is closed', 404);
+    if (!tournament) throw new AppError('Tournament not found or player registration is not allowed at this stage', 404);
+
+    const associationId = dto.associationId || tournament.associationId.toString();
+    
+    // If a managerId is provided, enforce team ownership and player limits
+    if (dto.managerId) {
+      const team = await TeamModel.findOne({ tournamentId: dto.tournamentId, managerId: dto.managerId, isDeleted: false });
+      if (!team) throw new AppError('Manager does not have a team in this tournament', 404);
+
+      // Override teamId to the manager's own team
+      dto.teamId = team._id.toString();
+
+      // Enforce maxPlayers limit
+      const maxPlayers = tournament.squadRules?.maxPlayers ?? (tournament.registrationConstraints as any)?.maxPlayersPerTeam ?? 25;
+      const currentCount = await PlayerModel.countDocuments({ teamId: team._id, isDeleted: false });
+      if (currentCount >= maxPlayers) {
+        throw new AppError(`Team already has the maximum allowed ${maxPlayers} players.`, 400);
+      }
+    } else if (dto.teamId) {
+      // Association-side: still validate maxPlayers
+      const maxPlayers = tournament.squadRules?.maxPlayers ?? (tournament.registrationConstraints as any)?.maxPlayersPerTeam ?? 25;
+      const currentCount = await PlayerModel.countDocuments({ teamId: dto.teamId, isDeleted: false });
+      if (currentCount >= maxPlayers) {
+        throw new AppError(`Team already has the maximum allowed ${maxPlayers} players.`, 400);
+      }
+    }
 
     const dob = new Date(dto.dateOfBirth);
     const age = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
 
     const registrationNumber = `REG-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-    const player = await PlayerModel.create({
+    const playerData: any = {
       ...dto,
+      associationId,
       dateOfBirth: dob,
       age,
       registrationNumber,
@@ -56,7 +85,19 @@ export class PlayerService {
       auctionEligibility: 'eligible',
       skills: dto.skills || { overall: 70 },
       isActive: true,
-    });
+    };
+    // Remove managerId from the player document (it's not a player field)
+    delete playerData.managerId;
+
+    const player = await PlayerModel.create(playerData);
+
+    // If player is linked to a team, update team's squadSize and players array
+    if (player.teamId) {
+      await TeamModel.findByIdAndUpdate(player.teamId, {
+        $addToSet: { players: player._id },
+        $inc: { squadSize: 1 },
+      });
+    }
 
     // Send email confirmation if email provided (non-blocking)
     if (dto.email) {
@@ -218,7 +259,15 @@ export class PlayerService {
       throw new AppError('Cannot delete sold player', 400);
     }
 
+    const toDelete = await PlayerModel.findById(playerId);
     await PlayerModel.findByIdAndUpdate(playerId, { isDeleted: true });
+    // Decrement team squad size when a player is deleted
+    if (toDelete?.teamId) {
+      await TeamModel.findByIdAndUpdate(toDelete.teamId, {
+        $pull: { players: toDelete._id },
+        $inc: { squadSize: -1 },
+      });
+    }
   }
 
   static async getPlayerByRegistrationNumber(registrationNumber: string) {

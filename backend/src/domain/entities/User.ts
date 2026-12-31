@@ -8,7 +8,20 @@ export interface UserEntity {
   firstName: string;
   lastName: string;
   phone?: string;
-  avatar?: string;
+  avatar?: {
+    url: {
+      type: String,
+      default: ""
+    },
+    publicId: {
+      type: String,
+      default: ""
+    },
+    width: Number,
+    height: Number,
+    format: String,
+    bytes: Number
+  },
   isActive: boolean;
   isEmailVerified: boolean;
   emailVerificationToken?: string;

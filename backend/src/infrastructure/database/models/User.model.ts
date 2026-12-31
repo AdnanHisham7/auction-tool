@@ -8,7 +8,14 @@ export interface IUser extends Document {
   firstName: string;
   lastName: string;
   phone?: string;
-  avatar?: string;
+  avatar?: {
+    url: string;
+    publicId: string;
+    width?: number;
+    height?: number;
+    format?: string;
+    bytes?: number;
+  };
   isActive: boolean;
   isEmailVerified: boolean;
   emailVerificationToken?: string;
@@ -33,7 +40,14 @@ const UserSchema = new Schema<IUser>(
     firstName: { type: String, required: true, trim: true },
     lastName: { type: String, trim: true },
     phone: { type: String, trim: true },
-    avatar: { type: String },
+    avatar: {
+      url: { type: String },
+      publicId: { type: String },
+      width: { type: Number },
+      height: { type: Number },
+      format: { type: String },
+      bytes: { type: Number }
+    },
     isActive: { type: Boolean, default: true },
     isEmailVerified: { type: Boolean, default: false },
     emailVerificationToken: { type: String },

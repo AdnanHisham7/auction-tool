@@ -6,6 +6,7 @@ import { CacheService } from '../../config/redis';
 import { EmailService } from '../../infrastructure/email/email.service';
 import crypto from 'crypto';
 import { logger } from '../../utils/logger';
+import { TeamModel } from '../../infrastructure/database/models/Match.model';
 
 interface LoginDTO {
   email: string;
@@ -37,7 +38,7 @@ interface AuthResult {
 }
 
 export class AuthService {
-  static async login(dto: LoginDTO): Promise<AuthResult> {
+  static async login(dto: LoginDTO): Promise<AuthResult & { activeTournament?: any }> {
     const user = await UserModel.findOne({ email: dto.email.toLowerCase(), isActive: true });
     if (!user) throw new AppError('Invalid email or password', 401);
 
@@ -56,12 +57,22 @@ export class AuthService {
       tokenVersion: user.refreshTokens.length,
     });
 
-    // Store refresh token (max 5 concurrent sessions)
     const updatedTokens = [...user.refreshTokens.slice(-4), refreshToken];
     await UserModel.findByIdAndUpdate(user._id, {
       refreshTokens: updatedTokens,
       lastLogin: new Date(),
     });
+
+    let activeTournament = null;
+    if (user.role === 'manager') {
+      const activeTeam = await TeamModel.findOne({ managerId: user._id, isDeleted: false })
+        .populate('tournamentId', '_id name slug status format logo')
+        .lean();
+      
+      if (activeTeam && activeTeam.tournamentId) {
+        activeTournament = activeTeam.tournamentId;
+      }
+    }
 
     return {
       accessToken,
@@ -76,6 +87,7 @@ export class AuthService {
         isEmailVerified: user.isEmailVerified,
         associationId: user.associationId?.toString(),
       },
+      ...(activeTournament && { activeTournament }), // Attached conditionally
     };
   }
 

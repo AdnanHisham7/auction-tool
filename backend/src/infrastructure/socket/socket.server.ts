@@ -2,6 +2,7 @@ import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from '../../utils/jwt';
 import { AuctionModel } from '../database/models/Auction.model';
+import { AuctionPortalModel } from '../database/models/AuctionPortal.model';
 import { MatchModel } from '../database/models/Match.model';
 import { logger } from '../../utils/logger';
 
@@ -43,7 +44,13 @@ export const initSocketServer = (httpServer: HttpServer): Server => {
     // ---- Auction Room Events ----
     socket.on('auction:join', async ({ auctionId }) => {
       try {
-        const auction = await AuctionModel.findById(auctionId).lean();
+        // Support both tournament-linked auctions (AuctionModel) and standalone auction portals (AuctionPortalModel)
+        let auction: any = await AuctionModel.findById(auctionId).lean();
+        let isPortal = false;
+        if (!auction) {
+          auction = await AuctionPortalModel.findById(auctionId).lean();
+          isPortal = true;
+        }
         if (!auction) {
           socket.emit('error', { message: 'Auction not found' });
           return;
@@ -51,15 +58,22 @@ export const initSocketServer = (httpServer: HttpServer): Server => {
 
         socket.join(`auction:${auctionId}`);
 
-        // Send current auction state on join
+        // Send current auction state on join — normalised for both models
+        const currentPlayer = isPortal
+          ? (auction.players || []).filter((p: any) => p.auctionStatus === 'queued')[auction.currentPlayerIndex]
+          : null;
         socket.emit('auction:state', {
           auctionId,
+          isPortal,
+          auction: isPortal ? auction : undefined,
           status: auction.status,
           currentPlayerIndex: auction.currentPlayerIndex,
           currentHighestBid: auction.currentHighestBid,
           currentBidderName: auction.currentBidderName,
           countdownEndsAt: auction.countdownEndsAt,
-          totalBids: auction.totalBids,
+          totalBids: auction.totalBids || 0,
+          teams: isPortal ? auction.teams : undefined,
+          config: isPortal ? auction.config : undefined,
         });
 
         // Notify room of new participant

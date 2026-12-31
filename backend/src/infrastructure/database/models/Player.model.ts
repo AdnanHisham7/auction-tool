@@ -61,7 +61,7 @@ const PlayerSchema = new Schema<IPlayer>(
     nationality: { type: String },
     position: {
       type: String,
-      enum: ['goalkeeper', 'defender', 'midfielder', 'forward', 'all_rounder'],
+      enum: ['goalkeeper', 'defender', 'midfielder', 'forward', 'all_rounder', 'GK'],
       required: true,
     },
     secondaryPositions: [{ type: String }],
