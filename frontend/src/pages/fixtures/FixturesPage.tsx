@@ -338,9 +338,10 @@ const LiveEventModal: React.FC<{
   const awayId = away?._id || '';
 
   const events: any[] = match.events || [];
-  const lastLoggedMinute = events.length > 0
-    ? Math.max(...events.map((e) => Number(e.minute) || 1))
-    : 1;
+  const validMinutes = events
+    .map((e) => Number(e.minute))
+    .filter((m) => Number.isFinite(m) && m >= 1 && m <= 120);
+  const lastLoggedMinute = validMinutes.length > 0 ? Math.max(...validMinutes) : 1;
 
   // Live derived score for instant scoreboard feedback
   const scoreFor = (tid: string) =>
