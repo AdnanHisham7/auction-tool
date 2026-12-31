@@ -1,9 +1,20 @@
 import QRCode from 'qrcode';
 import { MediaService } from '../media/cloudinary.service';
 
+const getFrontendUrl = (): string => {
+  const url = process.env.FRONTEND_URL;
+  if (!url) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FRONTEND_URL is not configured');
+    }
+    return 'http://localhost:5173';
+  }
+  return url.replace(/\/+$/, '');
+};
+
 export class QRCodeService {
   static async generateTournamentQR(tournamentId: string, tournamentSlug: string): Promise<string> {
-    const registrationUrl = `${process.env.FRONTEND_URL}/register/${tournamentSlug}`;
+    const registrationUrl = `${getFrontendUrl()}/register/${encodeURIComponent(tournamentSlug)}`;
 
     // Generate QR as PNG buffer
     const qrBuffer = await QRCode.toBuffer(registrationUrl, {
@@ -36,7 +47,7 @@ export class QRCodeService {
   }
 
   static async generateAuctionQR(portalId: string, roomCode: string): Promise<string> {
-    const registrationUrl = `${process.env.FRONTEND_URL}/auction-register/${roomCode}`;
+    const registrationUrl = `${getFrontendUrl()}/auction-register/${encodeURIComponent(roomCode)}`;
 
     const qrBuffer = await QRCode.toBuffer(registrationUrl, {
       type: 'png',
@@ -53,8 +64,8 @@ export class QRCodeService {
     return result.url;
   }
 
-  static async generatePlayerRegistrationQR(playerId: string, registrationNumber: string): Promise<string> {
-    const verifyUrl = `${process.env.FRONTEND_URL}/verify-player/${registrationNumber}`;
+  static async generatePlayerRegistrationQR(_playerId: string, registrationNumber: string): Promise<string> {
+    const verifyUrl = `${getFrontendUrl()}/verify-player/${encodeURIComponent(registrationNumber)}`;
     return QRCode.toDataURL(verifyUrl, {
       width: 300,
       margin: 2,

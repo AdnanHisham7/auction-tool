@@ -19,7 +19,16 @@ export const checkSubscriptionActive = async (
     return;
   }
 
+  // Association owners must have an association + active subscription
   if (!req.user.associationId) {
+    if (req.user.role === 'association') {
+      res.status(403).json({
+        success: false,
+        message: 'No active subscription found',
+        subscriptionExpired: true,
+      });
+      return;
+    }
     next();
     return;
   }
@@ -27,7 +36,9 @@ export const checkSubscriptionActive = async (
   try {
     const subscription = await SubscriptionModel.findOne({
       associationId: req.user.associationId,
-    }).lean();
+    })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean();
 
     if (!subscription) {
       res.status(403).json({

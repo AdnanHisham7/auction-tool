@@ -28,7 +28,11 @@ export class CacheService {
     const client = getRedisClient();
     const data = await client.get(key);
     if (!data) return null;
-    return JSON.parse(data) as T;
+    try {
+      return JSON.parse(data) as T;
+    } catch {
+      return null;
+    }
   }
 
   static async set(key: string, value: unknown, ttl = CacheService.TTL_DEFAULT): Promise<void> {
@@ -43,9 +47,15 @@ export class CacheService {
 
   static async delPattern(pattern: string): Promise<void> {
     const client = getRedisClient();
-    const keys = await client.keys(pattern);
-    if (keys.length > 0) {
-      await client.del(keys);
+    const batch: string[] = [];
+    for await (const key of client.scanIterator({ MATCH: pattern, COUNT: 100 })) {
+      batch.push(key);
+      if (batch.length >= 100) {
+        await client.del(batch.splice(0, batch.length));
+      }
+    }
+    if (batch.length > 0) {
+      await client.del(batch);
     }
   }
 

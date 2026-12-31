@@ -4,6 +4,11 @@ import { AppError, sendError } from '../../../utils/response';
 import { logger } from '../../../utils/logger';
 import mongoose from 'mongoose';
 
+const redactSensitiveUrl = (url: string): string =>
+  url
+    .replace(/(\/verify-email\/)[^/?#]+/i, '$1[REDACTED]')
+    .replace(/([?&]token=)[^&#]+/i, '$1[REDACTED]');
+
 export const errorHandler = (
   err: Error,
   req: Request,
@@ -12,14 +17,20 @@ export const errorHandler = (
 ): void => {
   logger.error('Error:', {
     message: err.message,
-    stack: err.stack,
-    url: req.url,
+    stack: process.env.NODE_ENV === 'production' ? undefined : err.stack,
+    url: redactSensitiveUrl(req.url),
     method: req.method,
   });
 
   // Operational errors
   if (err instanceof AppError) {
-    sendError(res, err.message, (err as AppError).statusCode, (err as AppError).errors);
+    sendError(res, err.message, err.statusCode, err.errors);
+    return;
+  }
+
+  // JWT errors (e.g., refresh token verification)
+  if (err.name === 'TokenExpiredError' || err.name === 'JsonWebTokenError') {
+    sendError(res, err.name === 'TokenExpiredError' ? 'Token has expired' : 'Invalid token', 401);
     return;
   }
 
@@ -29,7 +40,7 @@ export const errorHandler = (
       field: e.path.join('.'),
       message: e.message,
     }));
-    sendError(res, 'Invalid credentials', 422, errors);
+    sendError(res, 'Validation failed', 422, errors);
     return;
   }
 
@@ -46,13 +57,13 @@ export const errorHandler = (
       field: e.path,
       message: e.message,
     }));
-    sendError(res, 'Invalid credentials', 422, errors);
+    sendError(res, 'Validation failed', 422, errors);
     return;
   }
 
-  // MongoDB cast error
-  if (err instanceof mongoose.Error.CastError) {
-    sendError(res, `Invalid ${err.path}: ${err.value}`, 400);
+  // MongoDB cast error / BSON error
+  if (err instanceof mongoose.Error.CastError || err.name === 'BSONError') {
+    sendError(res, 'Invalid identifier', 400);
     return;
   }
 
@@ -62,5 +73,5 @@ export const errorHandler = (
 };
 
 export const notFoundHandler = (req: Request, res: Response): void => {
-  sendError(res, `Route ${req.method} ${req.url} not found`, 404);
+  sendError(res, `Route ${req.method} ${redactSensitiveUrl(req.url)} not found`, 404);
 };

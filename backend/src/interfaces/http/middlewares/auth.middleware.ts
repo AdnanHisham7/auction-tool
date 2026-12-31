@@ -4,6 +4,7 @@ import { UserModel } from '../../../infrastructure/database/models/User.model';
 import { sendError } from '../../../utils/response';
 import { UserRole } from '../../../domain/entities/User';
 import { CacheService } from '../../../config/redis';
+import { logger } from '../../../utils/logger';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -29,17 +30,22 @@ export const authenticate = async (
     const token = authHeader.substring(7);
 
     // Check token blacklist
-    // const isBlacklisted = await CacheService.exists(`blacklist:${token}`);
-    // if (isBlacklisted) {
-    //   sendError(res, 'Token has been invalidated', 401);
-    //   return;
-    // }
-
+    try {
+      const isBlacklisted = await CacheService.exists(`blacklist:${token}`);
+      if (isBlacklisted) {
+        sendError(res, 'Token has been invalidated', 401);
+        return;
+      }
+    } catch (redisErr) {
+      logger.warn('Redis blacklist check failed:', redisErr);
+    }
 
     const payload = verifyAccessToken(token);
 
     // Verify user still exists and is active
-    const user = await UserModel.findById(payload.userId).select('isActive role associationId').lean();
+    const user = await UserModel.findById(payload.userId)
+      .select('isActive role associationId')
+      .lean();
     if (!user || !user.isActive) {
       sendError(res, 'User account is inactive or not found', 401);
       return;
@@ -93,13 +99,24 @@ export const optionalAuth = async (
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer ')) {
       const token = authHeader.substring(7);
+      try {
+        const isBlacklisted = await CacheService.exists(`blacklist:${token}`);
+        if (isBlacklisted) return next();
+      } catch {
+        // Proceed to JWT + DB check
+      }
       const payload = verifyAccessToken(token);
-      req.user = {
-        userId: payload.userId,
-        email: payload.email,
-        role: payload.role,
-        associationId: payload.associationId,
-      };
+      const user = await UserModel.findById(payload.userId)
+        .select('isActive role associationId')
+        .lean();
+      if (user && user.isActive) {
+        req.user = {
+          userId: payload.userId,
+          email: payload.email,
+          role: user.role,
+          associationId: user.associationId?.toString(),
+        };
+      }
     }
   } catch {
     // Ignore auth errors for optional auth

@@ -53,11 +53,13 @@ export const sendPaginated = <T>(
   limit: number,
   message = 'Success'
 ): Response => {
+  const safeLimit = Number.isFinite(limit) && limit >= 1 ? Math.min(100, Math.floor(limit)) : 20;
+  const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
   return sendSuccess(res, data, message, 200, {
-    page,
-    limit,
+    page: safePage,
+    limit: safeLimit,
     total,
-    totalPages: Math.ceil(total / limit),
+    totalPages: Math.max(1, Math.ceil(total / safeLimit)),
   });
 };
 
@@ -79,7 +81,11 @@ export class AppError extends Error {
   }
 }
 
-export const paginate = (page: number, limit: number): { skip: number; limit: number } => ({
-  skip: (Math.max(1, page) - 1) * Math.min(100, limit),
-  limit: Math.min(100, limit),
-});
+export const paginate = (page: number, limit: number): { skip: number; limit: number } => {
+  const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+  const safeLimit = Number.isFinite(limit) && limit >= 1 ? Math.min(100, Math.floor(limit)) : 20;
+  return {
+    skip: (safePage - 1) * safeLimit,
+    limit: safeLimit,
+  };
+};
