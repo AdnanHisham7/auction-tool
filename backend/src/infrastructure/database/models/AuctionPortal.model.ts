@@ -15,7 +15,14 @@ export interface IAuctionPortalTeam {
   managerName: string;
   managerEmail: string;
   teamName: string;
+  shortName?: string;
+  primaryColor?: string;
+  logo?: string;
   budget: number;
+  initialBudget: number;
+  remainingBudget: number;
+  amountSpent: number;
+  playersAcquired: number;
 }
 
 export interface IAuctionPortalPlayer {
@@ -43,10 +50,13 @@ export interface IAuctionPortalPlayer {
   registrationNumber: string;
   registrationStatus: 'approved' | 'pending' | 'rejected';
   qrRegistered: boolean;
-  auctionStatus: 'queued' | 'active' | 'sold' | 'unsold';
+  auctionStatus: 'queued' | 'active' | 'sold' | 'skipped' | 'unsold';
   soldPrice?: number;
   soldToManagerId?: mongoose.Types.ObjectId;
+  soldToManagerName?: string;
   soldToTeamId?: mongoose.Types.ObjectId;
+  soldToTeamName?: string;
+  unsoldReason?: string;
   order?: number;
 }
 
@@ -75,9 +85,21 @@ export interface IAuctionPortal extends Document {
   currentHighestBid?: number;
   currentHighestBidderId?: mongoose.Types.ObjectId;
   currentBidderName?: string;
+  currentBidderTeamName?: string;
+  currentPlayerBasePrice?: number;
   countdownEndsAt?: Date;
   activeRoom: boolean;
   totalBids: number;
+  bids: Array<{
+    playerId: mongoose.Types.ObjectId;
+    managerId: mongoose.Types.ObjectId;
+    managerName: string;
+    teamId: mongoose.Types.ObjectId;
+    teamName?: string;
+    amount: number;
+    timestamp: Date;
+  }>;
+  isSecondRound: boolean;
   startedAt?: Date;
   completedAt?: Date;
   convertedTournamentId?: mongoose.Types.ObjectId;
@@ -87,9 +109,16 @@ export interface IAuctionPortal extends Document {
 const AuctionPortalTeamSchema = new Schema<IAuctionPortalTeam>({
   managerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   managerName: { type: String, required: true },
-  managerEmail: { type: String, required: true },
+  managerEmail: { type: String, required: true, lowercase: true },
   teamName: { type: String, required: true },
+  shortName: String,
+  primaryColor: String,
+  logo: String,
   budget: { type: Number, required: true },
+  initialBudget: { type: Number, default: 0 },
+  remainingBudget: { type: Number, default: 0 },
+  amountSpent: { type: Number, default: 0 },
+  playersAcquired: { type: Number, default: 0 },
 }, { _id: true });
 
 const AuctionPortalPlayerSchema = new Schema<IAuctionPortalPlayer>({
@@ -116,10 +145,13 @@ const AuctionPortalPlayerSchema = new Schema<IAuctionPortalPlayer>({
   registrationNumber: { type: String, required: true },
   registrationStatus: { type: String, enum: ['approved', 'pending', 'rejected'], default: 'approved' },
   qrRegistered: { type: Boolean, default: false },
-  auctionStatus: { type: String, enum: ['queued', 'active', 'sold', 'unsold'], default: 'queued' },
+  auctionStatus: { type: String, enum: ['queued', 'active', 'sold', 'skipped', 'unsold'], default: 'queued' },
   soldPrice: Number,
   soldToManagerId: { type: Schema.Types.ObjectId, ref: 'User' },
+  soldToManagerName: String,
   soldToTeamId: Schema.Types.ObjectId,
+  soldToTeamName: String,
+  unsoldReason: String,
   order: Number,
 }, { _id: true });
 
@@ -152,9 +184,23 @@ const AuctionPortalSchema = new Schema<IAuctionPortal>({
   currentHighestBid: Number,
   currentHighestBidderId: { type: Schema.Types.ObjectId, ref: 'User' },
   currentBidderName: String,
+  currentBidderTeamName: String,
+  currentPlayerBasePrice: Number,
   countdownEndsAt: Date,
   activeRoom: { type: Boolean, default: false },
   totalBids: { type: Number, default: 0 },
+  bids: [
+    {
+      playerId: { type: Schema.Types.ObjectId, required: true },
+      managerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+      managerName: { type: String, required: true },
+      teamId: { type: Schema.Types.ObjectId, required: true },
+      teamName: { type: String, default: '' },
+      amount: { type: Number, required: true },
+      timestamp: { type: Date, default: Date.now },
+    },
+  ],
+  isSecondRound: { type: Boolean, default: false },
   startedAt: Date,
   completedAt: Date,
   convertedTournamentId: { type: Schema.Types.ObjectId, ref: 'Tournament' },
@@ -162,7 +208,6 @@ const AuctionPortalSchema = new Schema<IAuctionPortal>({
 }, { timestamps: true });
 
 AuctionPortalSchema.index({ associationId: 1, isDeleted: 1 });
-AuctionPortalSchema.index({ roomCode: 1 });
 AuctionPortalSchema.index({ status: 1 });
 
 export const AuctionPortalModel = mongoose.model<IAuctionPortal>('AuctionPortal', AuctionPortalSchema);

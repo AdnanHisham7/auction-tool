@@ -1,5 +1,12 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import { PlayerPosition, PlayerCategory, AuctionEligibility } from '../../../domain/entities/Player';
+import {
+  PlayerPosition,
+  PlayerCategory,
+  AuctionEligibility,
+  PLAYER_POSITIONS,
+  PLAYER_CATEGORIES,
+  AUCTION_ELIGIBILITIES,
+} from '../../../domain/entities/Player';
 
 export type PlayerRegistrationStatus = 'approved' | 'pending' | 'rejected';
 
@@ -55,17 +62,21 @@ const PlayerSchema = new Schema<IPlayer>(
     tournamentId: { type: Schema.Types.ObjectId, ref: 'Tournament', required: true },
     associationId: { type: Schema.Types.ObjectId, ref: 'Association', required: true },
     firstName: { type: String, required: true, trim: true },
-    lastName: { type: String, trim: true },
+    lastName: { type: String, trim: true, default: '' },
     dateOfBirth: { type: Date, required: true },
     age: { type: Number, required: true },
     nationality: { type: String },
     position: {
       type: String,
-      enum: ['goalkeeper', 'defender', 'midfielder', 'forward', 'all_rounder', 'GK'],
+      enum: PLAYER_POSITIONS,
       required: true,
     },
     secondaryPositions: [{ type: String }],
-    category: { type: String, enum: ['A', 'B', 'C', 'D', 'uncategorized'], default: 'uncategorized' },
+    category: {
+      type: String,
+      enum: PLAYER_CATEGORIES,
+      default: 'uncategorized' as PlayerCategory,
+    },
     jerseyNumber: { type: Number },
     photo: { type: String },
     basePrice: { type: Number, default: 0 },
@@ -78,7 +89,11 @@ const PlayerSchema = new Schema<IPlayer>(
       physical: { type: Number, min: 0, max: 100 },
       overall: { type: Number, default: 50, min: 0, max: 100 },
     },
-    auctionEligibility: { type: String, enum: ['eligible', 'ineligible', 'sold', 'unsold'], default: 'eligible' },
+    auctionEligibility: {
+      type: String,
+      enum: AUCTION_ELIGIBILITIES,
+      default: 'eligible' as AuctionEligibility,
+    },
     teamId: { type: Schema.Types.ObjectId, ref: 'Team' },
     soldPrice: { type: Number },
     soldToManagerId: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -108,7 +123,6 @@ const PlayerSchema = new Schema<IPlayer>(
 
 PlayerSchema.index({ tournamentId: 1, isDeleted: 1 });
 PlayerSchema.index({ associationId: 1 });
-PlayerSchema.index({ registrationNumber: 1 });
 PlayerSchema.index({ teamId: 1 });
 PlayerSchema.index({ registrationStatus: 1 });
 

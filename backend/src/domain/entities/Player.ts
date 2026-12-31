@@ -1,11 +1,75 @@
-export type PlayerPosition = 
-  | 'GK' | 'CB' | 'RB' | 'LB' | 'RWB' | 'LWB'
-  | 'DMF' | 'CMF' | 'AMF' | 'RMF' | 'LMF'
-  | 'CF' | 'SS' | 'RWF' | 'LWF';
+export type PlayerPosition =
+  | 'goalkeeper'
+  | 'defender'
+  | 'midfielder'
+  | 'forward'
+  | 'all_rounder'
+  | 'GK'
+  | 'DF'
+  | 'MF'
+  | 'FW'
+  | 'CB'
+  | 'RB'
+  | 'LB'
+  | 'RWB'
+  | 'LWB'
+  | 'DMF'
+  | 'CMF'
+  | 'AMF'
+  | 'RMF'
+  | 'LMF'
+  | 'CF'
+  | 'SS'
+  | 'RWF'
+  | 'LWF';
 
-export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'icon' | 'emerging';
+export const PLAYER_POSITIONS: PlayerPosition[] = [
+  'goalkeeper',
+  'defender',
+  'midfielder',
+  'forward',
+  'all_rounder',
+  'GK',
+  'DF',
+  'MF',
+  'FW',
+  'CB',
+  'RB',
+  'LB',
+  'RWB',
+  'LWB',
+  'DMF',
+  'CMF',
+  'AMF',
+  'RMF',
+  'LMF',
+  'CF',
+  'SS',
+  'RWF',
+  'LWF',
+];
+
+export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'icon' | 'emerging' | 'uncategorized';
+
+export const PLAYER_CATEGORIES: PlayerCategory[] = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'icon',
+  'emerging',
+  'uncategorized',
+];
 
 export type AuctionEligibility = 'eligible' | 'ineligible' | 'sold' | 'unsold' | 'withdrawn';
+
+export const AUCTION_ELIGIBILITIES: AuctionEligibility[] = [
+  'eligible',
+  'ineligible',
+  'sold',
+  'unsold',
+  'withdrawn',
+];
 
 export interface PlayerSkills {
   pace?: number;
@@ -19,11 +83,11 @@ export interface PlayerSkills {
 
 export interface PlayerEntity {
   _id: string;
-  userId: string;
+  userId?: string;
   tournamentId: string;
   associationId: string;
   firstName: string;
-  lastName: string;
+  lastName?: string;
   dateOfBirth: Date;
   age: number;
   nationality?: string;
