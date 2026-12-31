@@ -16,7 +16,8 @@ import { clearAuction } from '../../store/slices/auctionSlice';
 import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
 import { SignOutConfirmModal } from './SignOutConfirmModal';
-import { PageTransition } from '../ui/Motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { PageTransition, BRAND_EASE } from '../ui/Motion';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
 import { notificationApi, tournamentApi } from '../../services/api';
@@ -582,14 +583,29 @@ export const AppLayout: React.FC = () => {
         <SidebarContent />
       </aside>
 
-      {sidebarOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative w-72 bg-pitch-800 border-r border-white/5 z-10">
-            <SidebarContent forMobile />
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              onClick={() => setSidebarOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.26, ease: BRAND_EASE }}
+              className="relative w-72 max-w-[85vw] bg-pitch-800 border-r border-white/5 z-10"
+            >
+              <SidebarContent forMobile />
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="bg-pitch-800 border-b border-white/5 px-4 md:px-6 py-3 flex items-center gap-4 flex-shrink-0">

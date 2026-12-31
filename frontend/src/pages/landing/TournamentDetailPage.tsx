@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BRAND_EASE,
   ScrollProgressBar,
@@ -134,8 +134,21 @@ const RegistrationModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-4xl bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <motion.div
+        initial={{ opacity: 0, y: 22, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 14, scale: 0.96 }}
+        transition={{ duration: 0.25, ease: BRAND_EASE }}
+        className="relative w-full max-w-4xl bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+      >
         {/* Header */}
         <div className="bg-[#0d1117] border-b border-white/[0.06] px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div>
@@ -346,7 +359,7 @@ const RegistrationModal: React.FC<{
             </div>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
@@ -684,13 +697,15 @@ export const PublicTournamentDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {showRegistration && tournament && (
-        <RegistrationModal
-          tournament={tournament}
-          onClose={() => setShowRegistration(false)}
-          onSuccess={() => { setShowRegistration(false); setRegistered(true); }}
-        />
-      )}
+      <AnimatePresence>
+        {showRegistration && tournament && (
+          <RegistrationModal
+            tournament={tournament}
+            onClose={() => setShowRegistration(false)}
+            onSuccess={() => { setShowRegistration(false); setRegistered(true); }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

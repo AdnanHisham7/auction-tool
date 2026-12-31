@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BRAND_EASE,
   ScrollProgressBar,
@@ -1037,9 +1037,22 @@ export const PublicTournamentPage: React.FC = () => {
       <LiveEventOverlay alert={activeAlert} onDismiss={dismissAlert} />
       
       {/* ── CHAMPIONS CELEBRATION OVERLAY MODAL ── */}
-      {showChampPopup && computedChampion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group">
+      <AnimatePresence>
+        {showChampPopup && computedChampion && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.95 }}
+              transition={{ duration: 0.28, ease: BRAND_EASE }}
+              className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group"
+            >
             
             <button 
               onClick={() => setShowChampPopup(false)}
@@ -1096,9 +1109,10 @@ export const PublicTournamentPage: React.FC = () => {
             >
               View Tournament Dashboard
             </button>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Header banner */}
       <div className="relative">
