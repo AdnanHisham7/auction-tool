@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown, CheckCircle2, AlertTriangle, Lightbulb, Edit3, Trash2, Minus, CalendarDays, Swords, Grid3X3, CircleDot, HelpCircle, CornerDownRight, SlidersHorizontal, ExternalLink } from 'lucide-react';
+import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown, CheckCircle2, AlertTriangle, Lightbulb, Edit3, Trash2, Minus, CalendarDays, Swords, Grid3X3, CircleDot, HelpCircle, CornerDownRight, SlidersHorizontal, ExternalLink, Tv } from 'lucide-react';
 import { MatchEventIcon, FootballIcon, MATCH_EVENT_META } from '../../components/match/MatchEventIcon';
 import { LineupEditorModal, PitchPlayer } from '../../components/match/FormationPitch';
 import { fixtureApi, tournamentApi, playerApi, teamApi } from '../../services/api';
@@ -296,6 +296,18 @@ const MatchCard: React.FC<{
                 <Button size="xs" variant="secondary" icon={<SlidersHorizontal className="w-3 h-3" />} onClick={() => openLineupEditor('away')}>
                   {away?.shortName || 'Away'} Lineup
                 </Button>
+              )}
+              {isAdmin && (
+                <a
+                  href={`/broadcast/${match._id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 transition-colors"
+                  title="Open full-screen stadium projector broadcast view"
+                >
+                  <Tv className="w-3.5 h-3.5" />
+                  <span>Broadcast</span>
+                </a>
               )}
               {tournamentSlug && (
                 <Link

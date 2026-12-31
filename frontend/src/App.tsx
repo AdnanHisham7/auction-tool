@@ -22,6 +22,7 @@ import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
 import { PublicMatchDetailPage } from './pages/public/PublicMatchDetailPage';
+import { BroadcastScreenPage } from './pages/public/BroadcastScreenPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
@@ -221,6 +222,7 @@ const AppRouter: React.FC = () => {
            */}
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
           <Route path="/t/:slug/match/:matchId" element={<PublicMatchDetailPage />} />
+          <Route path="/broadcast/:matchId" element={<BroadcastScreenPage />} />
           <Route path="/auction-register/:roomCode" element={<AuctionQRRegisterPage />} />
 
           {/* ─── Protected app routes ─── */}
