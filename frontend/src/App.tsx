@@ -20,6 +20,7 @@ import { AuctionPortalsPage, AuctionPortalDetailPage } from './pages/auctions/Au
 import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
+import { PublicMatchDetailPage } from './pages/public/PublicMatchDetailPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
@@ -205,6 +206,7 @@ const AppRouter: React.FC = () => {
            *        full match events timeline.
            */}
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
+          <Route path="/t/:slug/match/:matchId" element={<PublicMatchDetailPage />} />
           <Route path="/auction-register/:roomCode" element={<AuctionQRRegisterPage />} />
 
           {/* ─── Protected app routes ─── */}

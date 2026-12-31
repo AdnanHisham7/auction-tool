@@ -206,6 +206,11 @@ export const tournamentApi = {
     form.append('file', file);
     return api.post(`/tournaments/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
   },
+  uploadTrophy: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/tournaments/${id}/trophy`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
   registerTeam: (id: string, data: Record<string, unknown>) =>
     api.post(`/tournaments/${id}/register-team`, data),
   registerTeamInHand: (id: string, data: Record<string, unknown>) =>
@@ -310,6 +315,15 @@ export const fixtureApi = {
   },
   getMatchPlayers: (matchId: string) => api.get(`/fixtures/${matchId}/players`),
   getPlayers: (id: string) => api.get(`/fixtures/${id}/players`), // Alias compatibility
+  getDetail: (matchId: string) => api.get(`/fixtures/${matchId}/detail`),
+  updateLineup: (
+    matchId: string,
+    data: {
+      side: 'home' | 'away';
+      formation: string;
+      slots: Array<{ slotIndex: number; x: number; y: number; role: string; playerId: string | null }>;
+    }
+  ) => api.put(`/fixtures/${matchId}/lineup`, data),
 };
 
 // ===================== Stats API =====================

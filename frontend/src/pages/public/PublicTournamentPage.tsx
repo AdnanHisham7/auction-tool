@@ -4,8 +4,9 @@ import { format } from 'date-fns';
 import { 
   MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
   Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
-  RefreshCw, X, Building2, Volume2, VolumeX,
+  RefreshCw, X, Building2, Volume2, VolumeX, ArrowRight,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
@@ -127,7 +128,7 @@ const TeamChip: React.FC<{ team: any; align?: 'left' | 'right'; tbd?: boolean; t
   );
 };
 
-const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expanded: initExpanded = false }) => {
+const MatchCard: React.FC<{ match: any; slug?: string; expanded?: boolean }> = ({ match, slug, expanded: initExpanded = false }) => {
   const [expanded, setExpanded] = useState(initExpanded);
   const home = match.homeTeamId;
   const away = match.awayTeamId;
@@ -262,6 +263,16 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
             }
           </button>
         )}
+
+        {!isTBD && slug && (
+          <Link
+            to={`/t/${slug}/match/${match._id}`}
+            className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-volt-400/90 hover:text-volt-300 transition-colors"
+          >
+            <span>Match Details & Lineups</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        )}
       </div>
 
       {expanded && (isCompleted || isLive) && (
@@ -365,8 +376,8 @@ const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standin
   </div>
 );
 
-const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[] }> = ({
-  matchesByStage, allStages,
+const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[]; slug?: string }> = ({
+  matchesByStage, allStages, slug,
 }) => {
   const knockoutStages = allStages
     .filter(s => s !== 'group_stage' && s !== 'league')
@@ -409,7 +420,7 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
           <div className="space-y-3">
             {(matchesByStage[activeStage] || []).length > 0 ? (
               (matchesByStage[activeStage] || []).map((match: any) => (
-                <MatchCard key={match._id} match={match} />
+                <MatchCard key={match._id} match={match} slug={slug} />
               ))
             ) : (
               <p className="text-sm text-slate-500 text-center py-4">No matches scheduled</p>
@@ -427,7 +438,7 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
               </p>
               <div className="space-y-3">
                 {(matchesByStage[stage] || []).map((match: any) => (
-                  <MatchCard key={match._id} match={match} />
+                  <MatchCard key={match._id} match={match} slug={slug} />
                 ))}
               </div>
             </div>
@@ -796,8 +807,9 @@ export const PublicTournamentPage: React.FC = () => {
             <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
               <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full animate-pulse" />
               <img 
-                src="/winner-trophy.png" 
+                src={t.trophyImage || '/winner-trophy.png'} 
                 alt="Golden Cup" 
+                onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
                 className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_10px_20px_rgba(202,250,56,0.3)] animate-bounce"
                 style={{ animationDuration: '2.5s' }}
               />
@@ -888,8 +900,9 @@ export const PublicTournamentPage: React.FC = () => {
         <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
           <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
           <img 
-            src="/winner-trophy.png" 
+            src={t.trophyImage || '/winner-trophy.png'} 
             alt="Tournament Trophy"
+            onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
             className="w-full h-full object-contain filter drop-shadow-[0_10px_30px_rgba(202,250,56,0.2)] opacity-35 sm:opacity-50 md:opacity-85 transition-all"
           />
           <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-b from-transparent to-[#0a0f14]" />
@@ -1042,7 +1055,7 @@ export const PublicTournamentPage: React.FC = () => {
                 </h2>
                 <div className="grid md:grid-cols-2 gap-3">
                   {allMatches.filter((m: any) => m.status === 'live').map((m: any) => (
-                    <MatchCard key={m._id} match={m} />
+                    <MatchCard key={m._id} match={m} slug={t.slug} />
                   ))}
                 </div>
               </div>
@@ -1055,7 +1068,7 @@ export const PublicTournamentPage: React.FC = () => {
                   {allMatches.filter((m: any) => m.status === 'completed')
                     .sort((a: any, b: any) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
                     .slice(0, 4).map((m: any) => (
-                      <MatchCard key={m._id} match={m} />
+                      <MatchCard key={m._id} match={m} slug={t.slug} />
                     ))}
                 </div>
               </div>
@@ -1066,7 +1079,7 @@ export const PublicTournamentPage: React.FC = () => {
                 <h2 className="font-black text-white uppercase mb-3">Upcoming</h2>
                 <div className="grid md:grid-cols-2 gap-3">
                   {allMatches.filter((m: any) => m.status === 'scheduled').slice(0, 4).map((m: any) => (
-                    <MatchCard key={m._id} match={m} />
+                    <MatchCard key={m._id} match={m} slug={t.slug} />
                   ))}
                 </div>
               </div>
@@ -1159,7 +1172,7 @@ export const PublicTournamentPage: React.FC = () => {
                             {format(new Date(date), 'EEEE, MMMM d')}
                           </p>
                           <div className="grid md:grid-cols-2 gap-3">
-                            {dayMatches.map((m: any) => <MatchCard key={m._id} match={m} />)}
+                            {dayMatches.map((m: any) => <MatchCard key={m._id} match={m} slug={t.slug} />)}
                           </div>
                         </div>
                       ))}
@@ -1200,7 +1213,7 @@ export const PublicTournamentPage: React.FC = () => {
             <TabPaneHeader title="Knockout Bracket" onRefresh={() => loadTournamentData(false)} isRefreshing={subRefresh} />
             
             {hasBracket ? (
-              <BracketView matchesByStage={matchesByStage!} allStages={allStages!} />
+              <BracketView matchesByStage={matchesByStage!} allStages={allStages!} slug={t.slug} />
             ) : (
               <div className="text-center py-16 text-slate-500">Knockout bracket not yet available</div>
             )}
@@ -1210,8 +1223,9 @@ export const PublicTournamentPage: React.FC = () => {
                 <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
                   <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
                   <img 
-                    src="/winner-trophy.png" 
+                    src={t.trophyImage || '/winner-trophy.png'} 
                     alt="Champion Trophy" 
+                    onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
                     className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce" 
                     style={{ animationDuration: '3s' }}
                   />

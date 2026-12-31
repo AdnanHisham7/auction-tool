@@ -177,6 +177,23 @@ export class TournamentController {
     }
   }
 
+  static async uploadTrophy(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      if (!req.file) {
+        sendError(res, 'No file uploaded', 400);
+        return;
+      }
+      const url = await TournamentService.uploadTrophy(
+        req.params.id,
+        assocScopeForUser(req),
+        req.file.buffer
+      );
+      sendSuccess(res, { url }, 'Trophy image uploaded');
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getStats(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const stats = await TournamentService.getTournamentStats(req.params.id, req.user);

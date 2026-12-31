@@ -783,8 +783,8 @@ export class FixtureService {
 
     const [matches, total] = await Promise.all([
       MatchModel.find(filter)
-        .populate('homeTeamId', 'name shortName primaryColor logo groupId groupName')
-        .populate('awayTeamId', 'name shortName primaryColor logo groupId groupName')
+        .populate('homeTeamId', 'name shortName primaryColor logo groupId groupName managerId')
+        .populate('awayTeamId', 'name shortName primaryColor logo groupId groupName managerId')
         .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
         .populate('events.teamId', 'name shortName')
         .sort({ scheduledAt: 1 })
@@ -1397,6 +1397,175 @@ export class FixtureService {
       awayTeamId: match.awayTeamId,
       homePlayers,
       awayPlayers,
+    };
+  }
+
+  // ─── Public Match Detail (with lineups, players, events & tournament branding) ───
+  static async getMatchDetail(matchId: string) {
+    assertObjectId(matchId, 'matchId');
+    const match = await MatchModel.findOne({ _id: matchId, isDeleted: false })
+      .populate('homeTeamId', 'name shortName primaryColor secondaryColor logo managerId captainId groupName')
+      .populate('awayTeamId', 'name shortName primaryColor secondaryColor logo managerId captainId groupName')
+      .populate('tournamentId', 'name slug logo banner trophyImage format status venue')
+      .populate('manOfMatch', 'firstName lastName jerseyNumber photo position')
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.teamId', 'name shortName primaryColor')
+      .lean();
+
+    if (!match) throw new AppError('Match not found', 404);
+
+    const homeTeam = match.homeTeamId as any;
+    const awayTeam = match.awayTeamId as any;
+
+    const playerSelect = 'firstName lastName jerseyNumber position category photo skills.overall teamId';
+    const [homePlayers, awayPlayers] = await Promise.all([
+      homeTeam?._id
+        ? PlayerModel.find({
+            teamId: homeTeam._id,
+            isDeleted: false,
+            isActive: true,
+            registrationStatus: { $ne: 'rejected' },
+          })
+            .select(playerSelect)
+            .sort({ jerseyNumber: 1, firstName: 1 })
+            .lean()
+        : [],
+      awayTeam?._id
+        ? PlayerModel.find({
+            teamId: awayTeam._id,
+            isDeleted: false,
+            isActive: true,
+            registrationStatus: { $ne: 'rejected' },
+          })
+            .select(playerSelect)
+            .sort({ jerseyNumber: 1, firstName: 1 })
+            .lean()
+        : [],
+    ]);
+
+    return {
+      match,
+      tournament: match.tournamentId,
+      homePlayers,
+      awayPlayers,
+    };
+  }
+
+  // ─── Save / Update Team Lineup & Formation on the Pitch ─────────────────────
+  static async updateMatchLineup(
+    matchId: string,
+    requester: { userId: string; role: string; associationId?: string },
+    side: 'home' | 'away',
+    payload: {
+      formation: string;
+      slots: Array<{
+        slotIndex: number;
+        x: number;
+        y: number;
+        role: string;
+        playerId?: string | null;
+      }>;
+    }
+  ) {
+    assertObjectId(matchId, 'matchId');
+    if (side !== 'home' && side !== 'away') {
+      throw new AppError('Lineup side must be "home" or "away"', 400);
+    }
+
+    const match = await MatchModel.findOne({ _id: matchId, isDeleted: false });
+    if (!match) throw new AppError('Match not found', 404);
+    if (match.status === 'cancelled' || match.status === 'walkover') {
+      throw new AppError(`Cannot edit lineup for a ${match.status} match`, 400);
+    }
+
+    const teamId = side === 'home' ? match.homeTeamId : match.awayTeamId;
+    if (!teamId) throw new AppError(`No ${side} team assigned to this match yet`, 400);
+
+    const team = await TeamModel.findOne({ _id: teamId, isDeleted: false }).lean();
+    if (!team) throw new AppError('Team not found', 404);
+
+    // Ownership guard
+    if (requester.role === 'manager') {
+      if (team.managerId?.toString() !== requester.userId) {
+        throw new AppError('You can only edit the lineup for your own team', 403);
+      }
+    } else if (requester.role === 'association') {
+      if (!requester.associationId || match.associationId?.toString() !== requester.associationId) {
+        throw new AppError('Access denied', 403);
+      }
+    } else if (requester.role !== 'super_admin') {
+      throw new AppError('Not authorized to edit match lineups', 403);
+    }
+
+    // Validate slots & ensure every referenced player belongs to this team and isn't duplicated
+    const rawSlots = Array.isArray(payload.slots) ? payload.slots : [];
+    if (rawSlots.length === 0 || rawSlots.length > 15) {
+      throw new AppError('Lineup must contain between 1 and 15 pitch slots', 400);
+    }
+
+    const playerIds: string[] = [];
+    const seenPlayers = new Set<string>();
+    const cleanSlots = rawSlots.map((s, idx) => {
+      const pid = s.playerId && typeof s.playerId === 'string' && s.playerId.trim() ? s.playerId.trim() : null;
+      if (pid) {
+        assertObjectId(pid, 'playerId');
+        if (seenPlayers.has(pid)) {
+          throw new AppError('A player cannot occupy two positions on the pitch', 400);
+        }
+        seenPlayers.add(pid);
+        playerIds.push(pid);
+      }
+      const x = Math.min(95, Math.max(5, Number(s.x) || 50));
+      const y = Math.min(95, Math.max(5, Number(s.y) || 50));
+      return {
+        slotIndex: Number.isFinite(s.slotIndex) ? s.slotIndex : idx,
+        x,
+        y,
+        role: String(s.role || 'MF').slice(0, 6),
+        playerId: pid ? new mongoose.Types.ObjectId(pid) : null,
+      };
+    });
+
+    if (playerIds.length > 0) {
+      const validCount = await PlayerModel.countDocuments({
+        _id: { $in: playerIds },
+        teamId: team._id,
+        isDeleted: false,
+      });
+      if (validCount !== playerIds.length) {
+        throw new AppError('One or more selected players do not belong to this team', 400);
+      }
+    }
+
+    const lineupObj = {
+      teamId: team._id,
+      formation: String(payload.formation || '4-3-3').trim().slice(0, 20),
+      slots: cleanSlots,
+      updatedAt: new Date(),
+    };
+
+    const updated = await MatchModel.findByIdAndUpdate(
+      matchId,
+      { $set: { [`lineups.${side}`]: lineupObj } },
+      { new: true }
+    )
+      .select('lineups tournamentId homeTeamId awayTeamId')
+      .lean();
+
+    try {
+      const emitPayload = {
+        matchId: match._id.toString(),
+        tournamentId: match.tournamentId.toString(),
+        side,
+        lineup: lineupObj,
+      };
+      emitToMatch(match._id.toString(), 'match:lineup', emitPayload);
+      emitToTournament(match.tournamentId.toString(), 'match:lineup', emitPayload);
+    } catch { /* non-critical */ }
+
+    return {
+      side,
+      lineup: (updated as any)?.lineups?.[side] || lineupObj,
     };
   }
 }

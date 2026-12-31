@@ -353,6 +353,7 @@ tournamentRouter.post('/:id/close-registration', authorize('association', 'super
 tournamentRouter.delete('/:id', authorize('association', 'super_admin'), TournamentController.delete);
 tournamentRouter.post('/:id/banner', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadBanner);
 tournamentRouter.post('/:id/logo', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadLogo);
+tournamentRouter.post('/:id/trophy', authorize('association', 'super_admin'), upload.single('file'), TournamentController.uploadTrophy);
 tournamentRouter.post('/:id/register-team-inhand', authorize('association', 'super_admin'), TournamentController.registerTeamInHand);
 tournamentRouter.patch('/:id/registrations/:registrationId/approve', authorize('association', 'super_admin'), TournamentController.approveRegistration);
 tournamentRouter.patch('/:id/registrations/:registrationId/reject', authorize('association', 'super_admin'), TournamentController.rejectRegistration);
@@ -830,7 +831,32 @@ fixtureRouter.get('/:id/players', async (req, res, next) => {
   }
 });
 
+// Public match details (pitch lineups, events, players, tournament branding)
+fixtureRouter.get('/:id/detail', async (req, res, next) => {
+  try {
+    const data = await FixtureService.getMatchDetail(req.params.id);
+    sendSuccess(res, data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 fixtureRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal);
+
+fixtureRouter.put('/:id/lineup', authorize('manager', 'association', 'super_admin'), async (req: AuthRequest, res, next) => {
+  try {
+    const { side, formation, slots } = req.body || {};
+    const result = await FixtureService.updateMatchLineup(
+      req.params.id,
+      req.user!,
+      side,
+      { formation, slots }
+    );
+    sendSuccess(res, result, 'Lineup updated');
+  } catch (err) {
+    next(err);
+  }
+});
 
 fixtureRouter.post('/generate/group-stage', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {

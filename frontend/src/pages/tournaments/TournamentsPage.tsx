@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
-  Bookmark, Trash2, AlertTriangle, ClipboardList,
+  Bookmark, Trash2, AlertTriangle, ClipboardList, Image as ImageIcon, Upload,
 } from 'lucide-react';
 import { tournamentApi, teamApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
@@ -86,6 +86,31 @@ type CreateForm = z.infer<typeof createSchema>;
 
 const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; onCreated: () => void }> = ({ isOpen, onClose, onCreated }) => {
   const [isLoading, setIsLoading] = useState(false);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [trophyFile, setTrophyFile] = useState<File | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string>('');
+  const [logoPreview, setLogoPreview] = useState<string>('');
+  const [trophyPreview, setTrophyPreview] = useState<string>('');
+
+  const pickImage = (
+    file: File | undefined,
+    setFile: (f: File | null) => void,
+    setPreview: (s: string) => void
+  ) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error('Image must be smaller than 5 MB'); return; }
+    setFile(file);
+    setPreview(URL.createObjectURL(file));
+  };
+
+  const clearBranding = () => {
+    setBannerFile(null); setBannerPreview('');
+    setLogoFile(null); setLogoPreview('');
+    setTrophyFile(null); setTrophyPreview('');
+  };
+
   const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
     defaultValues: {
@@ -148,9 +173,25 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
 
     setIsLoading(true);
     try {
-      await tournamentApi.create(payload);
-      toast.success('Tournament created!');
+      const res = await tournamentApi.create(payload);
+      const createdId = res.data?.data?._id;
+      if (createdId && (bannerFile || logoFile || trophyFile)) {
+        const uploads: Promise<any>[] = [];
+        if (bannerFile) uploads.push(tournamentApi.uploadBanner(createdId, bannerFile));
+        if (logoFile) uploads.push(tournamentApi.uploadLogo(createdId, logoFile));
+        if (trophyFile) uploads.push(tournamentApi.uploadTrophy(createdId, trophyFile));
+        const results = await Promise.allSettled(uploads);
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        if (failed > 0) {
+          toast.warning(`Tournament created, but ${failed} branding image(s) failed to upload. You can retry in Edit.`);
+        } else {
+          toast.success('Tournament & branding created!');
+        }
+      } else {
+        toast.success('Tournament created!');
+      }
       reset();
+      clearBranding();
       onCreated();
       onClose();
     } catch (err: any) {
@@ -239,6 +280,55 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
           <Input label="Entry Fee" type="number" placeholder="0" {...register('entryFee', { valueAsNumber: true })} />
           <Input label="Prize Pool" type="number" placeholder="0" {...register('prizePool', { valueAsNumber: true })} />
           <Select label="Currency" options={[{ value: 'INR', label: 'INR ₹' }, { value: 'USD', label: 'USD $' }]} {...register('currency')} />
+        </div>
+
+        <div className="border-t border-white/[0.06] pt-4 space-y-3">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <ImageIcon className="w-3.5 h-3.5 text-volt-400" />
+            Tournament Branding (optional)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { label: 'Banner Image', hint: 'Landscape (16:9)', preview: bannerPreview, onPick: (f?: File) => pickImage(f, setBannerFile, setBannerPreview), onClear: () => { setBannerFile(null); setBannerPreview(''); } },
+              { label: 'Tournament Logo', hint: 'Square PNG/JPG', preview: logoPreview, onPick: (f?: File) => pickImage(f, setLogoFile, setLogoPreview), onClear: () => { setLogoFile(null); setLogoPreview(''); } },
+              { label: 'Trophy Image', hint: 'Portrait PNG', preview: trophyPreview, onPick: (f?: File) => pickImage(f, setTrophyFile, setTrophyPreview), onClear: () => { setTrophyFile(null); setTrophyPreview(''); } },
+            ].map((item) => (
+              <div key={item.label} className="bg-pitch-900/70 border border-white/10 rounded-xl p-2.5 space-y-2">
+                <div className="h-20 rounded-lg bg-pitch-800 border border-dashed border-white/15 overflow-hidden flex items-center justify-center relative">
+                  {item.preview ? (
+                    <>
+                      <img src={item.preview} alt={item.label} className="w-full h-full object-contain" />
+                      <button
+                        type="button"
+                        onClick={item.onClear}
+                        className="absolute top-1 right-1 p-0.5 rounded-full bg-black/70 text-white hover:bg-red-500 transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <ImageIcon className="w-6 h-6 text-slate-600" />
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white truncate">{item.label}</p>
+                    <p className="text-[10px] text-slate-500">{item.hint}</p>
+                  </div>
+                  <label className="cursor-pointer inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-semibold text-volt-400 shrink-0">
+                    <Upload className="w-3 h-3" />
+                    <span>Pick</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => item.onPick(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
@@ -1158,7 +1248,33 @@ export const TournamentEditPage: React.FC = () => {
   const [tournament, setTournament] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingAsset, setUploadingAsset] = useState<'banner' | 'logo' | 'trophy' | null>(null);
   const [form, setForm] = useState<any>({});
+
+  const handleUploadAsset = async (kind: 'banner' | 'logo' | 'trophy', file?: File) => {
+    if (!file || !id) return;
+    if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error('Image must be smaller than 5 MB'); return; }
+    setUploadingAsset(kind);
+    try {
+      const res =
+        kind === 'banner'
+          ? await tournamentApi.uploadBanner(id, file)
+          : kind === 'logo'
+          ? await tournamentApi.uploadLogo(id, file)
+          : await tournamentApi.uploadTrophy(id, file);
+      const url = res.data?.data?.url;
+      if (url) {
+        const fieldKey = kind === 'trophy' ? 'trophyImage' : kind;
+        setTournament((prev: any) => (prev ? { ...prev, [fieldKey]: url } : prev));
+      }
+      toast.success(`${kind.charAt(0).toUpperCase() + kind.slice(1)} updated!`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || `Failed to upload ${kind}`);
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -1273,6 +1389,68 @@ export const TournamentEditPage: React.FC = () => {
           <h1 className="font-display font-black text-white text-2xl uppercase">Edit</h1>
         </div>
       </div>
+
+      <Card className="p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-volt-400" />
+              Tournament Branding
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">Shown on your public tournament and match center pages.</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[
+            { kind: 'banner' as const, label: 'Banner Image', hint: 'Landscape (16:9)', src: tournament.banner },
+            { kind: 'logo' as const, label: 'Tournament Logo', hint: 'Square PNG/JPG', src: tournament.logo },
+            { kind: 'trophy' as const, label: 'Trophy Image', hint: 'Portrait PNG recommended', src: tournament.trophyImage },
+          ].map((asset) => (
+            <div key={asset.kind} className="bg-pitch-900/70 border border-white/10 rounded-xl p-3 space-y-2.5">
+              <div className="h-28 rounded-lg bg-pitch-800 border border-white/10 overflow-hidden flex items-center justify-center relative">
+                {asset.src ? (
+                  <img
+                    src={asset.src}
+                    alt={asset.label}
+                    className={asset.kind === 'banner' ? 'w-full h-full object-cover' : 'w-full h-full object-contain p-1'}
+                  />
+                ) : (
+                  <div className="text-center text-slate-600">
+                    <ImageIcon className="w-6 h-6 mx-auto mb-1" />
+                    <span className="text-[10px]">Default</span>
+                  </div>
+                )}
+                {uploadingAsset === asset.kind && (
+                  <div className="absolute inset-0 bg-black/70 flex items-center justify-center text-xs font-semibold text-volt-400">
+                    Uploading…
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">{asset.label}</p>
+                  <p className="text-[10px] text-slate-500">{asset.hint}</p>
+                </div>
+                <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-volt-400/10 hover:bg-volt-400/20 border border-volt-400/30 text-[11px] font-bold text-volt-400 shrink-0 transition-colors">
+                  <Upload className="w-3 h-3" />
+                  <span>{asset.src ? 'Change' : 'Upload'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingAsset !== null}
+                    onChange={(e) => {
+                      handleUploadAsset(asset.kind, e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <Card className="p-5 space-y-4">
         <Input label="Tournament Name" {...field('name')} />

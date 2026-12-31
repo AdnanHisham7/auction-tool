@@ -137,6 +137,7 @@ export interface Tournament {
   description?: string;
   banner?: string;
   logo?: string;
+  trophyImage?: string;
   qrCodeUrl?: string;
   registrationDeadline: string;
   startDate: string;
@@ -322,17 +323,38 @@ export interface Match {
     penaltyShootout: boolean;
   };
   events: MatchEvent[];
+  lineups?: {
+    home?: TeamLineup;
+    away?: TeamLineup;
+  };
   manOfMatch?: string | Player;
   broadcastedLive: boolean;
 }
 
+export interface LineupSlot {
+  slotIndex: number;
+  x: number;
+  y: number;
+  role: string;
+  playerId: string | null;
+}
+
+export interface TeamLineup {
+  teamId?: string;
+  formation?: string;
+  slots?: LineupSlot[];
+  updatedAt?: string;
+}
+
 export interface MatchEvent {
   _id: string;
-  type: 'goal' | 'own_goal' | 'penalty_goal' | 'yellow_card' | 'red_card' | 'substitution' | 'penalty_missed';
+  type: 'goal' | 'own_goal' | 'penalty_goal' | 'yellow_card' | 'red_card' | 'yellow_red_card' | 'substitution' | 'penalty_missed';
   minute: number;
+  extraMinute?: number;
   teamId: string;
   playerId: string;
   playerName: string;
+  secondaryPlayerId?: string;
   secondaryPlayerName?: string;
   timestamp: string;
 }

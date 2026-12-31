@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown, CheckCircle2, AlertTriangle, Lightbulb, Edit3, Trash2, Minus, CalendarDays, Swords, Grid3X3, CircleDot, HelpCircle, CornerDownRight } from 'lucide-react';
+import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown, CheckCircle2, AlertTriangle, Lightbulb, Edit3, Trash2, Minus, CalendarDays, Swords, Grid3X3, CircleDot, HelpCircle, CornerDownRight, SlidersHorizontal, ExternalLink } from 'lucide-react';
 import { MatchEventIcon, FootballIcon, MATCH_EVENT_META } from '../../components/match/MatchEventIcon';
+import { LineupEditorModal, PitchPlayer } from '../../components/match/FormationPitch';
 import { fixtureApi, tournamentApi, playerApi, teamApi } from '../../services/api';
 import { Match, Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -132,11 +133,31 @@ const PlayerPicker: React.FC<{
 
 // ─── Match Card ───────────────────────────────────────────────────────────────
 
-const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => void }> = ({ match, isAdmin, onUpdate }) => {
+const MatchCard: React.FC<{
+  match: Match;
+  isAdmin?: boolean;
+  canEditHomeLineup?: boolean;
+  canEditAwayLineup?: boolean;
+  tournamentSlug?: string;
+  onUpdate?: () => void;
+}> = ({ match, isAdmin, canEditHomeLineup, canEditAwayLineup, tournamentSlug, onUpdate }) => {
   const [showEventModal, setShowEventModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   // Legacy "Enter Result" for scheduled matches (adds events + completes in one shot)
   const [showResultModal, setShowResultModal] = useState(false);
+  const [lineupSide, setLineupSide] = useState<'home' | 'away' | null>(null);
+  const [lineupPlayers, setLineupPlayers] = useState<{ home: PitchPlayer[]; away: PitchPlayer[] }>({ home: [], away: [] });
+
+  const openLineupEditor = async (side: 'home' | 'away') => {
+    try {
+      const res = await fixtureApi.getMatchPlayers(match._id);
+      const d = res.data?.data;
+      setLineupPlayers({ home: d?.homePlayers || [], away: d?.awayPlayers || [] });
+      setLineupSide(side);
+    } catch {
+      toast.error('Failed to load squad players');
+    }
+  };
 
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
@@ -244,18 +265,18 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
             </div>
           )}
 
-          {isAdmin && !isTBD && (
-            <div className="mt-3 pt-3 border-t border-white/5 flex gap-2 flex-wrap">
-              {match.status === 'scheduled' && (
+          {!isTBD && (isAdmin || canEditHomeLineup || canEditAwayLineup || tournamentSlug) && (
+            <div className="mt-3 pt-3 border-t border-white/5 flex gap-2 flex-wrap items-center">
+              {isAdmin && match.status === 'scheduled' && (
                 <Button size="xs" variant="secondary" onClick={async () => {
                   try { await fixtureApi.setLive(match._id); toast.success('Match is now live'); onUpdate?.(); }
                   catch (err: any) { toast.error(err.response?.data?.message || 'Failed'); }
                 }}>Start Match</Button>
               )}
-              {match.status === 'scheduled' && (
+              {isAdmin && match.status === 'scheduled' && (
                 <Button size="xs" onClick={() => setShowResultModal(true)}>Enter Result</Button>
               )}
-              {isLive && (
+              {isAdmin && isLive && (
                 <>
                   <Button size="xs" variant="secondary" onClick={() => setShowEventModal(true)}
                     icon={<Plus className="w-3 h-3" />}>
@@ -266,10 +287,43 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
                   </Button>
                 </>
               )}
+              {canEditHomeLineup && (
+                <Button size="xs" variant="secondary" icon={<SlidersHorizontal className="w-3 h-3" />} onClick={() => openLineupEditor('home')}>
+                  {home?.shortName || 'Home'} Lineup
+                </Button>
+              )}
+              {canEditAwayLineup && (
+                <Button size="xs" variant="secondary" icon={<SlidersHorizontal className="w-3 h-3" />} onClick={() => openLineupEditor('away')}>
+                  {away?.shortName || 'Away'} Lineup
+                </Button>
+              )}
+              {tournamentSlug && (
+                <Link
+                  to={`/t/${tournamentSlug}/match/${match._id}`}
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-volt-400 hover:text-volt-300 transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Match Page</span>
+                </Link>
+              )}
             </div>
           )}
         </div>
       </Card>
+
+      {/* Interactive Pitch Lineup Editor */}
+      {lineupSide && (
+        <LineupEditorModal
+          isOpen={Boolean(lineupSide)}
+          onClose={() => setLineupSide(null)}
+          matchId={match._id}
+          side={lineupSide}
+          team={lineupSide === 'home' ? home : away}
+          players={lineupSide === 'home' ? lineupPlayers.home : lineupPlayers.away}
+          initialLineup={lineupSide === 'home' ? match.lineups?.home : match.lineups?.away}
+          onSaved={() => { onUpdate?.(); }}
+        />
+      )}
 
       {/* Live event panel */}
       <LiveEventModal
@@ -1414,7 +1468,23 @@ export const FixturesPage: React.FC = () => {
                 <span className="text-xs text-slate-600">{dayMatches.length} match{dayMatches.length !== 1 ? 'es' : ''}</span>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {dayMatches.map(m => <MatchCard key={m._id} match={m} isAdmin={canScore} onUpdate={() => { load(); loadAll(); }} />)}
+                {dayMatches.map(m => {
+                  const hMid = (m.homeTeamId as any)?.managerId?._id || (m.homeTeamId as any)?.managerId;
+                  const aMid = (m.awayTeamId as any)?.managerId?._id || (m.awayTeamId as any)?.managerId;
+                  const canHome = m.status !== 'cancelled' && m.status !== 'walkover' && (isAdmin || (user?.role === 'manager' && hMid === user?._id));
+                  const canAway = m.status !== 'cancelled' && m.status !== 'walkover' && (isAdmin || (user?.role === 'manager' && aMid === user?._id));
+                  return (
+                    <MatchCard
+                      key={m._id}
+                      match={m}
+                      isAdmin={canScore}
+                      canEditHomeLineup={canHome}
+                      canEditAwayLineup={canAway}
+                      tournamentSlug={activeTournament?.slug}
+                      onUpdate={() => { load(); loadAll(); }}
+                    />
+                  );
+                })}
               </div>
             </div>
           ))}

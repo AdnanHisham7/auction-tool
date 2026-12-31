@@ -1024,6 +1024,24 @@ export class TournamentService {
     return result.url;
   }
 
+  static async uploadTrophy(
+    tournamentId: string,
+    associationId: string | undefined,
+    file: Buffer
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const result = await MediaService.uploadTournamentTrophy(file, tournamentId);
+    await TournamentModel.findByIdAndUpdate(tournamentId, { trophyImage: result.url });
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return result.url;
+  }
+
   static async startTournament(tournamentId: string, associationId?: string) {
     assertObjectId(tournamentId, 'tournamentId');
     const filter: any = { _id: tournamentId, isDeleted: false };

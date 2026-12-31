@@ -132,19 +132,35 @@ export interface IMatch extends Document {
     timestamp: Date;
   }>;
   lineups?: {
-    home: {
-      teamId: mongoose.Types.ObjectId;
-      startingXI: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number; position: string }>;
-      substitutes: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number }>;
+    home?: {
+      teamId?: mongoose.Types.ObjectId;
+      startingXI?: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number; position: string }>;
+      substitutes?: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number }>;
       captain?: mongoose.Types.ObjectId;
       formation?: string;
+      slots?: Array<{
+        slotIndex: number;
+        x: number;
+        y: number;
+        role: string;
+        playerId: mongoose.Types.ObjectId | null;
+      }>;
+      updatedAt?: Date;
     };
-    away: {
-      teamId: mongoose.Types.ObjectId;
-      startingXI: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number; position: string }>;
-      substitutes: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number }>;
+    away?: {
+      teamId?: mongoose.Types.ObjectId;
+      startingXI?: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number; position: string }>;
+      substitutes?: Array<{ playerId: mongoose.Types.ObjectId; jerseyNumber: number }>;
       captain?: mongoose.Types.ObjectId;
       formation?: string;
+      slots?: Array<{
+        slotIndex: number;
+        x: number;
+        y: number;
+        role: string;
+        playerId: mongoose.Types.ObjectId | null;
+      }>;
+      updatedAt?: Date;
     };
   };
   manOfMatch?: mongoose.Types.ObjectId;
@@ -224,6 +240,16 @@ const MatchSchema = new Schema<IMatch>(
         substitutes: [{ playerId: Schema.Types.ObjectId, jerseyNumber: Number }],
         captain: Schema.Types.ObjectId,
         formation: String,
+        slots: [
+          {
+            slotIndex: Number,
+            x: Number,
+            y: Number,
+            role: String,
+            playerId: { type: Schema.Types.ObjectId, ref: 'Player', default: null },
+          },
+        ],
+        updatedAt: Date,
       },
       away: {
         teamId: Schema.Types.ObjectId,
@@ -231,6 +257,16 @@ const MatchSchema = new Schema<IMatch>(
         substitutes: [{ playerId: Schema.Types.ObjectId, jerseyNumber: Number }],
         captain: Schema.Types.ObjectId,
         formation: String,
+        slots: [
+          {
+            slotIndex: Number,
+            x: Number,
+            y: Number,
+            role: String,
+            playerId: { type: Schema.Types.ObjectId, ref: 'Player', default: null },
+          },
+        ],
+        updatedAt: Date,
       },
     },
     manOfMatch: { type: Schema.Types.ObjectId, ref: 'Player' },
