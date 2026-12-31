@@ -327,7 +327,7 @@ export const LandingPage: React.FC = () => {
               Sign In
             </button>
             <button
-              onClick={() => navigate('/contact-pricing')}
+              onClick={() => navigate('/get-started')}
               className="text-sm bg-volt-400 hover:bg-volt-300 text-pitch-900 font-semibold px-4 py-2 rounded-xl transition-colors"
             >
               Get Started

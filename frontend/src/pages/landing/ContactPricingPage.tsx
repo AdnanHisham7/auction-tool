@@ -18,6 +18,10 @@ const PORTAL_TYPE_MAP: Record<string, string> = {
   auction_tournament: 'Auction + Tournament',
 };
 
+// Controlled via frontend/.env: VITE_HIDE_PRICING_IN_PUBLIC=true|false (defaults to hidden)
+const HIDE_PRICING_IN_PUBLIC =
+  String(import.meta.env.VITE_HIDE_PRICING_IN_PUBLIC ?? 'true').toLowerCase() === 'true';
+
 const PricingSection: React.FC = () => {
   const [configs, setConfigs] = useState<PricingConfig[]>([]);
   const [loading, setLoading] = useState(true);
@@ -293,14 +297,16 @@ export const ContactPricingPage: React.FC = () => {
         </StaggerGrid>
       </section>
 
-      {/* Pricing Configuration Layout */}
-      <FadeIn inView className="py-12 px-6 border-t border-white/5 max-w-5xl mx-auto space-y-8">
-        <div className="text-center">
-          <h2 className="text-2xl font-display font-bold text-white">Pricing Plans</h2>
-          <p className="text-slate-400 text-sm mt-2">Monthly and yearly plans available for all portal types</p>
-        </div>
-        <PricingSection />
-      </FadeIn>
+      {/* Pricing Configuration Layout (hidden when VITE_HIDE_PRICING_IN_PUBLIC=true) */}
+      {!HIDE_PRICING_IN_PUBLIC && (
+        <FadeIn inView className="py-12 px-6 border-t border-white/5 max-w-5xl mx-auto space-y-8">
+          <div className="text-center">
+            <h2 className="text-2xl font-display font-bold text-white">Pricing Plans</h2>
+            <p className="text-slate-400 text-sm mt-2">Monthly and yearly plans available for all portal types</p>
+          </div>
+          <PricingSection />
+        </FadeIn>
+      )}
 
       {/* Get Started / Enquiry Form Section */}
       <FadeIn inView className="py-12 px-6 border-t border-white/5 max-w-3xl mx-auto space-y-8">

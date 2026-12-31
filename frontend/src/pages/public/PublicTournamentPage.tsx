@@ -384,74 +384,293 @@ const GroupTable: React.FC<{ standings: any[]; groupName: string }> = ({ standin
   </div>
 );
 
+const BracketMatchNode: React.FC<{ match: any; slug?: string; label?: string }> = ({ match, slug, label }) => {
+  const home = match.homeTeamId;
+  const away = match.awayTeamId;
+  const homeId = home?._id || home;
+  const awayId = away?._id || away;
+  const isCompleted = match.status === 'completed';
+  const isLive = match.status === 'live';
+
+  const notes = (() => { try { return JSON.parse(match.notes || '{}'); } catch { return {}; } })();
+  const isTBD = notes.tbd === true;
+
+  const homeWon = isCompleted && match.result?.winner && match.result.winner === homeId;
+  const awayWon = isCompleted && match.result?.winner && match.result.winner === awayId;
+
+  // Live derived score from events
+  const allEvents: any[] = match.events || [];
+  const liveHomeScore = allEvents.filter((e: any) => (e.type === 'goal' || e.type === 'penalty_goal') && (e.teamId?._id || e.teamId) === homeId).length
+    + allEvents.filter((e: any) => e.type === 'own_goal' && (e.teamId?._id || e.teamId) !== homeId).length;
+  const liveAwayScore = allEvents.filter((e: any) => (e.type === 'goal' || e.type === 'penalty_goal') && (e.teamId?._id || e.teamId) === awayId).length
+    + allEvents.filter((e: any) => e.type === 'own_goal' && (e.teamId?._id || e.teamId) !== awayId).length;
+
+  const renderRow = (team: any, isHome: boolean, won: boolean, lost: boolean, tbdDesc?: string) => {
+    const score = isCompleted
+      ? (isHome ? match.result?.homeScore : match.result?.awayScore)
+      : isLive
+      ? (isHome ? liveHomeScore : liveAwayScore)
+      : null;
+    const penScore = match.result?.penaltyShootout
+      ? (isHome ? match.result?.homePenaltyScore : match.result?.awayPenaltyScore)
+      : null;
+
+    return (
+      <div
+        className={clsx(
+          'flex items-center justify-between gap-2 px-3 py-2 transition-colors',
+          won ? 'bg-volt-400/[0.09]' : lost ? 'opacity-65' : ''
+        )}
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          {isTBD && !team?._id ? (
+            <div className="w-5 h-5 rounded bg-amber-400/10 border border-amber-400/25 flex items-center justify-center shrink-0">
+              <span className="text-[7px] font-bold text-amber-400">?</span>
+            </div>
+          ) : team?.logo ? (
+            <img src={team.logo} alt="" className="w-5 h-5 rounded object-contain bg-white/5 p-0.5 shrink-0" />
+          ) : (
+            <div
+              className="w-5 h-5 rounded flex items-center justify-center text-[8px] font-bold text-white shrink-0"
+              style={{ backgroundColor: team?.primaryColor || '#334155' }}
+            >
+              {team?.shortName?.slice(0, 2) || '?'}
+            </div>
+          )}
+          <span
+            className={clsx(
+              'text-xs truncate',
+              isTBD && !team?._id
+                ? 'text-amber-400 italic font-medium'
+                : won
+                ? 'text-white font-bold'
+                : 'text-slate-200 font-medium'
+            )}
+          >
+            {isTBD && !team?._id ? (tbdDesc || 'TBD') : (team?.name || tbdDesc || 'TBD')}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0 font-mono tabular-nums">
+          {penScore != null && (
+            <span className="text-[10px] text-slate-400">({penScore})</span>
+          )}
+          {score != null ? (
+            <span className={clsx('text-xs font-bold w-4 text-right', won ? 'text-volt-400' : isLive ? 'text-red-400' : 'text-slate-300')}>
+              {score}
+            </span>
+          ) : (
+            <span className="text-[10px] text-slate-600 w-4 text-right">—</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const inner = (
+    <div
+      className={clsx(
+        'w-full rounded-xl overflow-hidden border transition-all bg-[#0f161e] shadow-lg',
+        isLive
+          ? 'border-red-500/50 shadow-red-500/10'
+          : !isTBD && slug
+          ? 'border-white/[0.1] hover:border-volt-400/50 hover:bg-[#131c26]'
+          : 'border-white/[0.08]'
+      )}
+    >
+      {/* Micro Header */}
+      <div className="px-3 py-1 bg-white/[0.03] border-b border-white/[0.06] flex items-center justify-between gap-2 text-[9px] uppercase tracking-wider font-semibold">
+        <span className="text-slate-500 truncate">
+          {label || (isTBD ? 'TBD Slot' : format(new Date(match.scheduledAt), 'MMM d · HH:mm'))}
+        </span>
+        {isLive ? (
+          <span className="inline-flex items-center gap-1 text-red-400 font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" /> Live
+          </span>
+        ) : isCompleted ? (
+          <span className="text-emerald-400 font-bold">
+            {match.result?.penaltyShootout ? 'PEN' : match.result?.extraTime ? 'AET' : 'FT'}
+          </span>
+        ) : (
+          <span className="text-blue-400/80">{match.status}</span>
+        )}
+      </div>
+
+      {/* Team Rows */}
+      <div className="divide-y divide-white/[0.06]">
+        {renderRow(home, true, Boolean(homeWon), Boolean(awayWon), notes.homeSlotDesc)}
+        {renderRow(away, false, Boolean(awayWon), Boolean(homeWon), notes.awaySlotDesc)}
+      </div>
+    </div>
+  );
+
+  if (!isTBD && slug) {
+    return (
+      <Link to={`/t/${slug}/match/${match._id}`} className="block group focus:outline-none">
+        {inner}
+      </Link>
+    );
+  }
+  return inner;
+};
+
 const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: string[]; slug?: string }> = ({
   matchesByStage, allStages, slug,
 }) => {
-  const knockoutStages = allStages
-    .filter(s => s !== 'group_stage' && s !== 'league')
+  // Separate third_place out so it sits cleanly below the Final instead of breaking connector lines
+  const mainStages = allStages
+    .filter((s) => s !== 'group_stage' && s !== 'league' && s !== 'third_place')
     .sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b));
+  const thirdPlaceMatches = (matchesByStage['third_place'] || [])
+    .slice()
+    .sort((a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const mobileStages = [...mainStages, ...(thirdPlaceMatches.length > 0 ? ['third_place'] : [])];
 
   const [activeStage, setActiveStage] = useState<string>('');
 
   useEffect(() => {
-    if (knockoutStages.length > 0 && !activeStage) {
-      setActiveStage(knockoutStages[0]);
+    if (mobileStages.length > 0 && !mobileStages.includes(activeStage)) {
+      setActiveStage(mobileStages[0]);
     }
-  }, [knockoutStages, activeStage]);
+  }, [mobileStages, activeStage]);
 
-  if (knockoutStages.length === 0) return null;
+  if (mobileStages.length === 0) return null;
+
+  // Dynamic minimum bracket canvas height so matches never crowd vertically
+  const maxMatchesInFirstRound = Math.max(
+    1,
+    ...mainStages.map((s) => (matchesByStage[s] || []).length)
+  );
+  const bracketHeight = Math.max(260, maxMatchesInFirstRound * 108);
 
   return (
-    <div>
-      <h2 className="font-black text-white text-xl uppercase mb-4 flex items-center gap-2">
-        <Trophy className="w-5 h-5 text-volt-400" /> Tournament Bracket
-      </h2>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-black text-white text-xl uppercase flex items-center gap-2">
+          <Trophy className="w-5 h-5 text-volt-400" /> Tournament Bracket
+        </h2>
+        <span className="text-[11px] text-slate-500">Click any match to view lineups & events</span>
+      </div>
 
-      <div className="flex md:hidden border-b border-white/10 mb-4 overflow-x-auto no-scrollbar whitespace-nowrap">
-        {knockoutStages.map((stage) => (
+      {/* Mobile Stage Tabs */}
+      <div className="flex md:hidden border-b border-white/10 overflow-x-auto scrollbar-none whitespace-nowrap">
+        {mobileStages.map((stage) => (
           <button
             key={stage}
             onClick={() => setActiveStage(stage)}
-            className={`flex-1 py-2.5 px-4 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center min-w-[120px] ${
+            className={clsx(
+              'flex-1 py-2.5 px-4 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center min-w-[116px]',
               activeStage === stage
                 ? 'text-volt-400 border-volt-400'
                 : 'text-slate-400 border-transparent hover:text-white'
-            }`}
+            )}
           >
             {STAGE_LABEL[stage] || stage}
           </button>
         ))}
       </div>
 
-      <div className="block md:hidden">
+      <div className="block md:hidden space-y-3">
         {activeStage && (
-          <div className="space-y-3">
-            {(matchesByStage[activeStage] || []).length > 0 ? (
-              (matchesByStage[activeStage] || []).map((match: any) => (
-                <MatchCard key={match._id} match={match} slug={slug} />
+          (matchesByStage[activeStage] || []).length > 0 ? (
+            (matchesByStage[activeStage] || [])
+              .slice()
+              .sort((a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+              .map((match: any) => (
+                <BracketMatchNode key={match._id} match={match} slug={slug} />
               ))
-            ) : (
-              <p className="text-sm text-slate-500 text-center py-4">No matches scheduled</p>
-            )}
-          </div>
+          ) : (
+            <p className="text-sm text-slate-500 text-center py-6">No matches scheduled</p>
+          )
         )}
       </div>
 
+      {/* Desktop Tree Bracket with Connector Lines */}
       <div className="hidden md:block overflow-x-auto pb-4">
-        <div className="flex gap-6 min-w-max">
-          {knockoutStages.map((stage) => (
-            <div key={stage} className="flex flex-col gap-4" style={{ minWidth: 280 }}>
-              <p className="text-xs font-black uppercase tracking-widest text-center text-slate-400 pb-1 border-b border-white/5">
-                {STAGE_LABEL[stage] || stage}
-              </p>
-              <div className="space-y-3">
-                {(matchesByStage[stage] || []).map((match: any) => (
-                  <MatchCard key={match._id} match={match} slug={slug} />
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className="inline-flex items-stretch gap-0 min-w-max py-2 px-1">
+          {mainStages.map((stage, stageIdx) => {
+            const stageMatches = (matchesByStage[stage] || [])
+              .slice()
+              .sort((a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+            const isLast = stageIdx === mainStages.length - 1;
+            const nextCount = !isLast ? (matchesByStage[mainStages[stageIdx + 1]] || []).length : 0;
+            const showConnectors = !isLast && nextCount > 0 && stageMatches.length > 0;
+
+            return (
+              <React.Fragment key={stage}>
+                {/* Round Column */}
+                <div className="flex flex-col w-[240px] shrink-0">
+                  <div className="mb-3 px-2 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] text-center">
+                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-300">
+                      {STAGE_LABEL[stage] || stage}
+                    </p>
+                    <p className="text-[9px] text-slate-500 font-medium mt-0.5">
+                      {stageMatches.length} {stageMatches.length === 1 ? 'match' : 'matches'}
+                    </p>
+                  </div>
+
+                  <div
+                    className="flex-1 flex flex-col justify-around gap-4"
+                    style={{ minHeight: `${bracketHeight}px` }}
+                  >
+                    {stageMatches.map((match: any) => (
+                      <div key={match._id} className="w-full">
+                        <BracketMatchNode
+                          match={match}
+                          slug={slug}
+                          label={stage === 'final' ? 'Grand Final' : undefined}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pixel-Aligned Connector Gutter between Rounds */}
+                {showConnectors && (
+                  <div className="flex flex-col w-8 shrink-0" aria-hidden="true">
+                    {/* Invisible spacer matching exact round header height */}
+                    <div className="mb-3 py-1.5 border border-transparent opacity-0 pointer-events-none select-none">
+                      <p className="text-[11px] font-black uppercase tracking-widest">X</p>
+                      <p className="text-[9px] mt-0.5">X</p>
+                    </div>
+                    <div
+                      className="flex-1 flex flex-col justify-around"
+                      style={{ minHeight: `${bracketHeight}px` }}
+                    >
+                      {Array.from({ length: Math.max(1, nextCount) }).map((_, pairIdx) => (
+                        <div key={pairIdx} className="flex-1 flex items-center">
+                          {stageMatches.length === nextCount * 2 ? (
+                            <>
+                              <div className="w-4 h-1/2 border-r-2 border-y-2 border-white/20 rounded-r-md" />
+                              <div className="w-4 h-[2px] bg-white/20" />
+                            </>
+                          ) : (
+                            <div className="w-full h-[2px] bg-white/20" />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
+
+        {/* Dedicated 3rd Place Playoff Card (kept separate so Final tree stays clean) */}
+        {thirdPlaceMatches.length > 0 && (
+          <div className="mt-6 pt-5 border-t border-white/5">
+            <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-2">
+              <Star className="w-3.5 h-3.5 text-amber-400" />
+              3rd Place Playoff
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-3xl">
+              {thirdPlaceMatches.map((match: any) => (
+                <BracketMatchNode key={match._id} match={match} slug={slug} label="3rd Place Playoff" />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

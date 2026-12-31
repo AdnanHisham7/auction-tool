@@ -186,7 +186,8 @@ const AppRouter: React.FC = () => {
         <Routes>
           {/* ─── Landing page (public, no auth) ─── */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/contact-pricing" element={<ContactPricingPage />} />
+          <Route path="/get-started" element={<ContactPricingPage />} />
+          <Route path="/contact-pricing" element={<Navigate to="/get-started" replace />} />
           <Route path="/tournaments" element={<PublicTournamentsListPage />} />
           <Route path="/tournaments/:slug" element={<PublicTournamentDetailPage />} />
 
