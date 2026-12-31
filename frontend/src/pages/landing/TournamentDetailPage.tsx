@@ -184,7 +184,9 @@ const RegistrationModal: React.FC<{
 
               {tournament.prizePool && tournament.prizePool > 0 ? (
                 <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl p-3.5 flex items-center gap-3">
-                  <span className="text-2xl">🏆</span>
+                  <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center flex-shrink-0">
+                    <Trophy className="w-5 h-5 text-amber-400" />
+                  </div>
                   <div>
                     <p className="text-[10px] text-amber-400/70 uppercase tracking-wider font-bold">Total Prize Pool</p>
                     <p className="text-xl font-black text-amber-400 leading-tight">
@@ -543,7 +545,9 @@ export const PublicTournamentDetailPage: React.FC = () => {
                 )}
                 {tournament.prizePool && tournament.prizePool > 0 ? (
                   <div className="mt-3 bg-amber-400/10 border border-amber-400/20 rounded-xl px-3 py-2.5">
-                    <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold">🏆 Prize Pool</p>
+                    <p className="text-xs text-amber-400/70 uppercase tracking-wider font-bold flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" /> Prize Pool
+                </p>
                     <p className="text-2xl font-black text-amber-400 mt-0.5">
                       {tournament.currency === 'INR' ? '₹' : '$'}{tournament.prizePool.toLocaleString()}
                     </p>

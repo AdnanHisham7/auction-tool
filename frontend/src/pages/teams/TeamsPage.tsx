@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus, Camera, X } from 'lucide-react';
+import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus, Camera, X, AlertTriangle, XCircle, MapPin, User as UserIcon } from 'lucide-react';
 import { teamApi, tournamentApi, statsApi, associationApi, playerApi, managerTeamApi } from '../../services/api';
 import { RootState } from '../../store';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, ColorPicker } from '../../components/ui';
@@ -60,7 +60,7 @@ export const TeamsPage: React.FC = () => {
       {/* Active Tournament Banner */}
       {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
-          <span className="text-amber-400 text-sm">⚠️</span>
+          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
           <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> to view teams.</p>
         </div>
       )}
@@ -70,7 +70,7 @@ export const TeamsPage: React.FC = () => {
           <Skeleton className="h-48" count={6} />
         </div>
       ) : teams.length === 0 ? (
-        <EmptyState icon="🛡️" title="No teams yet" description="Teams are created when managers register for a tournament" />
+        <EmptyState icon={<Shield className="w-10 h-10 text-slate-500" />} title="No teams yet" description="Teams are created when managers register for a tournament" />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {teams.map(team => (
@@ -734,7 +734,7 @@ export const TeamDetailPage: React.FC = () => {
   };
 
   if (loading) return <div className="space-y-4"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
-  if (!team) return <EmptyState icon="❌" title="Team not found" />;
+  if (!team) return <EmptyState icon={<XCircle className="w-10 h-10 text-ember-400" />} title="Team not found" />;
 
   const manager = team.managerId as any;
   const players = team.players as any[];
@@ -774,7 +774,7 @@ export const TeamDetailPage: React.FC = () => {
                 <div>
                   <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">{team.name}</h1>
                   <p className="text-slate-500 mt-0.5">{team.shortName} · {team.groupName || 'No group assigned'}</p>
-                  {team.homeVenue && <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1">📍 {team.homeVenue}</p>}
+                  {team.homeVenue && <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1"><MapPin className="w-3 h-3" /> {team.homeVenue}</p>}
                 </div>
                 {team.isConfirmed && <Badge variant="green">Confirmed</Badge>}
               </div>
@@ -865,7 +865,7 @@ export const TeamDetailPage: React.FC = () => {
 
         {!players || players.length === 0 ? (
           <EmptyState
-            icon="👤"
+            icon={<UserIcon className="w-10 h-10 text-slate-500" />}
             title="No players in squad"
             description={isOwner ? 'Add your first player to build your squad.' : 'Players will appear here once added.'}
             action={isOwner ? <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setShowAddPlayer(true)}>Add Player</Button> : undefined}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { Camera, Bell, Lock, User, Building2, Check } from 'lucide-react';
+import { Camera, Bell, Lock, User, Building2, Check, Zap, Trophy, Shield } from 'lucide-react';
+import { FootballIcon } from '../../components/match/MatchEventIcon';
 import { RootState, AppDispatch } from '../../store';
 import { fetchMeThunk } from '../../store/slices/authSlice';
 import { markAllRead, markRead, setNotifications } from '../../store/slices/notificationSlice';
@@ -267,13 +268,13 @@ export const NotificationsPage: React.FC = () => {
     try { await notificationApi.markAllRead(); } catch {}
   };
 
-  const notifIcon: Record<string, string> = {
-    auction: '⚡',
-    match: '⚽',
-    tournament: '🏆',
-    team: '🛡️',
-    player: '👤',
-    system: '🔔',
+  const notifIcon: Record<string, React.ReactNode> = {
+    auction: <Zap className="w-5 h-5 text-volt-400" />,
+    match: <FootballIcon className="w-5 h-5 text-field-400" />,
+    tournament: <Trophy className="w-5 h-5 text-gold-400" />,
+    team: <Shield className="w-5 h-5 text-ice-400" />,
+    player: <User className="w-5 h-5 text-slate-300" />,
+    system: <Bell className="w-5 h-5 text-slate-300" />,
   };
 
   return (
@@ -308,8 +309,8 @@ export const NotificationsPage: React.FC = () => {
                 n.isRead ? 'bg-pitch-800/40 border-white/5' : 'bg-pitch-700 border-white/10 hover:border-white/20'
               )}
             >
-              <div className={clsx('w-10 h-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0', n.isRead ? 'bg-pitch-700' : 'bg-volt-400/10')}>
-                {notifIcon[n.type] || '🔔'}
+              <div className={clsx('w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0', n.isRead ? 'bg-pitch-700' : 'bg-volt-400/10')}>
+                {notifIcon[n.type] || <Bell className="w-5 h-5 text-slate-400" />}
               </div>
               <div className="flex-1 min-w-0">
                 <p className={clsx('text-sm font-semibold', n.isRead ? 'text-slate-400' : 'text-white')}>{n.title}</p>

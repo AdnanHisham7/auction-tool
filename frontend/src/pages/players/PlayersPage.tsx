@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Plus, Search, Filter, Upload, Download, Edit, Trash2, Eye, Camera, X } from 'lucide-react';
+import { Plus, Search, Filter, Upload, Download, Edit, Trash2, Eye, Camera, X, AlertTriangle, LayoutGrid, List, User as UserIcon, Globe, XCircle } from 'lucide-react';
 import { playerApi, tournamentApi, statsApi } from '../../services/api';
 import { Player, Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -181,7 +181,10 @@ const RegisterPlayerModal: React.FC<{
               {teams.map((t: any) => <option key={t._id} value={t._id}>{t.name}</option>)}
             </select>
             {teams.length === 0 && !teamsLoading && selectedTournamentId && (
-              <p className="text-xs text-ember-400 mt-1">⚠️ No approved teams yet. Approve manager registrations first.</p>
+              <p className="text-xs text-ember-400 mt-1 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                No approved teams yet. Approve manager registrations first.
+              </p>
             )}
           </div>
         )}
@@ -405,7 +408,7 @@ export const PlayersPage: React.FC = () => {
       {/* Active Tournament Banner */}
       {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
-          <span className="text-amber-400 text-sm">⚠️</span>
+          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
           <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
         </div>
       )}
@@ -453,7 +456,7 @@ export const PlayersPage: React.FC = () => {
               onClick={() => setViewMode(v)}
               className={clsx('px-3 py-3 text-xs transition-colors flex-1 sm:flex-none text-center', viewMode === v ? 'bg-volt-400 text-pitch-900 font-bold' : 'text-slate-400 hover:text-white')}
             >
-              {v === 'grid' ? '⊞' : '☰'}
+              {v === 'grid' ? <LayoutGrid className="w-4 h-4" /> : <List className="w-4 h-4" />}
             </button>
           ))}
         </div>
@@ -472,7 +475,7 @@ export const PlayersPage: React.FC = () => {
           ? <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"><Skeleton className="aspect-[2/3]" count={12} /></div>
           : <div className="space-y-2"><Skeleton className="h-16" count={8} /></div>
       ) : players.length === 0 ? (
-        <EmptyState icon="👤" title="No players found" description={activeTournament ? "Try adjusting your filters" : "Set an active tournament to view players"}
+        <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No players found" description={activeTournament ? "Try adjusting your filters" : "Set an active tournament to view players"}
           action={isAdmin && activeTournament ? <Button onClick={() => setShowRegister(true)}>Register Player</Button> : undefined}
         />
       ) : viewMode === 'grid' ? (
@@ -858,7 +861,7 @@ export const PlayerDetailPage: React.FC = () => {
   };
 
   if (loading) return <div className="space-y-4"><Skeleton className="h-64" /><Skeleton className="h-40" /></div>;
-  if (!player) return <EmptyState icon="❌" title="Player not found" />;
+  if (!player) return <EmptyState icon={<XCircle className="w-10 h-10 text-ember-400" />} title="Player not found" />;
 
   const team = player.teamId as any;
   const stats = playerStats?.stats;
@@ -936,7 +939,11 @@ export const PlayerDetailPage: React.FC = () => {
                 <Badge variant={(positionColor[player.position] as any) || 'gray'}>{player.position}</Badge>
                 <Badge variant={player.category === 'icon' ? 'gold' : 'blue'}>{player.category?.toUpperCase()} Category</Badge>
                 <span className="text-xs text-slate-500">#{player.jerseyNumber ?? '—'}</span>
-                {player.nationality && <span className="text-xs text-slate-500">🌍 {player.nationality}</span>}
+                {player.nationality && (
+                  <span className="text-xs text-slate-500 inline-flex items-center gap-1">
+                    <Globe className="w-3 h-3" /> {player.nationality}
+                  </span>
+                )}
               </div>
             </div>
             {isAdmin && (

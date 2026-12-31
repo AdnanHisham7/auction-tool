@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { Trophy, Users, Shield, Activity, Zap } from 'lucide-react';
+import { Trophy, Users, Shield, Activity, Zap, User as UserIcon, ClipboardList } from 'lucide-react';
+import { FootballIcon } from '../../components/match/MatchEventIcon';
 import { RootState, AppDispatch } from '../../store';
 import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 // Imported dashboardApi to fix the undefined api errors
@@ -104,7 +105,7 @@ const AssociationDashboard: React.FC = () => {
               ))}
             </div>
           ) : (
-            <EmptyState icon="🏆" title="No tournaments yet" description="Create your first tournament" />
+            <EmptyState icon={<Trophy className="w-10 h-10 text-volt-400/60" />} title="No tournaments yet" description="Create your first tournament" />
           )}
         </Card>
       )}
@@ -138,7 +139,7 @@ const AssociationDashboard: React.FC = () => {
             </div>
           ) : (
             <EmptyState
-              icon="⚡"
+              icon={<Zap className="w-10 h-10 text-volt-400/60" />}
               title="No auction portals yet"
               description="Create your first standalone auction portal to start adding teams and players."
               action={<Button onClick={() => navigate('/app/auction-portals')}>Open Auction Portals</Button>}
@@ -335,7 +336,7 @@ const ManagerDashboard: React.FC = () => {
         </>
       ) : !hasPortals ? (
         <EmptyState
-          icon="⚽"
+          icon={<FootballIcon className="w-10 h-10 text-slate-500" />}
           title="No teams yet"
           description="Register for a tournament to get started"
           action={<Button onClick={() => navigate('/')}>Browse Tournaments</Button>}
@@ -404,7 +405,7 @@ const PlayerDashboard: React.FC = () => {
           ))}
         </div>
       ) : (
-        <EmptyState icon="👤" title="No registrations" description="Scan a QR code to register for a tournament" />
+        <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No registrations" description="Scan a QR code to register for a tournament" />
       )}
     </div>
   );
@@ -438,7 +439,7 @@ const ScorerDashboard: React.FC = () => {
           <Button variant="ghost" size="sm" onClick={() => navigate('/app/fixtures')}>Open Fixtures →</Button>
         </div>
         {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].length === 0 ? (
-          <EmptyState icon="📋" title="No matches assigned yet" description="Live and scheduled matches for your association will appear here." />
+          <EmptyState icon={<ClipboardList className="w-10 h-10 text-slate-500" />} title="No matches assigned yet" description="Live and scheduled matches for your association will appear here." />
         ) : (
           <div className="divide-y divide-white/5">
             {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].map((m: any) => (

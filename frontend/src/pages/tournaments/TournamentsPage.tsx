@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
-  Bookmark, Trash2, AlertTriangle,
+  Bookmark, Trash2, AlertTriangle, ClipboardList,
 } from 'lucide-react';
 import { tournamentApi, teamApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
@@ -389,7 +389,7 @@ const RegistrationsTab: React.FC<{ tournamentId: string; isAdmin: boolean; onRef
       )}
 
       {registrations.length === 0 ? (
-        <EmptyState icon="📋" title="No registrations yet" description="Teams will appear here once they register" />
+        <EmptyState icon={<ClipboardList className="w-10 h-10 text-slate-500" />} title="No registrations yet" description="Teams will appear here once they register" />
       ) : (
         <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
@@ -534,7 +534,7 @@ export const TournamentsPage: React.FC = () => {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"><Skeleton className="h-56" count={6} /></div>
       ) : tournaments.length === 0 ? (
-        <EmptyState icon="🏆" title="No tournaments found"
+        <EmptyState icon={<Trophy className="w-10 h-10 text-volt-400/60" />} title="No tournaments found"
           description="Try adjusting your filters or create a new tournament"
           action={(user?.role === 'association') ? <Button onClick={() => setShowCreate(true)}>Create Tournament</Button> : undefined}
         />
@@ -686,7 +686,7 @@ export const TournamentDetailPage: React.FC = () => {
     try {
       await tournamentStartApi.start(id);
       setTournament({ ...tournament, status: 'ongoing' as any });
-      toast.success('Tournament started! 🏆');
+      toast.success('Tournament started!');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Cannot start tournament — check prerequisites');
     }
@@ -713,7 +713,7 @@ export const TournamentDetailPage: React.FC = () => {
   };
 
   if (loading) return <div className="space-y-4 px-4 sm:px-0"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
-  if (!tournament) return <EmptyState icon="❌" title="Tournament not found" />;
+  if (!tournament) return <EmptyState icon={<XCircle className="w-10 h-10 text-ember-400" />} title="Tournament not found" />;
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
@@ -821,7 +821,7 @@ export const TournamentDetailPage: React.FC = () => {
                   >
                     Generate Fixtures
                   </Button>
-                  <Button size="sm" variant="primary" className="w-full sm:w-auto" onClick={handleStartTournament}>🏆 Start Tournament</Button>
+                  <Button size="sm" variant="primary" className="w-full sm:w-auto" icon={<Trophy className="w-4 h-4" />} onClick={handleStartTournament}>Start Tournament</Button>
                 </>
               )}
               {tournament.status === 'ongoing' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('completed')}>Complete</Button>}
@@ -1254,7 +1254,7 @@ export const TournamentEditPage: React.FC = () => {
   };
 
   if (loading) return <div className="space-y-4"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
-  if (!tournament) return <EmptyState icon="❌" title="Tournament not found" />;
+  if (!tournament) return <EmptyState icon={<XCircle className="w-10 h-10 text-ember-400" />} title="Tournament not found" />;
 
   const field = (k: string) => ({
     value: form[k] ?? '',

@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown } from 'lucide-react';
+import { Calendar, MapPin, Clock, Plus, Search, X, ChevronDown, CheckCircle2, AlertTriangle, Lightbulb, Edit3, Trash2, Minus, CalendarDays, Swords, Grid3X3, CircleDot, HelpCircle, CornerDownRight } from 'lucide-react';
+import { MatchEventIcon, FootballIcon, MATCH_EVENT_META } from '../../components/match/MatchEventIcon';
 import { fixtureApi, tournamentApi, playerApi, teamApi } from '../../services/api';
 import { Match, Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -224,13 +225,13 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
           {(isCompleted || isLive) && match.events?.length > 0 && (
             <div className="mt-3 pt-3 border-t border-white/5 flex flex-wrap gap-1.5">
               {match.events.filter((e: any) => e.type === 'goal' || e.type === 'penalty_goal').slice(0, 5).map((e: any, i: number) => (
-                <span key={i} className="text-[10px] text-slate-400 bg-pitch-800 px-2 py-0.5 rounded-full">
-                  ⚽ {e.playerName} {e.minute}'
+                <span key={i} className="inline-flex items-center gap-1 text-[10px] text-slate-400 bg-pitch-800 px-2 py-0.5 rounded-full">
+                  <MatchEventIcon type={e.type} className="w-3 h-3" /> {e.playerName} {e.minute}'
                 </span>
               ))}
               {match.events.filter((e: any) => e.type === 'yellow_card').slice(0, 3).map((e: any, i: number) => (
-                <span key={i} className="text-[10px] text-volt-400 bg-pitch-800 px-2 py-0.5 rounded-full">
-                  🟨 {e.playerName} {e.minute}'
+                <span key={i} className="inline-flex items-center gap-1 text-[10px] text-volt-400 bg-pitch-800 px-2 py-0.5 rounded-full">
+                  <MatchEventIcon type="yellow_card" className="w-2.5 h-3" /> {e.playerName} {e.minute}'
                 </span>
               ))}
             </div>
@@ -297,17 +298,22 @@ const MatchCard: React.FC<{ match: Match; isAdmin?: boolean; onUpdate?: () => vo
   );
 };
 
-// ─── Live Event Modal ─────────────────────────────────────────────────────────
-// Add/edit/delete individual events while match is live.
+// ─── Live Event Modal (Fast One-Tap Live Scoring) ────────────────────────────
+const EVENT_TYPES_ORDERED = [
+  'goal',
+  'penalty_goal',
+  'own_goal',
+  'yellow_card',
+  'red_card',
+  'yellow_red_card',
+  'substitution',
+  'penalty_missed',
+] as const;
 
-const EVENT_ICONS: Record<string, string> = {
-  goal: '⚽', penalty_goal: '🎯', own_goal: '🙈',
-  yellow_card: '🟨', red_card: '🟥', yellow_red_card: '🟨🟥',
-  substitution: '🔄', penalty_missed: '❌',
-};
+const QUICK_MINUTES = [15, 30, 45, 60, 75, 90];
 
-const EMPTY_EVENT = (): EventEntry => ({
-  type: 'goal', minute: 1, teamId: '', playerId: '', playerName: '',
+const EMPTY_EVENT = (lastMinute = 1): EventEntry => ({
+  type: 'goal', minute: lastMinute, teamId: '', playerId: '', playerName: '',
 });
 
 const LiveEventModal: React.FC<{
@@ -321,14 +327,23 @@ const LiveEventModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Form state for new/edit event
-  const [editingEventId, setEditingEventId] = useState<string | null>(null); // null = adding new
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [form, setForm] = useState<EventEntry>(EMPTY_EVENT());
 
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
   const homeId = home?._id || '';
   const awayId = away?._id || '';
+
+  const events: any[] = match.events || [];
+  const lastLoggedMinute = events.length > 0
+    ? Math.max(...events.map((e) => Number(e.minute) || 1))
+    : 1;
+
+  // Live derived score for instant scoreboard feedback
+  const scoreFor = (tid: string) =>
+    events.filter((e: any) => (e.type === 'goal' || e.type === 'penalty_goal') && (e.teamId?._id || e.teamId) === tid).length +
+    events.filter((e: any) => e.type === 'own_goal' && (e.teamId?._id || e.teamId) !== tid).length;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -338,7 +353,8 @@ const LiveEventModal: React.FC<{
       .catch(() => setMatchPlayers(null))
       .finally(() => setPlayersLoading(false));
     setEditingEventId(null);
-    setForm({ ...EMPTY_EVENT(), teamId: homeId });
+    setForm({ ...EMPTY_EVENT(lastLoggedMinute), teamId: homeId });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, match._id]);
 
   const getTeamPlayers = (teamId: string): PlayerOption[] => {
@@ -364,7 +380,7 @@ const LiveEventModal: React.FC<{
 
   const cancelEdit = () => {
     setEditingEventId(null);
-    setForm({ ...EMPTY_EVENT(), teamId: homeId });
+    setForm({ ...EMPTY_EVENT(lastLoggedMinute), teamId: form.teamId || homeId });
   };
 
   const handleSave = async () => {
@@ -375,13 +391,13 @@ const LiveEventModal: React.FC<{
     try {
       if (editingEventId) {
         await fixtureApi.editEvent(match._id, editingEventId, form);
-        toast.success('Event updated');
+        toast.success('Event updated & broadcast live');
       } else {
         await fixtureApi.addEvent(match._id, form);
-        toast.success('Event added');
+        toast.success(`${MATCH_EVENT_META[form.type]?.label || 'Event'} logged & broadcast live`);
       }
       setEditingEventId(null);
-      setForm({ ...EMPTY_EVENT(), teamId: homeId });
+      setForm({ ...EMPTY_EVENT(form.minute), teamId: form.teamId || homeId });
       onSaved();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed');
@@ -406,152 +422,275 @@ const LiveEventModal: React.FC<{
   const teamPlayers = getTeamPlayers(form.teamId);
   const needsAssist = form.type === 'goal' || form.type === 'penalty_goal';
   const needsOff = form.type === 'substitution';
-
-  const events: any[] = (match.events || []);
+  const activeMeta = MATCH_EVENT_META[form.type] || MATCH_EVENT_META.goal;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose}
-      title={`Live Events — ${home?.shortName} vs ${away?.shortName}`} size="xl">
-      <div className="space-y-5">
+      title={`Live Match Console — ${home?.shortName} vs ${away?.shortName}`} size="xl">
+      <div className="space-y-4">
+        {/* Live Scoreboard Strip */}
+        <div className="flex items-center justify-between bg-pitch-900 border border-white/10 rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: home?.primaryColor || '#3b82f6' }} />
+            <span className="text-sm font-bold text-white truncate">{home?.name}</span>
+          </div>
+          <div className="flex items-center gap-3 px-4">
+            <span className="font-display font-bold text-2xl text-volt-400 tabular-nums">{scoreFor(homeId)}</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-red-400 bg-red-500/15 border border-red-500/30 px-2 py-0.5 rounded-full animate-pulse">LIVE</span>
+            <span className="font-display font-bold text-2xl text-volt-400 tabular-nums">{scoreFor(awayId)}</span>
+          </div>
+          <div className="flex items-center justify-end gap-2.5 flex-1 min-w-0">
+            <span className="text-sm font-bold text-white truncate text-right">{away?.name}</span>
+            <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: away?.primaryColor || '#ef4444' }} />
+          </div>
+        </div>
 
-        {/* Existing events list */}
-        {events.length > 0 && (
-          <div>
-            <p className="section-title mb-2">Match Events</p>
-            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-              {[...events].sort((a, b) => a.minute - b.minute).map((ev: any) => (
-                <div key={ev._id}
-                  className={clsx(
-                    'flex items-center gap-2 px-3 py-2 rounded-xl border text-sm transition-all',
-                    editingEventId === ev._id
-                      ? 'border-volt-400/40 bg-volt-400/5'
-                      : 'border-white/5 bg-pitch-800'
-                  )}>
-                  <span className="text-base">{EVENT_ICONS[ev.type] || '•'}</span>
-                  <span className="text-slate-400 font-mono text-xs w-8 shrink-0">{ev.minute}'</span>
-                  <span className="text-white flex-1">{ev.playerName}</span>
-                  {ev.secondaryPlayerName && (
-                    <span className="text-xs text-slate-500">↪ {ev.secondaryPlayerName}</span>
-                  )}
-                  <div className="flex gap-1 shrink-0">
-                    <button
-                      type="button"
-                      className="text-[10px] text-volt-400 hover:text-volt-300 px-1.5 py-0.5 rounded transition-colors"
-                      onClick={() => editingEventId === ev._id ? cancelEdit() : startEdit(ev)}
-                    >
-                      {editingEventId === ev._id ? 'Cancel' : 'Edit'}
-                    </button>
-                    <button
-                      type="button"
-                      className="text-[10px] text-ember-400 hover:text-ember-300 px-1.5 py-0.5 rounded transition-colors"
-                      disabled={deletingId === ev._id}
-                      onClick={() => handleDelete(ev._id)}
-                    >
-                      {deletingId === ev._id ? '…' : 'Del'}
-                    </button>
-                  </div>
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          {/* LEFT: Fast Event Entry */}
+          <div className="lg:col-span-3 bg-pitch-800 border border-white/10 rounded-2xl p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                {editingEventId ? <Edit3 className="w-3.5 h-3.5 text-volt-400" /> : <Plus className="w-3.5 h-3.5 text-volt-400" />}
+                {editingEventId ? 'Edit Event' : 'Quick Log Event'}
+              </p>
+              {editingEventId && (
+                <button type="button" onClick={cancelEdit} className="text-xs text-slate-400 hover:text-white">
+                  Cancel edit
+                </button>
+              )}
+            </div>
+
+            {/* Step 1: Event Type Tile Grid */}
+            <div className="grid grid-cols-4 gap-2">
+              {EVENT_TYPES_ORDERED.map((typeKey) => {
+                const meta = MATCH_EVENT_META[typeKey];
+                const isSelected = form.type === typeKey;
+                return (
+                  <button
+                    key={typeKey}
+                    type="button"
+                    onClick={() => updateForm({ type: typeKey, secondaryPlayerId: undefined, secondaryPlayerName: undefined })}
+                    className={clsx(
+                      'flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-xl border text-[11px] font-semibold transition-all active:scale-95',
+                      isSelected
+                        ? `${meta.bg} ${meta.border} ${meta.accent} ring-1 ring-current`
+                        : 'bg-pitch-900/60 border-white/5 text-slate-400 hover:border-white/20 hover:text-white'
+                    )}
+                  >
+                    <MatchEventIcon type={typeKey} className="w-5 h-5" />
+                    <span className="leading-tight text-center">{meta.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Step 2: Team Switcher */}
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: homeId, team: home, label: 'HOME' },
+                { id: awayId, team: away, label: 'AWAY' },
+              ].map(({ id: tid, team, label }) => {
+                const active = form.teamId === tid;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    onClick={() => updateForm({ teamId: tid, playerId: '', playerName: '', secondaryPlayerId: undefined, secondaryPlayerName: undefined })}
+                    className={clsx(
+                      'flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all text-left',
+                      active
+                        ? 'border-volt-400/60 bg-volt-400/10 text-white'
+                        : 'border-white/10 bg-pitch-900/50 text-slate-400 hover:border-white/25'
+                    )}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-md flex-shrink-0" style={{ backgroundColor: team?.primaryColor || '#64748b' }} />
+                    <div className="min-w-0">
+                      <p className="text-[9px] uppercase tracking-wider opacity-60 font-bold">{label}</p>
+                      <p className="text-xs font-bold truncate">{team?.name || team?.shortName}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Step 3: Minute Controls */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateForm({ minute: Math.max(1, (form.minute || 1) - 1) })}
+                  className="w-10 h-10 rounded-xl bg-pitch-900 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/25 transition-colors"
+                  aria-label="Decrease minute"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <div className="flex-1 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    className="input text-center font-mono font-bold text-lg text-volt-400 h-10"
+                    placeholder="Min"
+                    value={form.minute}
+                    onChange={e => updateForm({ minute: Math.max(1, Number(e.target.value)) })}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={15}
+                    className="input text-center font-mono text-sm w-20 h-10"
+                    placeholder="+min"
+                    value={form.extraMinute ?? ''}
+                    onChange={e => updateForm({ extraMinute: e.target.value ? Number(e.target.value) : undefined })}
+                  />
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Add / Edit form */}
-        <div className="bg-pitch-800 border border-white/5 rounded-xl p-4 space-y-3">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            {editingEventId ? '✏️ Edit Event' : '➕ New Event'}
-          </p>
-
-          {playersLoading && (
-            <p className="text-xs text-slate-500 text-center py-1">Loading rosters…</p>
-          )}
-
-          <div className="grid grid-cols-3 gap-2">
-            <select className="input text-xs" value={form.type}
-              onChange={e => updateForm({ type: e.target.value, playerId: '', playerName: '', secondaryPlayerId: undefined, secondaryPlayerName: undefined })}>
-              <option value="goal">⚽ Goal</option>
-              <option value="penalty_goal">🎯 Penalty Goal</option>
-              <option value="own_goal">🙈 Own Goal</option>
-              <option value="yellow_card">🟨 Yellow Card</option>
-              <option value="red_card">🟥 Red Card</option>
-              <option value="yellow_red_card">🟨🟥 2nd Yellow</option>
-              <option value="substitution">🔄 Substitution</option>
-              <option value="penalty_missed">❌ Penalty Missed</option>
-            </select>
-
-            <div className="flex gap-1">
-              <input type="number" min={1} max={120} className="input text-xs w-full" placeholder="Min"
-                value={form.minute}
-                onChange={e => updateForm({ minute: Number(e.target.value) })} />
-              <input type="number" min={1} max={15} className="input text-xs w-full" placeholder="+'"
-                value={form.extraMinute ?? ''}
-                onChange={e => updateForm({ extraMinute: e.target.value ? Number(e.target.value) : undefined })} />
+                <button
+                  type="button"
+                  onClick={() => updateForm({ minute: Math.min(120, (form.minute || 1) + 1) })}
+                  className="w-10 h-10 rounded-xl bg-pitch-900 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/25 transition-colors"
+                  aria-label="Increase minute"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex gap-1.5 flex-wrap">
+                {QUICK_MINUTES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => updateForm({ minute: m })}
+                    className={clsx(
+                      'flex-1 min-w-[44px] py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors',
+                      form.minute === m
+                        ? 'bg-volt-400/20 border-volt-400/50 text-volt-400'
+                        : 'bg-pitch-900/50 border-white/5 text-slate-400 hover:text-white'
+                    )}
+                  >
+                    {m}'
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <select className="input text-xs" value={form.teamId}
-              onChange={e => updateForm({ teamId: e.target.value, playerId: '', playerName: '' })}>
-              <option value={homeId}>{home?.shortName}</option>
-              <option value={awayId}>{away?.shortName}</option>
-            </select>
+            {/* Step 4: Player Pickers */}
+            {playersLoading && (
+              <p className="text-xs text-slate-500 text-center py-1">Loading rosters…</p>
+            )}
+
+            {matchPlayers ? (
+              <PlayerPicker
+                label={needsOff ? 'Player Off' : 'Player'}
+                players={teamPlayers}
+                value={form.playerId}
+                onChange={(id, name) => updateForm({ playerId: id, playerName: name })}
+              />
+            ) : (
+              <input className="input text-sm w-full" placeholder="Player name"
+                value={form.playerName}
+                onChange={e => updateForm({ playerName: e.target.value, playerId: '' })} />
+            )}
+
+            {needsAssist && (
+              matchPlayers ? (
+                <PlayerPicker
+                  label="Assist (optional)"
+                  players={teamPlayers.filter((p) => p._id !== form.playerId)}
+                  value={form.secondaryPlayerId ?? ''}
+                  onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
+                  placeholder="No assist…"
+                />
+              ) : (
+                <input className="input text-sm w-full" placeholder="Assist (optional)"
+                  value={form.secondaryPlayerName ?? ''}
+                  onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
+              )
+            )}
+
+            {needsOff && (
+              matchPlayers ? (
+                <PlayerPicker
+                  label="Player On"
+                  players={teamPlayers.filter((p) => p._id !== form.playerId)}
+                  value={form.secondaryPlayerId ?? ''}
+                  onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
+                  placeholder="Select player coming on…"
+                />
+              ) : (
+                <input className="input text-sm w-full" placeholder="Player coming on"
+                  value={form.secondaryPlayerName ?? ''}
+                  onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
+              )
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <Button size="md" isLoading={saving} onClick={handleSave} className="flex-1" icon={<MatchEventIcon type={form.type} className="w-4 h-4" />}>
+                {editingEventId ? 'Save Changes' : `Log ${activeMeta.label}`}
+              </Button>
+            </div>
           </div>
 
-          {matchPlayers ? (
-            <PlayerPicker
-              label={form.type === 'substitution' ? 'Player Off' : 'Player'}
-              players={teamPlayers}
-              value={form.playerId}
-              onChange={(id, name) => updateForm({ playerId: id, playerName: name })}
-            />
-          ) : (
-            <input className="input text-xs w-full" placeholder="Player name"
-              value={form.playerName}
-              onChange={e => updateForm({ playerName: e.target.value, playerId: '' })} />
-          )}
-
-          {needsAssist && (
-            matchPlayers ? (
-              <PlayerPicker
-                label="Assist (optional)"
-                players={teamPlayers}
-                value={form.secondaryPlayerId ?? ''}
-                onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
-                placeholder="No assist…"
-              />
+          {/* RIGHT: Live Timeline */}
+          <div className="lg:col-span-2 bg-pitch-900/50 border border-white/5 rounded-2xl p-4 flex flex-col">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Timeline ({events.length})</p>
+              <span className="text-[10px] text-field-400 font-semibold">Broadcasts instantly</span>
+            </div>
+            {events.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center py-8 text-slate-600 text-xs text-center gap-2">
+                <FootballIcon className="w-8 h-8 opacity-30" />
+                <p>No events logged yet</p>
+              </div>
             ) : (
-              <input className="input text-xs w-full" placeholder="Assist (optional)"
-                value={form.secondaryPlayerName ?? ''}
-                onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
-            )
-          )}
-
-          {needsOff && (
-            matchPlayers ? (
-              <PlayerPicker
-                label="Player On"
-                players={teamPlayers}
-                value={form.secondaryPlayerId ?? ''}
-                onChange={(id, name) => updateForm({ secondaryPlayerId: id, secondaryPlayerName: name })}
-                placeholder="Select player coming on…"
-              />
-            ) : (
-              <input className="input text-xs w-full" placeholder="Player coming on"
-                value={form.secondaryPlayerName ?? ''}
-                onChange={e => updateForm({ secondaryPlayerName: e.target.value })} />
-            )
-          )}
-
-          <div className="flex gap-2">
-            <Button size="sm" isLoading={saving} onClick={handleSave} className="flex-1">
-              {editingEventId ? 'Save Changes' : 'Add Event'}
-            </Button>
-            {editingEventId && (
-              <Button size="sm" variant="secondary" onClick={cancelEdit}>Cancel</Button>
+              <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
+                {[...events].sort((a, b) => (b.minute || 0) - (a.minute || 0)).map((ev: any) => (
+                  <div key={ev._id}
+                    className={clsx(
+                      'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs transition-all',
+                      editingEventId === ev._id
+                        ? 'border-volt-400/50 bg-volt-400/10'
+                        : 'border-white/5 bg-pitch-800'
+                    )}>
+                    <MatchEventIcon type={ev.type} className="w-4 h-4 flex-shrink-0" />
+                    <span className="text-slate-400 font-mono font-bold w-8 shrink-0">
+                      {ev.minute}'{ev.extraMinute ? `+${ev.extraMinute}` : ''}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white font-semibold truncate">{ev.playerName}</p>
+                      {ev.secondaryPlayerName && (
+                        <p className="text-[10px] text-slate-500 flex items-center gap-1 truncate">
+                          <CornerDownRight className="w-3 h-3 flex-shrink-0" />
+                          {ev.secondaryPlayerName}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      <button
+                        type="button"
+                        className="p-1 text-slate-400 hover:text-volt-400 rounded transition-colors"
+                        onClick={() => editingEventId === ev._id ? cancelEdit() : startEdit(ev)}
+                        title="Edit event"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className="p-1 text-slate-400 hover:text-ember-400 rounded transition-colors"
+                        disabled={deletingId === ev._id}
+                        onClick={() => handleDelete(ev._id)}
+                        title="Delete event"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
 
         <div className="flex justify-end">
-          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button variant="secondary" onClick={onClose}>Done</Button>
         </div>
       </div>
     </Modal>
@@ -644,7 +783,7 @@ const CompleteMatchModal: React.FC<{
         {/* Score hint from events */}
         {(suggestedHome > 0 || suggestedAway > 0) && (
           <div className="bg-volt-400/5 border border-volt-400/20 rounded-xl px-4 py-2 text-xs text-volt-400">
-            💡 Based on logged events: {home?.shortName} {suggestedHome} – {suggestedAway} {away?.shortName}
+            <Lightbulb className="w-3.5 h-3.5 flex-shrink-0 inline mr-1" /> Based on logged events: {home?.shortName} {suggestedHome} – {suggestedAway} {away?.shortName}
           </div>
         )}
 
@@ -883,8 +1022,9 @@ const EnterResultModal: React.FC<{
           )}
 
           {!matchPlayers && !playersLoading && (
-            <div className="text-xs text-amber-400 bg-amber-400/10 border border-amber-400/20 rounded-lg px-3 py-2 mb-3">
-              ⚠ Could not load team rosters. Player names must be typed manually.
+            <div className="text-xs text-amber-400 bg-amber-400/10 border border-amber-400/20 rounded-lg px-3 py-2 mb-3 flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+              <span>Could not load team rosters. Player names must be typed manually.</span>
             </div>
           )}
 
@@ -897,14 +1037,14 @@ const EnterResultModal: React.FC<{
                   <div className="grid grid-cols-3 gap-2">
                     <select className="input text-xs" value={event.type}
                       onChange={e => updateEvent(i, { type: e.target.value, playerId: '', playerName: '', secondaryPlayerId: undefined, secondaryPlayerName: undefined })}>
-                      <option value="goal">⚽ Goal</option>
-                      <option value="penalty_goal">🎯 Penalty Goal</option>
-                      <option value="own_goal">🙈 Own Goal</option>
-                      <option value="yellow_card">🟨 Yellow Card</option>
-                      <option value="red_card">🟥 Red Card</option>
-                      <option value="yellow_red_card">🟨🟥 2nd Yellow</option>
-                      <option value="substitution">🔄 Substitution</option>
-                      <option value="penalty_missed">❌ Penalty Missed</option>
+                      <option value="goal">Goal</option>
+                      <option value="penalty_goal">Penalty Goal</option>
+                      <option value="own_goal">Own Goal</option>
+                      <option value="yellow_card">Yellow Card</option>
+                      <option value="red_card">Red Card</option>
+                      <option value="yellow_red_card">2nd Yellow (Red)</option>
+                      <option value="substitution">Substitution</option>
+                      <option value="penalty_missed">Penalty Missed</option>
                     </select>
                     <div className="flex gap-1">
                       <input type="number" min={1} max={120} className="input text-xs w-full" placeholder="Min" value={event.minute}
@@ -1137,7 +1277,7 @@ export const FixturesPage: React.FC = () => {
       <Card className="p-3 flex flex-col gap-3">
         {!activeTournament && (
           <div className="w-full bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
-            <span className="text-amber-400 text-sm">⚠️</span>
+            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
             <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> to manage fixtures.</p>
           </div>
         )}
@@ -1187,7 +1327,7 @@ export const FixturesPage: React.FC = () => {
         <div className="space-y-3"><Skeleton className="h-32" count={5} /></div>
       ) : matches.length === 0 ? (
         <EmptyState
-          icon="📅"
+          icon={<CalendarDays className="w-10 h-10 text-slate-500" />}
           title="No fixtures found"
           description={selectedTournament ? 'No matches for selected filters' : 'Set an active tournament to manage fixtures'}
           action={isAdmin && selectedTournament ? <Button onClick={() => setShowGenModal(true)}>Generate Fixtures</Button> : undefined}
@@ -1404,11 +1544,11 @@ const GenerateFixturesModal: React.FC<{
     }
   };
 
-  const modes: { key: GenMode; label: string; icon: string }[] = [
-    { key: 'group-stage', label: 'Group Stage', icon: '⊞' },
-    { key: 'league', label: 'League', icon: '◉' },
-    { key: 'knockout', label: 'Knockout', icon: '⚔' },
-    { key: 'tbd', label: 'TBD Bracket', icon: '?' },
+  const modes: { key: GenMode; label: string; icon: React.ReactNode }[] = [
+    { key: 'group-stage', label: 'Group Stage', icon: <Grid3X3 className="w-4 h-4" /> },
+    { key: 'league', label: 'League', icon: <CircleDot className="w-4 h-4" /> },
+    { key: 'knockout', label: 'Knockout', icon: <Swords className="w-4 h-4" /> },
+    { key: 'tbd', label: 'TBD Bracket', icon: <HelpCircle className="w-4 h-4" /> },
   ];
 
   return (
@@ -1451,7 +1591,7 @@ const GenerateFixturesModal: React.FC<{
               onChange={(e: any) => setKnockoutStage(e.target.value)}
             />
             <div>
-              <p className="label mb-2">Select & Order Teams (pair order: 1↔2, 3↔4…)</p>
+              <p className="label mb-2">Select & Order Teams (pair order: 1-2, 3-4…)</p>
               {teamsLoading ? (
                 <div className="h-8 animate-pulse bg-pitch-700 rounded-lg" />
               ) : (
@@ -1728,7 +1868,7 @@ export const PublicRegistrationPage: React.FC = () => {
 
         {submitted ? (
           <Card className="p-8 text-center">
-            <div className="w-16 h-16 bg-field-400/10 rounded-full flex items-center justify-center mx-auto mb-4"><span className="text-3xl">✅</span></div>
+            <div className="w-16 h-16 bg-field-400/10 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 className="w-8 h-8 text-field-400" /></div>
             <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Registered!</h2>
             <p className="text-slate-400 mb-4">Your registration number:</p>
             <div className="bg-pitch-800 border border-white/10 rounded-xl px-6 py-4 font-mono text-lg text-volt-400 font-bold mb-4">{regNumber}</div>

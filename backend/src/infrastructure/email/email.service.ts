@@ -44,7 +44,7 @@ const baseTemplate = (content: string) => `
 <body>
   <div class="container">
     <div class="header">
-      <h1>⚽ NOXSPHERE</h1>
+      <h1>NOXSPHERE</h1>
     </div>
     <div class="body">
       ${content}
@@ -67,7 +67,7 @@ export class EmailService {
       to: email,
       subject: 'Verify Your Noxphere Account',
       html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${escapeHtml(firstName)}! 👋</h2>
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${escapeHtml(firstName)}!</h2>
         <p>You're almost ready to start managing tournaments and auctions on Noxphere. Please verify your email address to activate your account.</p>
         <a href="${verifyUrl}" class="btn">VERIFY EMAIL ADDRESS</a>
         <hr class="divider">
@@ -130,7 +130,7 @@ export class EmailService {
       to: email,
       subject: `Auction Invitation: ${escapeHtml(auctionName)}`,
       html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">You're Invited to an Auction! 🏆</h2>
+        <h2 style="color: #f1f5f9; margin-top: 0;">You're Invited to an Auction!</h2>
         <p>Hi ${escapeHtml(firstName)}, you've been invited to participate in the <strong style="color: #00ff88;">${escapeHtml(auctionName)}</strong> player auction.</p>
         <p><strong>Start Time:</strong> ${escapeHtml(startTime.toLocaleString())}</p>
         <p><strong>Room Code:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; font-size: 18px; color: #00ff88;">${escapeHtml(roomCode)}</span></p>
@@ -154,7 +154,7 @@ export class EmailService {
       to: email,
       subject: `Registration Confirmed: ${escapeHtml(tournamentName)}`,
       html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">Registration Confirmed! ✅</h2>
+        <h2 style="color: #f1f5f9; margin-top: 0;">Registration Confirmed!</h2>
         <p>Hi ${escapeHtml(firstName)}, your registration for <strong style="color: #00ff88;">${escapeHtml(tournamentName)}</strong> has been received.</p>
         <p><strong>Registration Number:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; color: #00ff88;">${escapeHtml(registrationNumber)}</span></p>
         <p>Keep this number safe — you'll need it for check-ins and auction identification.</p>
@@ -193,7 +193,7 @@ export class EmailService {
       bcc: emails,
       subject,
       html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">Match Result 📊</h2>
+        <h2 style="color: #f1f5f9; margin-top: 0;">Match Result</h2>
         <p><strong style="color: #94a3b8;">${escapeHtml(matchInfo.tournamentName)}</strong></p>
         <div style="background: #1f2937; border-radius: 12px; padding: 30px; text-align: center; margin: 20px 0;">
           <div style="display: flex; justify-content: space-between; align-items: center;">

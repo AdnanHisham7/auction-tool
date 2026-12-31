@@ -49,7 +49,9 @@ const AuctionPlayerCard: React.FC<{ player: Player; isActive?: boolean; isSecond
       isActive ? 'border-volt-400/60 shadow-2xl shadow-volt-400/20 auction-live' : 'border-white/10')}>
       {isSecondRound && (
         <div className="absolute top-0 left-0 right-0 z-30 bg-amber-500/90 py-1 text-center">
-          <span className="text-[10px] font-black text-black uppercase tracking-wider">🔄 Second Round</span>
+          <span className="inline-flex items-center justify-center gap-1 text-[10px] font-black text-black uppercase tracking-wider">
+            <RefreshCw className="w-3 h-3" /> Second Round
+          </span>
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-br from-pitch-600 to-pitch-900" />

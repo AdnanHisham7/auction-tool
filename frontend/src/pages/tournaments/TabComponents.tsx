@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { playerApi, teamApi, fixtureApi } from '../../services/api';
 import { Badge, Card, Skeleton, EmptyState, Button } from '../../components/ui';
 import { format } from 'date-fns';
-import { Shield, Calendar } from 'lucide-react';
+import { Shield, Calendar, User as UserIcon, BarChart3, Zap } from 'lucide-react';
 import { clsx } from 'clsx';
 
 const statusColor: Record<string, any> = {
@@ -30,7 +30,7 @@ export const PlayersTab: React.FC<{ tournamentId: string }> = ({ tournamentId })
   }, [tournamentId]);
 
   if (loading) return <Skeleton className="h-40" />;
-  if (!players.length) return <EmptyState icon="👤" title="No players registered" />;
+  if (!players.length) return <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No players registered" />;
 
   return (
     <Card className="overflow-hidden">
@@ -98,7 +98,7 @@ export const TeamsTab: React.FC<{ tournamentId: string; isAdmin?: boolean }> = (
   };
 
   if (loading) return <Skeleton className="h-40" />;
-  if (!teams.length) return <EmptyState icon="🛡️" title="No teams registered" />;
+  if (!teams.length) return <EmptyState icon={<Shield className="w-10 h-10 text-slate-500" />} title="No teams registered" />;
 
   const unconfirmedCount = teams.filter((t: any) => !t.isConfirmed).length;
 
@@ -161,7 +161,7 @@ export const FixturesTab: React.FC<{ tournamentId: string; isAdmin: boolean }> =
   if (loading) return <Skeleton className="h-40" />;
   if (!matches.length) return (
     <EmptyState
-      icon="📅"
+      icon={<Calendar className="w-10 h-10 text-slate-500" />}
       title="No fixtures generated"
       description={isAdmin ? 'Use the Fixtures page to generate the schedule for this tournament' : 'Fixtures will appear here when generated'}
       action={isAdmin ? (
@@ -211,7 +211,7 @@ export const StandingsTab: React.FC<{ tournamentId: string }> = ({ tournamentId 
   }, [tournamentId]);
 
   if (loading) return <Skeleton className="h-40" />;
-  if (!standings.length) return <EmptyState icon="📊" title="No standings yet" />;
+  if (!standings.length) return <EmptyState icon={<BarChart3 className="w-10 h-10 text-slate-500" />} title="No standings yet" />;
 
   // 1. Check if the tournament uses a group configuration based on the records
   const hasGroups = standings.some((s: any) => s.groupId);
@@ -361,7 +361,9 @@ export const AuctionTab: React.FC<{ auctionId: string; isAdmin: boolean }> = ({ 
             </Button>
           ) : (
             <Button className="flex-1" onClick={() => navigate(`/app/auctions/${auctionId}`)}>
-              {auction.status === 'active' ? '⚡ Join Live Auction Room' : auction.status === 'paused' ? 'Rejoin Auction Room' : 'Open Auction Room'}
+              {auction.status === 'active' ? (
+                <span className="inline-flex items-center gap-1.5"><Zap className="w-4 h-4" /> Join Live Auction Room</span>
+              ) : auction.status === 'paused' ? 'Rejoin Auction Room' : 'Open Auction Room'}
             </Button>
           )}
         </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Zap } from 'lucide-react';
+import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Zap, Trophy, Clock } from 'lucide-react';
 import { auctionPortalApi } from '../../services/api';
 import { AppDispatch } from '../../store';
 import { fetchMeThunk } from '../../store/slices/authSlice';
@@ -188,7 +188,9 @@ const ConvertToTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void;
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Convert to Tournament Portal">
       <div className="bg-volt-400/10 border border-volt-400/20 rounded-xl p-4 mb-4">
-        <p className="text-sm font-bold text-volt-400 mb-1">🏆 Upgrade to Tournament Portal</p>
+        <p className="text-sm font-bold text-volt-400 mb-1 flex items-center gap-1.5">
+          <Trophy className="w-4 h-4" /> Upgrade to Tournament Portal
+        </p>
         <p className="text-xs text-slate-400">All auction results (managers with their acquired players) will be transferred automatically into a new tournament. You'll gain full fixture, match, and stats management.</p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -298,7 +300,9 @@ export const AuctionPortalDetailPage: React.FC = () => {
             <Button variant="primary" size="sm" onClick={() => navigate(`/app/auctions/${id}`)}><Zap className="w-4 h-4 mr-1.5" />Enter Live Room</Button>
           )}
           {isCompleted && !portal.convertedTournamentId && (
-            <Button variant="primary" size="sm" onClick={() => setShowConvert(true)}>🏆 Convert to Tournament</Button>
+            <Button variant="primary" size="sm" onClick={() => setShowConvert(true)}>
+              <Trophy className="w-4 h-4 mr-1.5" /> Convert to Tournament
+            </Button>
           )}
           {isCompleted && (
             <Button variant="secondary" size="sm" onClick={() => navigate(`/app/auction-portals/${id}/results`)}><Eye className="w-4 h-4 mr-1.5" />Results</Button>
@@ -404,7 +408,9 @@ export const AuctionPortalDetailPage: React.FC = () => {
           </div>
           {pendingPlayers.length > 0 && (
             <div className="bg-ember-400/10 border border-ember-400/20 rounded-xl p-3">
-              <p className="text-sm font-bold text-ember-400 mb-2">⏳ Pending QR Registrations ({pendingPlayers.length})</p>
+              <p className="text-sm font-bold text-ember-400 mb-2 flex items-center gap-1.5">
+                <Clock className="w-4 h-4" /> Pending QR Registrations ({pendingPlayers.length})
+              </p>
               <div className="space-y-2">
                 {pendingPlayers.map((p: any) => (
                   <div key={p._id} className="flex items-center justify-between bg-pitch-800 rounded-xl px-3 py-2">

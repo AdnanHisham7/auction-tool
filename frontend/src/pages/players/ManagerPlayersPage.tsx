@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom'; // Added for navigation routing
-import { Plus, Trash2, Users, Search } from 'lucide-react';
+import { Plus, Trash2, Users, Search, LayoutGrid, List } from 'lucide-react';
 import { managerTeamApi, tournamentApi } from '../../services/api';
 import { RootState } from '../../store';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select } from '../../components/ui';
@@ -317,7 +317,11 @@ export const ManagerPlayersPage: React.FC = () => {
                   viewMode === v ? 'bg-volt-400 text-pitch-900 font-bold' : 'text-slate-400 hover:text-white'
                 )}
               >
-                {v === 'grid' ? '⊞ Grid' : '☰ List'}
+                {v === 'grid' ? (
+                <span className="inline-flex items-center gap-1"><LayoutGrid className="w-3.5 h-3.5" /> Grid</span>
+              ) : (
+                <span className="inline-flex items-center gap-1"><List className="w-3.5 h-3.5" /> List</span>
+              )}
               </button>
             ))}
           </div>

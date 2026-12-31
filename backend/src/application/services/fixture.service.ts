@@ -5,6 +5,7 @@ import { TournamentModel } from '../../infrastructure/database/models/Tournament
 import { PlayerModel } from '../../infrastructure/database/models/Player.model';
 import { AppError } from '../../utils/response';
 import { assertObjectId, clampPagination } from '../../utils/validation';
+import { emitToMatch, emitToTournament } from '../../infrastructure/socket/socket.server';
 
 interface GenerateFixturesDTO {
   tournamentId: string;
@@ -918,6 +919,16 @@ export class FixtureService {
     }
     await FixtureService.processMatchEvents(events);
 
+    try {
+      const payload = {
+        matchId: updatedMatch._id.toString(),
+        tournamentId: existing.tournamentId.toString(),
+        match: updatedMatch,
+      };
+      emitToMatch(updatedMatch._id.toString(), 'match:completed', payload);
+      emitToTournament(existing.tournamentId.toString(), 'match:completed', payload);
+    } catch { /* non-critical */ }
+
     return updatedMatch;
   }
 
@@ -1076,7 +1087,38 @@ export class FixtureService {
     if (match.status !== 'scheduled' && match.status !== 'postponed') {
       throw new AppError('Only scheduled or postponed matches can go live', 400);
     }
-    return MatchModel.findByIdAndUpdate(matchId, { status: 'live' }, { new: true });
+    const updated = await MatchModel.findByIdAndUpdate(matchId, { status: 'live' }, { new: true })
+      .populate('homeTeamId', 'name shortName primaryColor logo')
+      .populate('awayTeamId', 'name shortName primaryColor logo');
+    if (updated) {
+      try {
+        const payload = {
+          matchId: updated._id.toString(),
+          tournamentId: match.tournamentId.toString(),
+          match: updated,
+        };
+        emitToMatch(updated._id.toString(), 'match:live', payload);
+        emitToTournament(match.tournamentId.toString(), 'match:live', payload);
+      } catch { /* non-critical */ }
+    }
+    return updated;
+  }
+
+  private static computeLiveScore(match: any): { homeScore: number; awayScore: number } {
+    const homeId = (match.homeTeamId?._id || match.homeTeamId || '').toString();
+    let homeScore = 0;
+    let awayScore = 0;
+    for (const e of match.events || []) {
+      const eTeam = (e.teamId?._id || e.teamId || '').toString();
+      if (e.type === 'goal' || e.type === 'penalty_goal') {
+        if (eTeam === homeId) homeScore++;
+        else awayScore++;
+      } else if (e.type === 'own_goal') {
+        if (eTeam === homeId) awayScore++;
+        else homeScore++;
+      }
+    }
+    return { homeScore, awayScore };
   }
 
   static async addMatchEvent(
@@ -1107,7 +1149,7 @@ export class FixtureService {
       if ((event as any)[k] !== undefined) safeEvent[k] = (event as any)[k];
     }
 
-    return MatchModel.findByIdAndUpdate(
+    const updated = await MatchModel.findByIdAndUpdate(
       matchId,
       { $push: { events: safeEvent } },
       { new: true }
@@ -1116,6 +1158,26 @@ export class FixtureService {
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
+
+    if (updated) {
+      try {
+        const liveScore = FixtureService.computeLiveScore(updated);
+        const addedEvent = updated.events[updated.events.length - 1];
+        const payload = {
+          matchId: updated._id.toString(),
+          tournamentId: match.tournamentId.toString(),
+          action: 'added',
+          event: addedEvent,
+          events: updated.events,
+          liveScore,
+          homeTeam: updated.homeTeamId,
+          awayTeam: updated.awayTeamId,
+        };
+        emitToMatch(updated._id.toString(), 'match:event', payload);
+        emitToTournament(match.tournamentId.toString(), 'match:event', payload);
+      } catch { /* non-critical */ }
+    }
+    return updated;
   }
 
   static async editMatchEvent(
@@ -1149,6 +1211,18 @@ export class FixtureService {
       .populate('events.teamId', 'name shortName');
 
     if (!updated) throw new AppError('Live match or event not found', 404);
+    try {
+      const liveScore = FixtureService.computeLiveScore(updated);
+      const payload = {
+        matchId: updated._id.toString(),
+        tournamentId: updated.tournamentId.toString(),
+        action: 'updated',
+        events: updated.events,
+        liveScore,
+      };
+      emitToMatch(updated._id.toString(), 'match:event', payload);
+      emitToTournament(updated.tournamentId.toString(), 'match:event', payload);
+    } catch { /* non-critical */ }
     return updated;
   }
 
@@ -1166,7 +1240,7 @@ export class FixtureService {
     if (!match) throw new AppError('Match not found', 404);
     if (match.status !== 'live') throw new AppError('Events can only be deleted from live matches', 400);
 
-    return MatchModel.findByIdAndUpdate(
+    const updated = await MatchModel.findByIdAndUpdate(
       matchId,
       { $pull: { events: { _id: new mongoose.Types.ObjectId(eventId) } } },
       { new: true }
@@ -1175,6 +1249,22 @@ export class FixtureService {
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
+
+    if (updated) {
+      try {
+        const liveScore = FixtureService.computeLiveScore(updated);
+        const payload = {
+          matchId: updated._id.toString(),
+          tournamentId: match.tournamentId.toString(),
+          action: 'deleted',
+          events: updated.events,
+          liveScore,
+        };
+        emitToMatch(updated._id.toString(), 'match:event', payload);
+        emitToTournament(match.tournamentId.toString(), 'match:event', payload);
+      } catch { /* non-critical */ }
+    }
+    return updated;
   }
 
   static async completeMatch(
@@ -1246,6 +1336,16 @@ export class FixtureService {
       await FixtureService.updateTeamStats(existing, data.homeScore, data.awayScore, winner);
     }
     await FixtureService.processMatchEvents(existing.events as any[]);
+
+    try {
+      const payload = {
+        matchId: updated._id.toString(),
+        tournamentId: existing.tournamentId.toString(),
+        match: updated,
+      };
+      emitToMatch(updated._id.toString(), 'match:completed', payload);
+      emitToTournament(existing.tournamentId.toString(), 'match:completed', payload);
+    } catch { /* non-critical */ }
 
     return updated;
   }

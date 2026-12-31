@@ -4,11 +4,16 @@ import { format } from 'date-fns';
 import { 
   MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
   Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
-  RefreshCw, X 
+  RefreshCw, X, Building2,
 } from 'lucide-react';
+import { io } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
+import { MatchEventIcon, FootballIcon } from '../../components/match/MatchEventIcon';
+import { LiveEventOverlay, LiveBroadcastAlert } from '../../components/match/LiveEventOverlay';
 import { clsx } from 'clsx';
+
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,13 +40,7 @@ const STAGE_ORDER = [
 const STAGE_LABEL: Record<string, string> = {
   group_stage: 'Group Stage', league: 'League', round_of_32: 'Round of 32',
   round_of_16: 'Round of 16', quarter_final: 'Quarter Final',
-  semi_final: 'Semi Final', third_place: '3rd Place', final: 'Final 🏆',
-};
-
-const EVENT_ICON: Record<string, string> = {
-  goal: '⚽', penalty_goal: '🎯', own_goal: '🙈',
-  yellow_card: '🟨', red_card: '🟥', yellow_red_card: '🟨🟥',
-  substitution: '🔄', penalty_missed: '❌',
+  semi_final: 'Semi Final', third_place: '3rd Place', final: 'Final',
 };
 
 const FORMAT_LABEL: Record<string, string> = {
@@ -225,17 +224,19 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
           <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-2 gap-2">
             <div className="text-right space-y-0.5">
               {homeGoals.map((e: any, i: number) => (
-                <p key={i} className="text-[10px] text-slate-400">
-                  {EVENT_ICON[e.type]} {e.playerName}
-                  <span className="text-slate-600 ml-1">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
+                <p key={i} className="text-[10px] text-slate-400 inline-flex items-center justify-end gap-1 w-full">
+                  <MatchEventIcon type={e.type} className="w-3 h-3 flex-shrink-0" />
+                  <span>{e.playerName}</span>
+                  <span className="text-slate-600">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
                 </p>
               ))}
             </div>
             <div className="space-y-0.5">
               {awayGoals.map((e: any, i: number) => (
-                <p key={i} className="text-[10px] text-slate-400">
-                  {EVENT_ICON[e.type]} {e.playerName}
-                  <span className="text-slate-600 ml-1">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
+                <p key={i} className="text-[10px] text-slate-400 inline-flex items-center gap-1 w-full">
+                  <MatchEventIcon type={e.type} className="w-3 h-3 flex-shrink-0" />
+                  <span>{e.playerName}</span>
+                  <span className="text-slate-600">{e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}</span>
                 </p>
               ))}
             </div>
@@ -281,7 +282,7 @@ const MatchCard: React.FC<{ match: any; expanded?: boolean }> = ({ match, expand
                     <span className="text-[10px] text-slate-500 font-mono w-8 text-right">
                       {e.minute}'{e.extraMinute ? `+${e.extraMinute}` : ''}
                     </span>
-                    <span className="text-sm">{EVENT_ICON[e.type] || '•'}</span>
+                    <MatchEventIcon type={e.type} className="w-4 h-4 flex-shrink-0" />
                   </div>
                   <div className={clsx('flex-1', !isHome && 'text-right')}>
                     <p className="text-xs font-semibold text-white">
@@ -436,11 +437,14 @@ const BracketView: React.FC<{ matchesByStage: Record<string, any[]>; allStages: 
   );
 };
 
-const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: string; valueKey: string }> = ({
+const StatLeaderboard: React.FC<{ items: any[]; label: string; icon: React.ReactNode; valueKey: string }> = ({
   items, label, icon, valueKey,
 }) => (
   <div>
-    <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">{icon} {label}</p>
+    <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-2">
+      {icon}
+      <span>{label}</span>
+    </p>
     <div className="space-y-2">
       {items.slice(0, 8).map((item: any, i: number) => (
         <div key={i} className="flex items-center gap-3 bg-white/[0.03] rounded-xl px-3 py-2">
@@ -500,6 +504,14 @@ export const PublicTournamentPage: React.FC = () => {
 
   const [showChampPopup, setShowChampPopup] = useState(false);
   const [hasCelebrated, setHasCelebrated] = useState(false);
+  const [liveAlertQueue, setLiveAlertQueue] = useState<LiveBroadcastAlert[]>([]);
+  const activeAlert = liveAlertQueue[0] || null;
+  const dismissAlert = useCallback(() => {
+    setLiveAlertQueue((q) => q.slice(1));
+  }, []);
+  const pushAlert = useCallback((alert: LiveBroadcastAlert) => {
+    setLiveAlertQueue((q) => [...q.slice(-4), alert]);
+  }, []);
 
   // Layout context hooks for tab hints
   const tabsContainerRef = useRef<HTMLDivElement>(null);
@@ -534,6 +546,106 @@ export const PublicTournamentPage: React.FC = () => {
   useEffect(() => {
     loadTournamentData(true);
   }, [slug]);
+
+  // Real-time public Socket.IO subscription for live match events & animations
+  useEffect(() => {
+    const tid = data?.tournament?._id;
+    if (!tid) return;
+
+    const socket = io(SOCKET_URL, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 8,
+      reconnectionDelay: 1500,
+    });
+
+    const join = () => socket.emit('tournament:join', { tournamentId: tid });
+    socket.on('connect', join);
+    socket.on('reconnect', join);
+
+    const patchMatch = (matchId: string, updater: (m: any) => any) => {
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextByStage: Record<string, any[]> = {};
+        for (const [stage, list] of Object.entries(prev.matchesByStage || {})) {
+          nextByStage[stage] = (list as any[]).map((m) =>
+            m._id === matchId ? updater(m) : m
+          );
+        }
+        return { ...prev, matchesByStage: nextByStage };
+      });
+    };
+
+    socket.on('match:event', (payload: any) => {
+      if (!payload?.matchId) return;
+      patchMatch(payload.matchId, (m) => ({
+        ...m,
+        status: m.status === 'scheduled' ? 'live' : m.status,
+        events: payload.events ?? m.events,
+      }));
+
+      if (payload.action === 'added' && payload.event) {
+        const ev = payload.event;
+        const home = payload.homeTeam;
+        const away = payload.awayTeam;
+        const evTeamId = ev.teamId?._id || ev.teamId;
+        const teamObj = evTeamId === (home?._id || home) ? home : away;
+        pushAlert({
+          id: `${payload.matchId}-${ev._id || Date.now()}`,
+          type: ev.type,
+          minute: ev.minute,
+          extraMinute: ev.extraMinute,
+          playerName: ev.playerName,
+          secondaryPlayerName: ev.secondaryPlayerName,
+          teamName: teamObj?.name || ev.teamId?.name || '',
+          homeShortName: home?.shortName,
+          awayShortName: away?.shortName,
+          homeScore: payload.liveScore?.homeScore,
+          awayScore: payload.liveScore?.awayScore,
+        });
+      }
+    });
+
+    socket.on('match:live', (payload: any) => {
+      if (!payload?.matchId) return;
+      patchMatch(payload.matchId, (m) => ({ ...m, status: 'live' }));
+      const m = payload.match;
+      pushAlert({
+        id: `live-${payload.matchId}-${Date.now()}`,
+        type: 'match_live',
+        playerName: m ? `${m.homeTeamId?.name || 'Home'} vs ${m.awayTeamId?.name || 'Away'}` : 'Match is now live!',
+        homeShortName: m?.homeTeamId?.shortName,
+        awayShortName: m?.awayTeamId?.shortName,
+        homeScore: 0,
+        awayScore: 0,
+      });
+    });
+
+    socket.on('match:completed', (payload: any) => {
+      if (!payload?.matchId) return;
+      const m = payload.match;
+      if (m) {
+        patchMatch(payload.matchId, () => m);
+        pushAlert({
+          id: `ft-${payload.matchId}-${Date.now()}`,
+          type: 'match_completed',
+          playerName: `${m.homeTeamId?.name || 'Home'} ${m.result?.homeScore ?? 0} - ${m.result?.awayScore ?? 0} ${m.awayTeamId?.name || 'Away'}`,
+          homeShortName: m.homeTeamId?.shortName,
+          awayShortName: m.awayTeamId?.shortName,
+          homeScore: m.result?.homeScore,
+          awayScore: m.result?.awayScore,
+        });
+      }
+      // Refresh full standings/stats silently after completion
+      loadTournamentData(false);
+    });
+
+    return () => {
+      socket.emit('tournament:leave', { tournamentId: tid });
+      socket.disconnect();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.tournament?._id]);
 
   // Lifecycle check to evaluate content dimensions vs viewport restrictions
   useEffect(() => {
@@ -634,7 +746,9 @@ export const PublicTournamentPage: React.FC = () => {
   if (error || !t) return (
     <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center p-4">
       <div className="text-center max-w-sm">
-        <p className="text-6xl mb-4">🏟️</p>
+        <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-4">
+          <Building2 className="w-8 h-8 text-slate-400" />
+        </div>
         <h1 className="font-black text-white text-2xl uppercase mb-2">Not Found</h1>
         <p className="text-slate-400 mb-6">{error || 'This tournament page is not available.'}</p>
         <a href="/" className="inline-block bg-volt-400 text-pitch-900 font-bold px-6 py-3 rounded-xl text-sm">Go Home</a>
@@ -644,6 +758,8 @@ export const PublicTournamentPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0a0f14] text-white overflow-x-hidden relative">
+      {/* Live Broadcast Animated Event Banner */}
+      <LiveEventOverlay alert={activeAlert} onDismiss={dismissAlert} />
       
       {/* ── CHAMPIONS CELEBRATION OVERLAY MODAL ── */}
       {showChampPopup && computedChampion && (
@@ -680,7 +796,7 @@ export const PublicTournamentPage: React.FC = () => {
               ) : (
                 <div className="w-14 h-14 rounded-xl flex items-center justify-center text-xl font-black text-white shadow-lg"
                   style={{ backgroundColor: computedChampion.primaryColor || '#cafa38' }}>
-                  {computedChampion.shortName?.slice(0, 2) || '🏆'}
+                  {computedChampion.shortName?.slice(0, 2) || <Trophy className="w-6 h-6" />}
                 </div>
               )}
               <div>
@@ -926,12 +1042,17 @@ export const PublicTournamentPage: React.FC = () => {
 
             {scorers && scorers.length > 0 && (
               <div>
-                <h2 className="font-black text-white uppercase mb-3">⚽ Top Scorer</h2>
+                <h2 className="font-black text-white uppercase mb-3 flex items-center gap-2">
+                  <FootballIcon className="w-5 h-5 text-volt-400" />
+                  <span>Top Scorer</span>
+                </h2>
                 <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-4 flex items-center gap-4">
                   {scorers[0]?.player?.photo ? (
                     <img src={scorers[0].player.photo} className="w-14 h-14 rounded-xl object-cover" />
                   ) : (
-                    <div className="w-14 h-14 rounded-xl bg-volt-400/10 flex items-center justify-center text-2xl">⚽</div>
+                    <div className="w-14 h-14 rounded-xl bg-volt-400/10 flex items-center justify-center text-volt-400">
+                      <FootballIcon className="w-7 h-7" />
+                    </div>
                   )}
                   <div>
                     <p className="font-black text-white text-lg">{scorers[0]?.player?.firstName} {scorers[0]?.player?.lastName}</p>
@@ -1086,19 +1207,22 @@ export const PublicTournamentPage: React.FC = () => {
               <StatLeaderboard
                 items={scorers || []}
                 label="Top Scorers"
-                icon="⚽"
+                icon={<FootballIcon className="w-4 h-4 text-volt-400" />}
                 valueKey="goals"
               />
               <StatLeaderboard
                 items={assists || []}
                 label="Top Assists"
-                icon="🎯"
+                icon={<Target className="w-4 h-4 text-field-400" />}
                 valueKey="assists"
               />
             </div>
 
             <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">📊 Tournament Stats</p>
+              <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-ice-400" />
+                <span>Tournament Stats</span>
+              </p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
                   { label: 'Total Goals', value: allMatches.reduce((s: number, m: any) => s + (m.result?.homeScore || 0) + (m.result?.awayScore || 0), 0) },
