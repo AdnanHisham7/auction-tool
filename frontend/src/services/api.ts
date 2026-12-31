@@ -224,8 +224,8 @@ export const tournamentApi = {
 // ===================== Player API =====================
 export const playerApi = {
   register: (data: Record<string, unknown>) => {
-    const associationId = getAssociationId();
-    return api.post('/players', { ...data, associationId: data.associationId || associationId });
+    const { associationId: _omit, ...rest } = data;
+    return api.post('/players', rest);
   },
   registerViaQR: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data),
   qrRegister: (slug: string, data: Record<string, unknown>) => api.post(`/players/qr-register/${slug}`, data), // Alias compatibility
@@ -328,13 +328,8 @@ export const statsApi = {
 // ===================== Team API (Restored) =====================
 export const teamApi = {
   create: (data: Record<string, unknown>) => {
-    const associationId = getAssociationId();
-    const managerId = getUserId();
-    return api.post('/teams', {
-      ...data,
-      associationId: data.associationId || associationId,
-      managerId: data.managerId || managerId,
-    });
+    const { associationId: _omit, ...rest } = data;
+    return api.post('/teams', rest);
   },
   listByTournament: (tournamentId: string) => api.get(`/teams/tournament/${tournamentId}`),
   getById: (id: string) => api.get(`/teams/${id}`),

@@ -74,16 +74,14 @@ const RegisterPlayerModal: React.FC<{
     if (!(data as any).teamId) { toast.error('Please select a team — all players must belong to a team'); return; }
     setIsLoading(true);
     try {
-      const tournament = tournaments.find(t => t._id === selectedTournamentId);
-      const rawAssoc = tournament?.associationId;
-      const associationId: string | undefined =
-        typeof rawAssoc === 'string' ? rawAssoc : (rawAssoc as any)?._id;
-
+      const { overallRating, jerseyNumber, nationality, bio, ...rest } = data;
       const res = await playerApi.register({
-        ...data,
+        ...rest,
         tournamentId: selectedTournamentId,
-        associationId,
-        skills: { overall: data.overallRating },
+        jerseyNumber: Number.isFinite(jerseyNumber) ? jerseyNumber : undefined,
+        nationality: nationality?.trim() || undefined,
+        bio: bio?.trim() || undefined,
+        skills: { overall: Number.isFinite(overallRating) ? overallRating : 70 },
       });
       const createdId = res.data?.data?._id;
       if (photoFile && createdId) {

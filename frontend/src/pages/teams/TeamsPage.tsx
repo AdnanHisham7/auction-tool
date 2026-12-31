@@ -222,17 +222,29 @@ const CreateTeamModal: React.FC<{
       }
     }
 
-    const tournament = tournaments.find(t => t._id === form.tournamentId);
     setIsLoading(true);
     
     try {
-      const rawAssoc = tournament?.associationId;
-      const associationId: string | undefined = typeof rawAssoc === 'string' ? rawAssoc : (rawAssoc as any)?._id;
-
-      const payload = {
-        ...form,
-        associationId,
+      const payload: Record<string, unknown> = {
+        name: form.name.trim(),
+        shortName: form.shortName.trim(),
+        tournamentId: form.tournamentId,
+        primaryColor: form.primaryColor,
+        secondaryColor: form.secondaryColor,
       };
+
+      if (isAdmin) {
+        if (form.isNewManager) {
+          payload.isNewManager = true;
+          payload.newManager = {
+            email: form.newManager.email.trim(),
+            firstName: form.newManager.firstName.trim(),
+            lastName: form.newManager.lastName.trim() || undefined,
+          };
+        } else if (form.managerId) {
+          payload.managerId = form.managerId;
+        }
+      }
 
       await teamApi.create(payload);
       toast.success('Team created successfully!');
