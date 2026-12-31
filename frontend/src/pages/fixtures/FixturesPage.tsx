@@ -329,6 +329,8 @@ const LiveEventModal: React.FC<{
 
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [form, setForm] = useState<EventEntry>(EMPTY_EVENT());
+  const [minuteInput, setMinuteInput] = useState('1');
+  const [extraMinuteInput, setExtraMinuteInput] = useState('');
 
   const home = match.homeTeamId as any;
   const away = match.awayTeamId as any;
@@ -354,6 +356,8 @@ const LiveEventModal: React.FC<{
       .finally(() => setPlayersLoading(false));
     setEditingEventId(null);
     setForm({ ...EMPTY_EVENT(lastLoggedMinute), teamId: homeId });
+    setMinuteInput(String(lastLoggedMinute));
+    setExtraMinuteInput('');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, match._id]);
 
@@ -376,28 +380,53 @@ const LiveEventModal: React.FC<{
       secondaryPlayerId: event.secondaryPlayerId?._id || event.secondaryPlayerId || '',
       secondaryPlayerName: event.secondaryPlayerName || '',
     });
+    setMinuteInput(String(event.minute ?? 1));
+    setExtraMinuteInput(event.extraMinute != null ? String(event.extraMinute) : '');
   };
 
   const cancelEdit = () => {
     setEditingEventId(null);
     setForm({ ...EMPTY_EVENT(lastLoggedMinute), teamId: form.teamId || homeId });
+    setMinuteInput(String(lastLoggedMinute));
+    setExtraMinuteInput('');
+  };
+
+  const setMinuteValue = (val: number) => {
+    const clamped = Math.min(120, Math.max(1, Math.round(val)));
+    setMinuteInput(String(clamped));
+    updateForm({ minute: clamped });
   };
 
   const handleSave = async () => {
     if (!form.playerId && !form.playerName) {
       toast.error('Select a player for this event'); return;
     }
+    const parsedMinute = Number(minuteInput);
+    if (!minuteInput.trim() || !Number.isInteger(parsedMinute) || parsedMinute < 1 || parsedMinute > 120) {
+      toast.error('Minute must be a whole number between 1 and 120'); return;
+    }
+    const parsedExtra = extraMinuteInput.trim() ? Number(extraMinuteInput) : undefined;
+    if (parsedExtra !== undefined && (!Number.isInteger(parsedExtra) || parsedExtra < 1 || parsedExtra > 15)) {
+      toast.error('Stoppage time must be between 1 and 15 minutes'); return;
+    }
+    const payload: EventEntry = {
+      ...form,
+      minute: parsedMinute,
+      extraMinute: parsedExtra,
+    };
     setSaving(true);
     try {
       if (editingEventId) {
-        await fixtureApi.editEvent(match._id, editingEventId, form);
+        await fixtureApi.editEvent(match._id, editingEventId, payload);
         toast.success('Event updated & broadcast live');
       } else {
-        await fixtureApi.addEvent(match._id, form);
+        await fixtureApi.addEvent(match._id, payload);
         toast.success(`${MATCH_EVENT_META[form.type]?.label || 'Event'} logged & broadcast live`);
       }
       setEditingEventId(null);
-      setForm({ ...EMPTY_EVENT(form.minute), teamId: form.teamId || homeId });
+      setForm({ ...EMPTY_EVENT(parsedMinute), teamId: form.teamId || homeId });
+      setMinuteInput(String(parsedMinute));
+      setExtraMinuteInput('');
       onSaved();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed');
@@ -518,7 +547,7 @@ const LiveEventModal: React.FC<{
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => updateForm({ minute: Math.max(1, (form.minute || 1) - 1) })}
+                  onClick={() => setMinuteValue((Number(minuteInput) || 1) - 1)}
                   className="w-10 h-10 rounded-xl bg-pitch-900 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/25 transition-colors"
                   aria-label="Decrease minute"
                 >
@@ -526,27 +555,65 @@ const LiveEventModal: React.FC<{
                 </button>
                 <div className="flex-1 flex items-center gap-2">
                   <input
-                    type="number"
-                    min={1}
-                    max={120}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={3}
                     className="input text-center font-mono font-bold text-lg text-volt-400 h-10"
-                    placeholder="Min"
-                    value={form.minute}
-                    onChange={e => updateForm({ minute: Math.max(1, Number(e.target.value)) })}
+                    placeholder="Min (1-120)"
+                    value={minuteInput}
+                    onChange={e => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      if (digits === '') {
+                        setMinuteInput('');
+                        return;
+                      }
+                      const num = Number(digits);
+                      if (num > 120) {
+                        setMinuteInput('120');
+                        updateForm({ minute: 120 });
+                      } else {
+                        setMinuteInput(digits.replace(/^0+(?=\d)/, ''));
+                        if (num >= 1) updateForm({ minute: num });
+                      }
+                    }}
+                    onBlur={() => {
+                      if (!minuteInput || Number(minuteInput) < 1) {
+                        setMinuteValue(1);
+                      } else if (Number(minuteInput) > 120) {
+                        setMinuteValue(120);
+                      }
+                    }}
+                    onFocus={e => e.currentTarget.select()}
                   />
                   <input
-                    type="number"
-                    min={1}
-                    max={15}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
                     className="input text-center font-mono text-sm w-20 h-10"
                     placeholder="+min"
-                    value={form.extraMinute ?? ''}
-                    onChange={e => updateForm({ extraMinute: e.target.value ? Number(e.target.value) : undefined })}
+                    value={extraMinuteInput}
+                    onChange={e => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      if (digits === '') {
+                        setExtraMinuteInput('');
+                        updateForm({ extraMinute: undefined });
+                        return;
+                      }
+                      const num = Number(digits);
+                      if (num > 15) {
+                        setExtraMinuteInput('15');
+                        updateForm({ extraMinute: 15 });
+                      } else {
+                        setExtraMinuteInput(digits.replace(/^0+(?=\d)/, ''));
+                        updateForm({ extraMinute: num >= 1 ? num : undefined });
+                      }
+                    }}
+                    onFocus={e => e.currentTarget.select()}
                   />
                 </div>
                 <button
                   type="button"
-                  onClick={() => updateForm({ minute: Math.min(120, (form.minute || 1) + 1) })}
+                  onClick={() => setMinuteValue((Number(minuteInput) || 0) + 1)}
                   className="w-10 h-10 rounded-xl bg-pitch-900 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/25 transition-colors"
                   aria-label="Increase minute"
                 >
@@ -558,10 +625,10 @@ const LiveEventModal: React.FC<{
                   <button
                     key={m}
                     type="button"
-                    onClick={() => updateForm({ minute: m })}
+                    onClick={() => setMinuteValue(m)}
                     className={clsx(
                       'flex-1 min-w-[44px] py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors',
-                      form.minute === m
+                      Number(minuteInput) === m
                         ? 'bg-volt-400/20 border-volt-400/50 text-volt-400'
                         : 'bg-pitch-900/50 border-white/5 text-slate-400 hover:text-white'
                     )}

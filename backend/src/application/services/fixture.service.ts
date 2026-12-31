@@ -1144,6 +1144,16 @@ export class FixtureService {
     if (!match) throw new AppError('Match not found', 404);
     if (match.status !== 'live') throw new AppError('Events can only be added to live matches', 400);
 
+    if (!Number.isInteger(event.minute) || event.minute < 1 || event.minute > 120) {
+      throw new AppError('Event minute must be a whole number between 1 and 120', 400);
+    }
+    if (
+      event.extraMinute !== undefined &&
+      (!Number.isInteger(event.extraMinute) || event.extraMinute < 1 || event.extraMinute > 15)
+    ) {
+      throw new AppError('Stoppage time must be a whole number between 1 and 15', 400);
+    }
+
     const safeEvent: Record<string, unknown> = { timestamp: new Date() };
     for (const k of VALID_EVENT_FIELDS) {
       if ((event as any)[k] !== undefined) safeEvent[k] = (event as any)[k];
@@ -1197,6 +1207,20 @@ export class FixtureService {
     }
     if (Object.keys(setFields).length === 0) {
       throw new AppError('No valid event fields provided', 400);
+    }
+    if (patch.minute !== undefined) {
+      const m = Number(patch.minute);
+      if (!Number.isInteger(m) || m < 1 || m > 120) {
+        throw new AppError('Event minute must be a whole number between 1 and 120', 400);
+      }
+      setFields['events.$.minute'] = m;
+    }
+    if (patch.extraMinute !== undefined && patch.extraMinute !== null && patch.extraMinute !== '') {
+      const em = Number(patch.extraMinute);
+      if (!Number.isInteger(em) || em < 1 || em > 15) {
+        throw new AppError('Stoppage time must be a whole number between 1 and 15', 400);
+      }
+      setFields['events.$.extraMinute'] = em;
     }
 
     // Use atomic positional $ operator keyed by events._id (race-safe)
