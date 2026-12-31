@@ -957,7 +957,7 @@ dashboardRouter.get(
           .populate({
             path: "tournamentId",
             match: { isDeleted: false },
-            select: "name status slug",
+            select: "name status slug format logo",
           })
           .lean(),
         AuctionPortalModel.find({

@@ -11,13 +11,13 @@ import {
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
 import { setNotifications, clearNotifications } from '../../store/slices/notificationSlice';
-import { clearActiveTournament } from '../../store/slices/activeTournamentSlice';
+import { clearActiveTournament, setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { clearAuction } from '../../store/slices/auctionSlice';
 import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
-import { notificationApi } from '../../services/api';
+import { notificationApi, tournamentApi } from '../../services/api';
 import { SubscriptionExpiredPage } from '../../pages/subscription/SubscriptionExpiredPage';
 
 interface NavItem {
@@ -91,6 +91,7 @@ export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [managerTournaments, setManagerTournaments] = useState<any[]>([]);
   const { user, accessToken, subscriptionStatus } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
@@ -124,6 +125,24 @@ export const AppLayout: React.FC = () => {
       dispatch(clearActiveTournament());
     }
   }, [isAuctionOnly, activeTournament, dispatch]);
+
+  // Auto-load & sync activeTournament for managers (supports single & multi-tournament managers)
+  React.useEffect(() => {
+    if (!accessToken || isExpired || user?.role !== 'manager') return;
+    tournamentApi.list()
+      .then((res) => {
+        const list: any[] = res.data?.data || [];
+        setManagerTournaments(list);
+        if (list.length > 0 && (!activeTournament || !list.some((t) => t._id === activeTournament._id))) {
+          const t = list[0];
+          dispatch(setActiveTournament({ _id: t._id, name: t.name, slug: t.slug, status: t.status, format: t.format, logo: t.logo }));
+        } else if (list.length === 0 && activeTournament) {
+          dispatch(clearActiveTournament());
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, isExpired, user?.role]);
 
   if (isExpired) {
     return <SubscriptionExpiredPage />;
@@ -559,7 +578,45 @@ export const AppLayout: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
 
-          {activeTournament && (
+          {user?.role === 'manager' && managerTournaments.length > 1 ? (
+            <div className="flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-xl px-2.5 py-1">
+              <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
+              <select
+                value={activeTournament?._id || managerTournaments[0]?._id || ''}
+                onChange={(e) => {
+                  const picked = managerTournaments.find((t) => t._id === e.target.value);
+                  if (picked) {
+                    dispatch(setActiveTournament({
+                      _id: picked._id,
+                      name: picked.name,
+                      slug: picked.slug,
+                      status: picked.status,
+                      format: picked.format,
+                      logo: picked.logo,
+                    }));
+                    toast.success(`Switched to ${picked.name}`);
+                  }
+                }}
+                className="bg-transparent text-sm font-bold text-volt-400 focus:outline-none max-w-[200px] truncate cursor-pointer"
+                aria-label="Switch tournament"
+              >
+                {managerTournaments.map((t) => (
+                  <option key={t._id} value={t._id} className="bg-pitch-800 text-white">
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              {activeTournament?.slug && (
+                <button
+                  onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
+                  className="text-slate-500 hover:text-volt-400 transition-colors"
+                  title="View public page"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : activeTournament && (
             <div className="hidden md:flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-1.5">
               <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
               <span className="text-sm font-bold text-volt-400 max-w-[200px] truncate">{activeTournament.name}</span>

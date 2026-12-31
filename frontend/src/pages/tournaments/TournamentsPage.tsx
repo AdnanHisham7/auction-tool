@@ -4,13 +4,13 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
-  Bookmark,
+  Bookmark, Trash2, AlertTriangle,
 } from 'lucide-react';
 import { tournamentApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
 import { AppDispatch } from '../../store';
-import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
+import { setActiveTournament, clearActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, Tabs } from '../../components/ui';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -623,7 +623,10 @@ export const TournamentDetailPage: React.FC = () => {
   const [showQR, setShowQR] = useState(false);
   const [showCloseRegModal, setShowCloseRegModal] = useState(false);
   const [closingReg, setClosingReg] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
@@ -670,6 +673,26 @@ export const TournamentDetailPage: React.FC = () => {
       toast.success('Tournament started! 🏆');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Cannot start tournament — check prerequisites');
+    }
+  };
+
+  const canDelete = Boolean(tournament && !['ongoing', 'auction_active', 'completed'].includes(tournament.status));
+
+  const handleDeleteTournament = async () => {
+    if (!id || !tournament) return;
+    setDeleting(true);
+    try {
+      await tournamentApi.delete(id);
+      if (activeTournament?._id === id) {
+        dispatch(clearActiveTournament());
+      }
+      toast.success(`"${tournament.name}" deleted`);
+      setShowDeleteModal(false);
+      navigate('/app/tournaments');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to delete tournament');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -789,6 +812,17 @@ export const TournamentDetailPage: React.FC = () => {
               {!['completed', 'cancelled'].includes(tournament.status) && (
                 <Button size="sm" variant="danger" className="w-full sm:w-auto" onClick={() => updateStatus('cancelled')}>Cancel</Button>
               )}
+              {canDelete && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="w-full sm:w-auto text-ember-400 border border-ember-400/30 hover:bg-ember-400/10"
+                  icon={<Trash2 className="w-3.5 h-3.5" />}
+                  onClick={() => setShowDeleteModal(true)}
+                >
+                  Delete
+                </Button>
+              )}
             </div>
           </div>
         </Card>
@@ -860,30 +894,58 @@ export const TournamentDetailPage: React.FC = () => {
       {activeTab === 'fixtures' && id && <FixturesTab tournamentId={id} isAdmin={isAdmin} />}
       {activeTab === 'standings' && id && <StandingsTab tournamentId={id} />}
       {activeTab === 'settings' && id && isAdmin && (
-        <Card className="p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-white">Tournament Settings</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Manage tournament metadata, dates, rules, and constraints.</p>
-            </div>
-            <Button size="sm" onClick={() => navigate(`/app/tournaments/${id}/edit`)}>Edit Details</Button>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {[
-              ['Public Registration', tournament.settings?.publicRegistration ? 'Enabled' : 'Disabled'],
-              ['Show Standings', tournament.settings?.showStandings ? 'Visible' : 'Hidden'],
-              ['Show Stats', tournament.settings?.showStats !== false ? 'Visible' : 'Hidden'],
-              ['In-Hand Payment', tournament.settings?.allowInHandPayment ? 'Allowed' : 'Disabled'],
-              ['Payment Before Approval', tournament.settings?.requirePaymentBeforeApproval ? 'Required' : 'Optional'],
-              ['Format', formatLabel[tournament.format] || tournament.format],
-            ].map(([label, val]) => (
-              <div key={label} className="bg-pitch-800/60 border border-white/5 rounded-xl p-3">
-                <p className="text-[10px] text-slate-500 uppercase tracking-wider">{label}</p>
-                <p className="text-sm font-bold text-white mt-1">{val}</p>
+        <div className="space-y-4">
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-white">Tournament Settings</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Manage tournament metadata, dates, rules, and constraints.</p>
               </div>
-            ))}
-          </div>
-        </Card>
+              <Button size="sm" onClick={() => navigate(`/app/tournaments/${id}/edit`)}>Edit Details</Button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                ['Public Registration', tournament.settings?.publicRegistration ? 'Enabled' : 'Disabled'],
+                ['Show Standings', tournament.settings?.showStandings ? 'Visible' : 'Hidden'],
+                ['Show Stats', tournament.settings?.showStats !== false ? 'Visible' : 'Hidden'],
+                ['In-Hand Payment', tournament.settings?.allowInHandPayment ? 'Allowed' : 'Disabled'],
+                ['Payment Before Approval', tournament.settings?.requirePaymentBeforeApproval ? 'Required' : 'Optional'],
+                ['Format', formatLabel[tournament.format] || tournament.format],
+              ].map(([label, val]) => (
+                <div key={label} className="bg-pitch-800/60 border border-white/5 rounded-xl p-3">
+                  <p className="text-[10px] text-slate-500 uppercase tracking-wider">{label}</p>
+                  <p className="text-sm font-bold text-white mt-1">{val}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-6 border border-ember-400/20 bg-ember-400/[0.03]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-ember-400 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4" />
+                  Danger Zone
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  {canDelete
+                    ? 'Deleting this tournament will remove its teams, players, fixtures, and cancel any linked auction.'
+                    : `Tournaments in "${statusLabel[tournament.status]}" status cannot be deleted.`}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!canDelete}
+                icon={<Trash2 className="w-4 h-4" />}
+                onClick={() => setShowDeleteModal(true)}
+                className="flex-shrink-0"
+              >
+                Delete Tournament
+              </Button>
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* QR Modal */}
@@ -910,6 +972,31 @@ export const TournamentDetailPage: React.FC = () => {
         tournamentName={tournament.name}
         onSuccess={(auctionId) => { navigate(`/app/auctions/${auctionId}`); }}
       />
+
+      {/* Delete Tournament Confirmation Modal */}
+      <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Delete Tournament?" size="sm">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 bg-ember-400/10 border border-ember-400/30 rounded-xl p-4">
+            <AlertTriangle className="w-5 h-5 text-ember-400 flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-300 leading-relaxed">
+              <p className="font-semibold text-ember-400 mb-1">Delete "{tournament.name}"?</p>
+              <p>This will permanently hide the tournament and cascade-delete all associated teams, players, fixtures, notifications, and cancel any linked auction.</p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="secondary" className="flex-1" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
+            <Button
+              variant="danger"
+              className="flex-1"
+              isLoading={deleting}
+              icon={<Trash2 className="w-4 h-4" />}
+              onClick={handleDeleteTournament}
+            >
+              Yes, Delete
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Smart Close Registration Confirmation Modal */}
       {showCloseRegModal && (() => {

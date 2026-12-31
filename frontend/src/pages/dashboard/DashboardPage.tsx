@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import { Trophy, Users, Shield, Activity, Zap } from 'lucide-react';
-import { RootState } from '../../store';
+import { RootState, AppDispatch } from '../../store';
+import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 // Imported dashboardApi to fix the undefined api errors
 import { tournamentApi, dashboardApi } from '../../services/api'; 
 import { Tournament } from '../../types';
@@ -154,6 +155,7 @@ const ManagerDashboard: React.FC = () => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
     dashboardApi.getManager()
@@ -248,7 +250,25 @@ const ManagerDashboard: React.FC = () => {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {data.teams.map((team: any) => (
-              <Card key={team._id} className="p-5 cursor-pointer" hover onClick={() => navigate(`/app/teams/${team._id}`)}>
+              <Card
+                key={team._id}
+                className="p-5 cursor-pointer"
+                hover
+                onClick={() => {
+                  const t = team.tournamentId as any;
+                  if (t?._id) {
+                    dispatch(setActiveTournament({
+                      _id: t._id,
+                      name: t.name,
+                      slug: t.slug,
+                      status: t.status,
+                      format: t.format,
+                      logo: t.logo,
+                    }));
+                  }
+                  navigate(`/app/teams/${team._id}`);
+                }}
+              >
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" style={{ backgroundColor: team.primaryColor + '20', color: team.primaryColor }}>
                     {team.shortName}

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Eye, EyeOff, Trophy, ArrowLeft } from 'lucide-react';
 import { loginThunk, registerThunk } from '../../store/slices/authSlice';
+import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { RootState, AppDispatch } from '../../store';
 import { Button, Input, Select } from '../../components/ui';
 import { toast } from 'sonner';
@@ -31,6 +32,17 @@ export const LoginPage: React.FC = () => {
   const onSubmit = async (data: LoginForm) => {
     const result = await dispatch(loginThunk(data));
     if (loginThunk.fulfilled.match(result)) {
+      const t = (result.payload as any)?.activeTournament;
+      if (t?._id) {
+        dispatch(setActiveTournament({
+          _id: t._id,
+          name: t.name,
+          slug: t.slug,
+          status: t.status,
+          format: t.format,
+          logo: t.logo,
+        }));
+      }
       toast.success('Welcome back!');
       // Yield to the microtask queue so Redux store (token) is fully
       // flushed before page components fire their useEffect API calls.
