@@ -1453,7 +1453,7 @@ export const TournamentEditPage: React.FC = () => {
           {[
             { kind: 'banner' as const, label: 'Banner Image', hint: 'Landscape (16:9)', src: tournament.banner, fallback: '/default-banner.jpg' },
             { kind: 'logo' as const, label: 'Tournament Logo', hint: 'Square PNG/JPG', src: tournament.logo, fallback: '/default-logo.jpg' },
-            { kind: 'trophy' as const, label: 'Trophy Image', hint: 'Portrait PNG recommended', src: tournament.trophyImage, fallback: '/default-trophy.jpg' },
+            { kind: 'trophy' as const, label: 'Trophy Image', hint: 'Portrait PNG recommended', src: tournament.trophyImage, fallback: '/default-trophy.png' },
           ].map((asset) => (
             <div key={asset.kind} className="bg-pitch-900/70 border border-white/10 rounded-xl p-3 space-y-2.5">
               <div className="h-28 rounded-lg bg-pitch-800 border border-white/10 overflow-hidden flex items-center justify-center relative">

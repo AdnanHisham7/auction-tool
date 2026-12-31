@@ -807,13 +807,13 @@ export const PublicTournamentPage: React.FC = () => {
             <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
               <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full animate-pulse" />
               <img 
-                src={t.trophyImage || '/default-trophy.jpg'} 
+                src={t.trophyImage || '/default-trophy.png'} 
                 alt="Golden Cup" 
                 onError={(e) => {
                   const img = e.target as HTMLImageElement;
                   if (!img.dataset.fallbackApplied) {
                     img.dataset.fallbackApplied = '1';
-                    img.src = '/default-trophy.jpg';
+                    img.src = '/default-trophy.png';
                   }
                 }}
                 className={clsx(
@@ -924,13 +924,13 @@ export const PublicTournamentPage: React.FC = () => {
         <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
           <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
           <img 
-            src={t.trophyImage || '/default-trophy.jpg'} 
+            src={t.trophyImage || '/default-trophy.png'} 
             alt="Tournament Trophy"
             onError={(e) => {
               const img = e.target as HTMLImageElement;
               if (!img.dataset.fallbackApplied) {
                 img.dataset.fallbackApplied = '1';
-                img.src = '/default-trophy.jpg';
+                img.src = '/default-trophy.png';
               }
             }}
             className="w-full h-full object-contain filter drop-shadow-[0_10px_30px_rgba(202,250,56,0.2)] opacity-35 sm:opacity-50 md:opacity-85 transition-all"
@@ -1253,13 +1253,13 @@ export const PublicTournamentPage: React.FC = () => {
                 <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
                   <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
                   <img 
-                    src={t.trophyImage || '/default-trophy.jpg'} 
+                    src={t.trophyImage || '/default-trophy.png'} 
                     alt="Champion Trophy" 
                     onError={(e) => {
                       const img = e.target as HTMLImageElement;
                       if (!img.dataset.fallbackApplied) {
                         img.dataset.fallbackApplied = '1';
-                        img.src = '/default-trophy.jpg';
+                        img.src = '/default-trophy.png';
                       }
                     }}
                     className={clsx(
