@@ -4,13 +4,14 @@ import { format } from 'date-fns';
 import { 
   MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
   Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
-  RefreshCw, X, Building2,
+  RefreshCw, X, Building2, Volume2, VolumeX,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
 import { MatchEventIcon, FootballIcon } from '../../components/match/MatchEventIcon';
 import { LiveEventOverlay, LiveBroadcastAlert } from '../../components/match/LiveEventOverlay';
+import { isLiveSoundMuted, setLiveSoundMuted, unlockLiveSound } from '../../utils/broadcastSound';
 import { clsx } from 'clsx';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
@@ -504,7 +505,21 @@ export const PublicTournamentPage: React.FC = () => {
 
   const [showChampPopup, setShowChampPopup] = useState(false);
   const [hasCelebrated, setHasCelebrated] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(() => isLiveSoundMuted());
   const [liveAlertQueue, setLiveAlertQueue] = useState<LiveBroadcastAlert[]>([]);
+
+  useEffect(() => {
+    const unlock = () => unlockLiveSound();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  const toggleSound = () => {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    setLiveSoundMuted(next);
+    if (!next) unlockLiveSound();
+  };
   const activeAlert = liveAlertQueue[0] || null;
   const dismissAlert = useCallback(() => {
     setLiveAlertQueue((q) => q.slice(1));
@@ -837,16 +852,30 @@ export const PublicTournamentPage: React.FC = () => {
           >
             <Home className="w-3.5 h-3.5" /> Home
           </button>
-          <button
-            onClick={handleShare}
-            className={clsx(
-              "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200",
-              copied ? "text-volt-400 border border-volt-400/30 bg-volt-400/5" : "text-slate-400 hover:text-white"
-            )}
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>{copied ? 'Copied!' : 'Share'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleSound}
+              className={clsx(
+                "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200",
+                soundMuted ? "text-slate-500 hover:text-slate-300" : "text-volt-400 border border-volt-400/25 hover:bg-volt-400/10"
+              )}
+              title={soundMuted ? 'Unmute live event sounds' : 'Mute live event sounds'}
+              aria-label={soundMuted ? 'Unmute live event sounds' : 'Mute live event sounds'}
+            >
+              {soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{soundMuted ? 'Muted' : 'Sound'}</span>
+            </button>
+            <button
+              onClick={handleShare}
+              className={clsx(
+                "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200",
+                copied ? "text-volt-400 border border-volt-400/30 bg-volt-400/5" : "text-slate-400 hover:text-white"
+              )}
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{copied ? 'Copied!' : 'Share'}</span>
+            </button>
+          </div>
         </div>
       </div>
 

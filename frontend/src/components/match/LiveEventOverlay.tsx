@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X, ArrowUpRight, ArrowDownLeft, Target, Undo2, XCircle, Radio, Flag } from 'lucide-react';
 import { clsx } from 'clsx';
 import { FootballIcon, MATCH_EVENT_META } from './MatchEventIcon';
+import { playLiveEventSound } from '../../utils/broadcastSound';
 
 export interface LiveBroadcastAlert {
   id: string;
@@ -35,6 +36,7 @@ export const LiveEventOverlay: React.FC<{
 }> = ({ alert, onDismiss }) => {
   useEffect(() => {
     if (!alert) return;
+    playLiveEventSound(alert.type);
     const timer = window.setTimeout(onDismiss, DURATION_MS);
     return () => window.clearTimeout(timer);
   }, [alert, onDismiss]);
@@ -57,8 +59,8 @@ export const LiveEventOverlay: React.FC<{
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes broadcastShimmer {
-          0%   { transform: translateX(-120%) skewX(-20deg); }
-          100% { transform: translateX(260%) skewX(-20deg); }
+          0%   { transform: translateX(-100%); }
+          100% { transform: translateX(100%); }
         }
         @keyframes broadcastProgress {
           from { width: 100%; }
@@ -95,11 +97,17 @@ export const LiveEventOverlay: React.FC<{
         role="status"
         aria-live="assertive"
       >
-        {/* Sweeping broadcast shimmer */}
-        <div
-          className="absolute inset-y-0 w-24 bg-white/25 pointer-events-none"
-          style={{ animation: 'broadcastShimmer 1.3s ease-out 0.15s 1 both' }}
-        />
+        {/* Full-width sweeping broadcast glaze */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div
+            className="absolute inset-0 w-full h-full"
+            style={{
+              background:
+                'linear-gradient(110deg, transparent 32%, rgba(255,255,255,0.38) 50%, transparent 68%)',
+              animation: 'broadcastShimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s 1 both',
+            }}
+          />
+        </div>
 
         <div className="relative flex items-center gap-4 px-5 py-4">
           {/* Animated Icon Visual */}
