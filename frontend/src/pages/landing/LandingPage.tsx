@@ -83,13 +83,18 @@ const TournamentCard: React.FC<{ tournament: PublicTournament }> = ({ tournament
     >
       {/* Banner */}
       <div className="relative h-36 overflow-hidden bg-gradient-to-br from-[#1a1f2e] to-[#0d1117]">
-        {tournament.banner ? (
-          <img src={tournament.banner} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-60" />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Trophy className="w-16 h-16 text-white/5" />
-          </div>
-        )}
+        <img
+          src={tournament.banner || '/default-banner.jpg'}
+          alt=""
+          onError={(e) => {
+            const img = e.target as HTMLImageElement;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = '/default-banner.jpg';
+            }
+          }}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-60"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0d1117] via-[#0d1117]/40 to-transparent" />
 
         {/* Association logo + status */}
@@ -110,11 +115,20 @@ const TournamentCard: React.FC<{ tournament: PublicTournament }> = ({ tournament
         </div>
 
         {/* Tournament logo */}
-        {tournament.logo && (
-          <div className="absolute bottom-3 left-3 w-10 h-10 rounded-xl bg-black/50 border border-white/10 overflow-hidden backdrop-blur-sm">
-            <img src={tournament.logo} alt="" className="w-full h-full object-contain p-1" />
-          </div>
-        )}
+        <div className="absolute bottom-3 left-3 w-10 h-10 rounded-xl bg-[#0e161d] border border-white/10 overflow-hidden backdrop-blur-sm">
+          <img
+            src={tournament.logo || '/default-logo.jpg'}
+            alt=""
+            onError={(e) => {
+              const img = e.target as HTMLImageElement;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src = '/default-logo.jpg';
+              }
+            }}
+            className="w-full h-full object-contain p-0.5"
+          />
+        </div>
       </div>
 
       {/* Content */}

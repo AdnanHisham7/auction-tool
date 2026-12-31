@@ -391,13 +391,18 @@ export const PublicMatchDetailPage: React.FC = () => {
       <main className="max-w-5xl mx-auto px-4 pt-6 space-y-6">
         {/* Broadcast Scoreboard Hero */}
         <section className="relative rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#131d27] to-[#0c1218] shadow-2xl">
-          {tournament?.banner && (
-            <img
-              src={tournament.banner}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
-            />
-          )}
+          <img
+            src={tournament?.banner || '/default-banner.jpg'}
+            alt=""
+            onError={(e) => {
+              const img = e.target as HTMLImageElement;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src = '/default-banner.jpg';
+              }
+            }}
+            className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
+          />
           <div className="relative z-10 p-5 sm:p-8 space-y-6">
             {/* Status & Stage Strip */}
             <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">

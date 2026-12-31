@@ -411,9 +411,18 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
       {/* Banner */}
       <div className="relative h-48 sm:h-64 bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] overflow-hidden">
-        {tournament.banner && (
-          <img src={tournament.banner} alt="" className="w-full h-full object-cover opacity-40" />
-        )}
+        <img
+          src={tournament.banner || '/default-banner.jpg'}
+          alt=""
+          onError={(e) => {
+            const img = e.target as HTMLImageElement;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = '/default-banner.jpg';
+            }
+          }}
+          className="w-full h-full object-cover opacity-45"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-[#080c12] via-[#080c12]/30 to-transparent" />
       </div>
 
@@ -424,15 +433,20 @@ export const PublicTournamentDetailPage: React.FC = () => {
             {/* Title card */}
             <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4">
               <div className="flex items-start gap-4">
-                {tournament.logo ? (
-                  <div className="w-14 h-14 rounded-xl bg-white/5 border border-white/10 overflow-hidden flex-shrink-0">
-                    <img src={tournament.logo} alt="" className="w-full h-full object-contain p-1" />
-                  </div>
-                ) : (
-                  <div className="w-14 h-14 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
-                    <Trophy className="w-7 h-7 text-slate-600" />
-                  </div>
-                )}
+                <div className="w-14 h-14 rounded-xl bg-[#0e161d] border border-white/10 overflow-hidden flex-shrink-0">
+                  <img
+                    src={tournament.logo || '/default-logo.jpg'}
+                    alt=""
+                    onError={(e) => {
+                      const img = e.target as HTMLImageElement;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = '/default-logo.jpg';
+                      }
+                    }}
+                    className="w-full h-full object-contain p-0.5"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{tournament.associationId?.name}</span>

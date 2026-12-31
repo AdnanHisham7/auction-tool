@@ -807,10 +807,19 @@ export const PublicTournamentPage: React.FC = () => {
             <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
               <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full animate-pulse" />
               <img 
-                src={t.trophyImage || '/winner-trophy.png'} 
+                src={t.trophyImage || '/default-trophy.jpg'} 
                 alt="Golden Cup" 
-                onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
-                className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_10px_20px_rgba(202,250,56,0.3)] animate-bounce"
+                onError={(e) => {
+                  const img = e.target as HTMLImageElement;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = '/default-trophy.jpg';
+                  }
+                }}
+                className={clsx(
+                  "w-full h-full object-contain relative z-10 filter drop-shadow-[0_10px_20px_rgba(202,250,56,0.3)] animate-bounce",
+                  !t.trophyImage && "mix-blend-screen"
+                )}
                 style={{ animationDuration: '2.5s' }}
               />
             </div>
@@ -915,9 +924,15 @@ export const PublicTournamentPage: React.FC = () => {
         <div className="absolute -top-24 right-4 md:right-8 w-32 h-44 md:w-56 md:h-72 pointer-events-none select-none z-0 mix-blend-screen overflow-visible">
           <div className="absolute inset-0 bg-volt-400/10 blur-[60px] rounded-full animate-pulse duration-[4000ms]" />
           <img 
-            src={t.trophyImage || '/winner-trophy.png'} 
+            src={t.trophyImage || '/default-trophy.jpg'} 
             alt="Tournament Trophy"
-            onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
+            onError={(e) => {
+              const img = e.target as HTMLImageElement;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src = '/default-trophy.jpg';
+              }
+            }}
             className="w-full h-full object-contain filter drop-shadow-[0_10px_30px_rgba(202,250,56,0.2)] opacity-35 sm:opacity-50 md:opacity-85 transition-all"
           />
           <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-b from-transparent to-[#0a0f14]" />
@@ -928,13 +943,13 @@ export const PublicTournamentPage: React.FC = () => {
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
             <img 
               src={t.logo || '/default-logo.jpg'} 
-              className="w-full h-full object-contain rounded-2xl" 
+              className="w-full h-full object-contain rounded-xl" 
               alt={`${t.name} Logo`}
               onError={(e) => {
                 const img = e.target as HTMLImageElement;
                 if (!img.dataset.fallbackApplied) {
                   img.dataset.fallbackApplied = '1';
-                  img.src = '/default-logo.png';
+                  img.src = '/default-logo.jpg';
                 }
               }}
             />
@@ -1238,10 +1253,19 @@ export const PublicTournamentPage: React.FC = () => {
                 <div className="w-24 h-24 mx-auto mb-4 relative flex items-center justify-center">
                   <div className="absolute inset-0 bg-amber-400/20 blur-xl rounded-full" />
                   <img 
-                    src={t.trophyImage || '/winner-trophy.png'} 
+                    src={t.trophyImage || '/default-trophy.jpg'} 
                     alt="Champion Trophy" 
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/winner-trophy.png'; }}
-                    className="w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce" 
+                    onError={(e) => {
+                      const img = e.target as HTMLImageElement;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = '/default-trophy.jpg';
+                      }
+                    }}
+                    className={clsx(
+                      "w-full h-full object-contain relative z-10 filter drop-shadow-[0_4px_12px_rgba(251,191,36,0.3)] animate-bounce",
+                      !t.trophyImage && "mix-blend-screen"
+                    )} 
                     style={{ animationDuration: '3s' }}
                   />
                 </div>

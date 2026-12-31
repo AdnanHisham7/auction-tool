@@ -1451,23 +1451,27 @@ export const TournamentEditPage: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
-            { kind: 'banner' as const, label: 'Banner Image', hint: 'Landscape (16:9)', src: tournament.banner },
-            { kind: 'logo' as const, label: 'Tournament Logo', hint: 'Square PNG/JPG', src: tournament.logo },
-            { kind: 'trophy' as const, label: 'Trophy Image', hint: 'Portrait PNG recommended', src: tournament.trophyImage },
+            { kind: 'banner' as const, label: 'Banner Image', hint: 'Landscape (16:9)', src: tournament.banner, fallback: '/default-banner.jpg' },
+            { kind: 'logo' as const, label: 'Tournament Logo', hint: 'Square PNG/JPG', src: tournament.logo, fallback: '/default-logo.jpg' },
+            { kind: 'trophy' as const, label: 'Trophy Image', hint: 'Portrait PNG recommended', src: tournament.trophyImage, fallback: '/default-trophy.jpg' },
           ].map((asset) => (
             <div key={asset.kind} className="bg-pitch-900/70 border border-white/10 rounded-xl p-3 space-y-2.5">
               <div className="h-28 rounded-lg bg-pitch-800 border border-white/10 overflow-hidden flex items-center justify-center relative">
-                {asset.src ? (
-                  <img
-                    src={asset.src}
-                    alt={asset.label}
-                    className={asset.kind === 'banner' ? 'w-full h-full object-cover' : 'w-full h-full object-contain p-1'}
-                  />
-                ) : (
-                  <div className="text-center text-slate-600">
-                    <ImageIcon className="w-6 h-6 mx-auto mb-1" />
-                    <span className="text-[10px]">Default</span>
-                  </div>
+                <img
+                  src={asset.src || asset.fallback}
+                  alt={asset.label}
+                  className={
+                    asset.kind === 'banner'
+                      ? 'w-full h-full object-cover'
+                      : asset.kind === 'trophy' && !asset.src
+                      ? 'w-full h-full object-contain p-1 mix-blend-screen'
+                      : 'w-full h-full object-contain p-1'
+                  }
+                />
+                {!asset.src && (
+                  <span className="absolute top-1.5 left-1.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/70 text-slate-300 border border-white/10">
+                    Default
+                  </span>
                 )}
                 {uploadingAsset === asset.kind && (
                   <div className="absolute inset-0 bg-black/70 flex items-center justify-center text-xs font-semibold text-volt-400">
