@@ -1,31 +1,67 @@
-import { SubscriptionModel, ISubscription, ISubscriptionPeriod } from '../../infrastructure/database/models/Subscription.model';
-import { AssociationModel } from '../../infrastructure/database/models/Tournament.model';
-import { PricingConfigModel } from '../../infrastructure/database/models/PricingConfig.model';
-import { AppError } from '../../utils/response';
+import {
+  SubscriptionModel,
+  ISubscription,
+  ISubscriptionPeriod,
+} from '../../infrastructure/database/models/Subscription.model';
 import { PricingCycle } from '../../infrastructure/database/models/PricingConfig.model';
+import { AppError } from '../../utils/response';
+import { assertObjectId, clampPagination } from '../../utils/validation';
 
-function addPeriod(date: Date, cycle: PricingCycle): Date {
-  const d = new Date(date);
+export function startOfUtcDay(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 0, 0, 0, 0));
+}
+
+export function addUtcPeriodEnd(start: Date, cycle: PricingCycle): Date {
+  const year = start.getUTCFullYear();
+  const month = start.getUTCMonth();
+  const day = start.getUTCDate();
+
+  let targetYear = year;
+  let targetMonth = month;
   if (cycle === 'monthly') {
-    d.setMonth(d.getMonth() + 1);
+    targetMonth += 1;
+    if (targetMonth > 11) {
+      targetYear += Math.floor(targetMonth / 12);
+      targetMonth %= 12;
+    }
   } else {
-    d.setFullYear(d.getFullYear() + 1);
+    targetYear += 1;
   }
-  d.setHours(23, 59, 59, 999);
-  return d;
+
+  // Clamp day to last day of target month (prevents Jan 31 -> Mar 3 overflow)
+  const daysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, daysInTargetMonth);
+
+  // Subtract 1 ms from the next period start so periods don't overlap
+  const nextPeriodStart = Date.UTC(targetYear, targetMonth, clampedDay, 0, 0, 0, 0);
+  return new Date(nextPeriodStart - 1);
 }
 
-function buildPeriodEnd(start: Date, cycle: PricingCycle): Date {
-  return addPeriod(start, cycle);
+export function nextUtcDayStart(periodEnd: Date): Date {
+  const d = new Date(periodEnd.getTime() + 1);
+  return startOfUtcDay(d);
 }
 
-export function deriveSubscriptionStatus(subscription: ISubscription): 'active' | 'expired' | 'not_applicable' {
-  const now = new Date();
-  const activePeriod = subscription.periods.find(
-    (p) => p.periodStart <= now && p.periodEnd >= now && p.paymentStatus === 'paid'
+function sameUtcDate(a: Date, b: Date): boolean {
+  return (
+    a.getUTCFullYear() === b.getUTCFullYear() &&
+    a.getUTCMonth() === b.getUTCMonth() &&
+    a.getUTCDate() === b.getUTCDate()
   );
-  if (activePeriod) return 'active';
-  return 'expired';
+}
+
+export function deriveSubscriptionStatus(
+  subscription: Pick<ISubscription, 'status' | 'periods'>
+): 'active' | 'expired' | 'not_applicable' {
+  if (subscription.status === 'cancelled') return 'expired';
+  const now = new Date();
+  const activePeriod = (subscription.periods || []).find(
+    (p) =>
+      new Date(p.periodStart) <= now &&
+      new Date(p.periodEnd) >= now &&
+      p.paymentStatus === 'paid'
+  );
+  return activePeriod ? 'active' : 'expired';
 }
 
 interface CreateSubscriptionInput {
@@ -35,36 +71,42 @@ interface CreateSubscriptionInput {
   startDate: Date;
   amount: number;
   createdBy: string;
+  markFirstPeriodPaid?: boolean;
+  paymentReference?: string;
 }
 
 export class SubscriptionService {
   static async createSubscription(input: CreateSubscriptionInput): Promise<ISubscription> {
-    const periodStart = new Date(input.startDate);
-    periodStart.setHours(0, 0, 0, 0);
-    const periodEnd = buildPeriodEnd(periodStart, input.cycle);
+    const periodStart = startOfUtcDay(new Date(input.startDate));
+    const periodEnd = addUtcPeriodEnd(periodStart, input.cycle);
 
-    const subscription = await SubscriptionModel.create({
+    const firstPeriod: any = {
+      periodStart,
+      periodEnd,
+      amount: input.amount,
+      paymentStatus: input.markFirstPeriodPaid ? 'paid' : 'unpaid',
+      ...(input.markFirstPeriodPaid
+        ? {
+            paymentDate: new Date(),
+            paymentReference: input.paymentReference,
+            markedPaidBy: input.createdBy,
+          }
+        : {}),
+    };
+
+    return SubscriptionModel.create({
       associationId: input.associationId,
       portalType: input.portalType,
       cycle: input.cycle,
       status: 'active',
       startDate: periodStart,
-      periods: [
-        {
-          periodStart,
-          periodEnd,
-          amount: input.amount,
-          paymentStatus: 'unpaid',
-        },
-      ],
+      periods: [firstPeriod],
       createdBy: input.createdBy,
     });
-
-    return subscription;
   }
 
-  static async listAll(page = 1, limit = 20) {
-    const skip = (page - 1) * limit;
+  static async listAll(rawPage = 1, rawLimit = 20): Promise<{ subscriptions: any[]; total: number; page: number; limit: number }> {
+    const { page, limit, skip } = clampPagination(rawPage, rawLimit);
     const [subscriptions, total] = await Promise.all([
       SubscriptionModel.find()
         .populate('associationId', 'name slug portalType contactEmail')
@@ -76,15 +118,32 @@ export class SubscriptionService {
       SubscriptionModel.countDocuments(),
     ]);
 
-    return { subscriptions: subscriptions.map((s) => ({ ...s, subscriptionStatus: deriveSubscriptionStatus(s as any) })), total };
+    return {
+      subscriptions: subscriptions.map((s) => ({
+        ...s,
+        subscriptionStatus: deriveSubscriptionStatus(s as any),
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 
-  static async getById(id: string) {
+  static async getById(id: string, requester?: { role: string; associationId?: string }): Promise<any> {
+    assertObjectId(id, 'subscription ID');
     const sub = await SubscriptionModel.findById(id)
       .populate('associationId', 'name slug portalType contactEmail country city')
       .populate('createdBy', 'firstName lastName email')
       .lean();
     if (!sub) throw new AppError('Subscription not found', 404);
+
+    if (requester && requester.role === 'association') {
+      const subAssocId = (sub.associationId as any)?._id?.toString() || sub.associationId?.toString();
+      if (!requester.associationId || subAssocId !== requester.associationId) {
+        throw new AppError('Access denied', 403);
+      }
+    }
+
     return { ...sub, subscriptionStatus: deriveSubscriptionStatus(sub as any) };
   }
 
@@ -93,31 +152,35 @@ export class SubscriptionService {
     periodIndex: number,
     data: { paymentDate: Date; paymentReference?: string; notes?: string; markedPaidBy: string }
   ) {
+    assertObjectId(subscriptionId, 'subscription ID');
     const sub = await SubscriptionModel.findById(subscriptionId);
     if (!sub) throw new AppError('Subscription not found', 404);
-    if (!sub.periods[periodIndex]) throw new AppError('Period not found', 404);
-    if (sub.periods[periodIndex].paymentStatus === 'paid') throw new AppError('Period already marked as paid', 400);
+    if (!Number.isInteger(periodIndex) || !sub.periods[periodIndex]) {
+      throw new AppError('Period not found', 404);
+    }
+    if (sub.periods[periodIndex].paymentStatus === 'paid') {
+      throw new AppError('Period already marked as paid', 400);
+    }
 
+    const payDate = Number.isNaN(data.paymentDate.getTime()) ? new Date() : data.paymentDate;
     sub.periods[periodIndex].paymentStatus = 'paid';
-    sub.periods[periodIndex].paymentDate = data.paymentDate;
+    sub.periods[periodIndex].paymentDate = payDate;
     sub.periods[periodIndex].paymentReference = data.paymentReference;
     sub.periods[periodIndex].notes = data.notes;
     sub.periods[periodIndex].markedPaidBy = data.markedPaidBy as any;
 
+    if (sub.status === 'expired') sub.status = 'active';
+
+    // Ensure next period exists after the last period
     const lastPeriod = sub.periods[sub.periods.length - 1];
-    const nextStart = new Date(lastPeriod.periodEnd);
-    nextStart.setSeconds(nextStart.getSeconds() + 1);
-    nextStart.setHours(0, 0, 0, 0);
-
-    const nextEnd = buildPeriodEnd(nextStart, sub.cycle);
-    const nextAlreadyExists = sub.periods.some(
-      (p) => p.periodStart.getTime() === nextStart.getTime()
+    const nextStart = nextUtcDayStart(new Date(lastPeriod.periodEnd));
+    const nextAlreadyExists = sub.periods.some((p) =>
+      sameUtcDate(new Date(p.periodStart), nextStart)
     );
-
-    if (!nextAlreadyExists) {
+    if (periodIndex === sub.periods.length - 1 && !nextAlreadyExists) {
       sub.periods.push({
         periodStart: nextStart,
-        periodEnd: nextEnd,
+        periodEnd: addUtcPeriodEnd(nextStart, sub.cycle),
         amount: lastPeriod.amount,
         paymentStatus: 'unpaid',
       } as ISubscriptionPeriod);
@@ -128,17 +191,15 @@ export class SubscriptionService {
   }
 
   static async addNextPeriod(subscriptionId: string) {
+    assertObjectId(subscriptionId, 'subscription ID');
     const sub = await SubscriptionModel.findById(subscriptionId);
     if (!sub) throw new AppError('Subscription not found', 404);
 
     const lastPeriod = sub.periods[sub.periods.length - 1];
     if (!lastPeriod) throw new AppError('No periods found', 400);
 
-    const nextStart = new Date(lastPeriod.periodEnd);
-    nextStart.setSeconds(nextStart.getSeconds() + 1);
-    nextStart.setHours(0, 0, 0, 0);
-
-    const nextEnd = buildPeriodEnd(nextStart, sub.cycle);
+    const nextStart = nextUtcDayStart(new Date(lastPeriod.periodEnd));
+    const nextEnd = addUtcPeriodEnd(nextStart, sub.cycle);
 
     sub.periods.push({
       periodStart: nextStart,
@@ -153,18 +214,29 @@ export class SubscriptionService {
 
   static async update(
     subscriptionId: string,
-    data: { cycle?: PricingCycle; notes?: string }
+    data: { cycle?: PricingCycle; notes?: string; status?: 'active' | 'expired' | 'cancelled' }
   ) {
-    const sub = await SubscriptionModel.findByIdAndUpdate(subscriptionId, { $set: data }, { new: true });
+    assertObjectId(subscriptionId, 'subscription ID');
+    const safeUpdate: Record<string, unknown> = {};
+    if (data.cycle) safeUpdate.cycle = data.cycle;
+    if (data.notes !== undefined) safeUpdate.notes = data.notes;
+    if (data.status) safeUpdate.status = data.status;
+
+    const sub = await SubscriptionModel.findByIdAndUpdate(
+      subscriptionId,
+      { $set: safeUpdate },
+      { new: true, runValidators: true }
+    );
     if (!sub) throw new AppError('Subscription not found', 404);
     return sub;
   }
 
-  static async getByAssociationId(associationId: string) {
-    const sub = await SubscriptionModel.findOne({ associationId }).lean();
+  static async getByAssociationId(associationId: string): Promise<any> {
+    assertObjectId(associationId, 'association ID');
+    const sub = await SubscriptionModel.findOne({ associationId })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean();
     if (!sub) return null;
     return { ...sub, subscriptionStatus: deriveSubscriptionStatus(sub as any) };
   }
 }
-
-

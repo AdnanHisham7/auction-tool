@@ -88,7 +88,7 @@ export class AuctionPortalService {
   static async getById(
     portalId: string,
     requester?: { role: string; associationId?: string; userId?: string }
-  ) {
+  ): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const portal = await AuctionPortalModel.findOne({ _id: portalId, isDeleted: false }).lean();
     if (!portal) throw new AppError('Auction portal not found', 404);
@@ -484,7 +484,7 @@ export class AuctionPortalService {
     portalId: string,
     associationId: string | undefined,
     auctioneerId: string
-  ) {
+  ): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const filter: any = { _id: portalId, isDeleted: false };
     if (associationId) filter.associationId = associationId;
@@ -946,7 +946,7 @@ export class AuctionPortalService {
     await AuctionPortalService.activateCurrentPlayer(portalId);
   }
 
-  static async pauseAuction(portalId: string, associationId?: string) {
+  static async pauseAuction(portalId: string, associationId?: string): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const filter: any = { _id: portalId, isDeleted: false };
     if (associationId) filter.associationId = associationId;
@@ -964,7 +964,7 @@ export class AuctionPortalService {
     return AuctionPortalService.getById(portalId);
   }
 
-  static async resumeAuction(portalId: string, associationId?: string) {
+  static async resumeAuction(portalId: string, associationId?: string): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const filter: any = { _id: portalId, isDeleted: false, status: 'paused' };
     if (associationId) filter.associationId = associationId;
@@ -980,7 +980,7 @@ export class AuctionPortalService {
     return AuctionPortalService.getById(portalId);
   }
 
-  static async skipPlayer(portalId: string, associationId?: string, reason?: string) {
+  static async skipPlayer(portalId: string, associationId?: string, reason?: string): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const filter: any = { _id: portalId, isDeleted: false };
     if (associationId) filter.associationId = associationId;
@@ -1044,7 +1044,7 @@ export class AuctionPortalService {
     return { endedPlayers: endedCount };
   }
 
-  static async restartAuction(portalId: string, associationId?: string) {
+  static async restartAuction(portalId: string, associationId?: string): Promise<any> {
     assertObjectId(portalId, 'portalId');
     const filter: any = { _id: portalId, isDeleted: false };
     if (associationId) filter.associationId = associationId;
