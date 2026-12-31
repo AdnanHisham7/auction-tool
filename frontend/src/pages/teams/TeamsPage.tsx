@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus } from 'lucide-react';
-import { teamApi, tournamentApi, statsApi, associationApi } from '../../services/api';
+import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus, Camera, X } from 'lucide-react';
+import { teamApi, tournamentApi, statsApi, associationApi, playerApi, managerTeamApi } from '../../services/api';
 import { RootState } from '../../store';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, ColorPicker } from '../../components/ui';
 import { toast } from 'sonner';
@@ -357,6 +357,313 @@ const CreateTeamModal: React.FC<{
   );
 };
 
+// ======================== Squad Player Card (Portrait Style) ========================
+const SquadPlayerCard: React.FC<{ player: any; isCaptain?: boolean; onClick: () => void }> = ({
+  player, isCaptain, onClick,
+}) => {
+  const overall = player.skills?.overall || 70;
+  const ratingColor =
+    overall >= 85 ? 'text-volt-400' : overall >= 75 ? 'text-field-400' : overall >= 65 ? 'text-ice-400' : 'text-slate-400';
+  const displayJersey = player.jerseyNumber || '?';
+
+  return (
+    <div
+      onClick={onClick}
+      className="relative aspect-[2/3] rounded-2xl overflow-hidden border border-white/10 bg-black group cursor-pointer transition-all duration-300 hover:border-volt-400/40 hover:-translate-y-1 hover:shadow-2xl hover:shadow-volt-400/10"
+    >
+      {/* Background / photo */}
+      <div className="absolute inset-0">
+        {player.photo ? (
+          <img
+            src={player.photo}
+            alt={`${player.firstName} ${player.lastName}`}
+            className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="h-full w-full bg-gradient-to-br from-pitch-600 to-pitch-900 flex items-center justify-center">
+            <span className="font-display font-black text-[84px] leading-none text-white/5 select-none">
+              {displayJersey}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Gradient overlay */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/15 z-10" />
+
+      {/* Top info */}
+      <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-start justify-between gap-1">
+        <div className="min-w-0">
+          <p className="text-[9px] uppercase tracking-[0.5px] text-white/60 font-semibold truncate">
+            {String(player.position || '').replace(/_/g, ' ')}
+          </p>
+          <h4 className="font-display font-black uppercase leading-none text-white text-sm mt-1 truncate">
+            {player.firstName}
+          </h4>
+          {player.lastName && (
+            <h4 className="font-display font-black uppercase leading-none text-white/90 text-sm truncate">
+              {player.lastName}
+            </h4>
+          )}
+        </div>
+        <div className="text-right flex-shrink-0">
+          <p className="text-[8px] text-white/50 uppercase tracking-wider">OVR</p>
+          <div className={clsx('font-display text-2xl font-black leading-none', ratingColor)}>
+            {overall}
+          </div>
+        </div>
+      </div>
+
+      {/* Captain badge */}
+      {isCaptain && (
+        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-gold-400/20 border border-gold-400/50 text-gold-400 px-1.5 py-0.5 rounded-full text-[9px] font-bold">
+          <Crown className="w-2.5 h-2.5" />
+          C
+        </div>
+      )}
+
+      {/* Watermark jersey */}
+      <div className="absolute inset-0 flex items-center justify-center z-0 pointer-events-none">
+        <span className="font-display font-black text-[96px] leading-none text-white/[0.04] select-none">
+          {displayJersey}
+        </span>
+      </div>
+
+      {/* Bottom info */}
+      <div className="absolute bottom-0 left-0 right-0 z-20 p-2.5">
+        <div className="flex items-end justify-between gap-1">
+          {player.category ? (
+            <span className="text-[9px] font-bold text-ice-400 bg-ice-400/15 border border-ice-400/30 px-1.5 py-0.5 rounded-full uppercase">
+              {player.category}
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="text-right">
+            <p className="text-[8px] text-white/40 uppercase">{player.soldPrice ? 'Sold' : 'Base'}</p>
+            <p className="text-[11px] text-field-400 font-mono font-bold leading-none">
+              ₹{Number(player.soldPrice || player.basePrice || 0).toLocaleString()}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ======================== Add Squad Player Modal ========================
+const POSITIONS = [
+  { value: 'GK', label: 'GK - Goalkeeper' },
+  { value: 'CB', label: 'CB - Centre Back' },
+  { value: 'RB', label: 'RB - Right Back' },
+  { value: 'LB', label: 'LB - Left Back' },
+  { value: 'DMF', label: 'DMF - Defensive Mid' },
+  { value: 'CMF', label: 'CMF - Central Mid' },
+  { value: 'AMF', label: 'AMF - Attacking Mid' },
+  { value: 'RWF', label: 'RWF - Right Wing' },
+  { value: 'LWF', label: 'LWF - Left Wing' },
+  { value: 'CF', label: 'CF - Centre Forward' },
+  { value: 'SS', label: 'SS - Second Striker' },
+  { value: 'goalkeeper', label: 'Goalkeeper' },
+  { value: 'defender', label: 'Defender' },
+  { value: 'midfielder', label: 'Midfielder' },
+  { value: 'forward', label: 'Forward' },
+  { value: 'all_rounder', label: 'All Rounder' },
+];
+const CATEGORIES = ['A', 'B', 'C', 'D', 'icon', 'emerging', 'uncategorized'];
+
+const AddSquadPlayerModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  teamId: string;
+  tournamentId: string;
+  isManager: boolean;
+  onAdded: () => void;
+}> = ({ isOpen, onClose, teamId, tournamentId, isManager, onAdded }) => {
+  const [loading, setLoading] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const photoInputRef = React.useRef<HTMLInputElement>(null);
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    dateOfBirth: '',
+    position: 'CMF',
+    category: 'C',
+    nationality: '',
+    jerseyNumber: '',
+    basePrice: 0,
+    overallRating: 70,
+    bio: '',
+  });
+
+  const f = (k: keyof typeof form, v: string | number) =>
+    setForm((p) => ({ ...p, [k]: v }));
+
+  const resetAll = () => {
+    setForm({
+      firstName: '',
+      lastName: '',
+      dateOfBirth: '',
+      position: 'CMF',
+      category: 'C',
+      nationality: '',
+      jerseyNumber: '',
+      basePrice: 0,
+      overallRating: 70,
+      bio: '',
+    });
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+  };
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Photo must be under 5 MB');
+      return;
+    }
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.firstName.trim() || !form.dateOfBirth || !form.position) {
+      toast.error('First name, date of birth, and position are required');
+      return;
+    }
+    setLoading(true);
+    try {
+      const payload: Record<string, unknown> = {
+        tournamentId,
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim() || undefined,
+        dateOfBirth: form.dateOfBirth,
+        position: form.position,
+        category: form.category,
+        nationality: form.nationality.trim() || undefined,
+        jerseyNumber: form.jerseyNumber ? Number(form.jerseyNumber) : undefined,
+        basePrice: Number(form.basePrice) || 0,
+        bio: form.bio.trim() || undefined,
+        skills: { overall: Number(form.overallRating) || 70 },
+      };
+
+      const res = isManager
+        ? await managerTeamApi.addPlayer(payload)
+        : await playerApi.register({ ...payload, teamId });
+
+      const createdId = res.data?.data?._id;
+      if (photoFile && createdId) {
+        try {
+          await playerApi.uploadPhoto(createdId, photoFile);
+        } catch {
+          toast.warning('Player added, but photo upload failed');
+        }
+      }
+
+      toast.success('Player added to squad!');
+      resetAll();
+      onAdded();
+      onClose();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to add player');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Add Player to Squad" size="lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Photo Upload */}
+        <div className="flex items-center gap-4 bg-pitch-900/60 border border-white/10 rounded-xl p-3">
+          <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-pitch-700 border border-white/10 flex items-center justify-center flex-shrink-0">
+            {photoPreview ? (
+              <img src={photoPreview} alt="Preview" className="w-full h-full object-cover object-top" />
+            ) : (
+              <Camera className="w-6 h-6 text-slate-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white">Player Photo (optional)</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">JPG, PNG, or WebP · Max 5 MB</p>
+            <div className="flex items-center gap-2 mt-2">
+              <Button type="button" variant="secondary" size="xs" onClick={() => photoInputRef.current?.click()} icon={<Upload className="w-3 h-3" />}>
+                {photoFile ? 'Change Photo' : 'Upload Photo'}
+              </Button>
+              {photoFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (photoPreview) URL.revokeObjectURL(photoPreview);
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                  }}
+                  className="text-xs text-ember-400 hover:underline flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" /> Remove
+                </button>
+              )}
+            </div>
+            <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="First Name *" value={form.firstName} onChange={(e) => f('firstName', e.target.value)} required />
+          <Input label="Last Name" value={form.lastName} onChange={(e) => f('lastName', e.target.value)} />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+              Date of Birth *
+            </label>
+            <input
+              type="date"
+              className="input w-full"
+              value={form.dateOfBirth}
+              onChange={(e) => f('dateOfBirth', e.target.value)}
+              required
+            />
+          </div>
+          <Input
+            label="Jersey No."
+            type="number"
+            min={1}
+            max={99}
+            value={form.jerseyNumber}
+            onChange={(e) => f('jerseyNumber', e.target.value)}
+          />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Select label="Position *" value={form.position} onChange={(e) => f('position', e.target.value)} options={POSITIONS} />
+          <Select
+            label="Category"
+            value={form.category}
+            onChange={(e) => f('category', e.target.value)}
+            options={CATEGORIES.map((c) => ({ value: c, label: c.toUpperCase() }))}
+          />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Input label="Nationality" value={form.nationality} onChange={(e) => f('nationality', e.target.value)} placeholder="e.g. Indian" />
+          <Input label="Overall Rating" type="number" min={1} max={100} value={form.overallRating} onChange={(e) => f('overallRating', Number(e.target.value))} />
+          <Input label="Base Price (₹)" type="number" min={0} value={form.basePrice} onChange={(e) => f('basePrice', Number(e.target.value))} />
+        </div>
+        <Input label="Bio (optional)" value={form.bio} onChange={(e) => f('bio', e.target.value)} placeholder="Short player bio..." />
+
+        <div className="flex gap-3 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Add Player</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
 // ======================== Team Detail Page ========================
 export const TeamDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -365,15 +672,17 @@ export const TeamDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [editingCaptain, setEditingCaptain] = useState(false);
+  const [showAddPlayer, setShowAddPlayer] = useState(false);
   const [captainId, setCaptainId] = useState('');
   const { user } = useSelector((s: RootState) => s.auth);
+  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const navigate = useNavigate();
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const isManager = user?.role === 'manager';
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
 
-  useEffect(() => {
+  const loadTeam = useCallback(() => {
     if (!id) return;
     Promise.all([
       teamApi.getById(id),
@@ -383,11 +692,12 @@ export const TeamDetailPage: React.FC = () => {
       setTeam(teamData);
       setTeamStats(sRes.data.data);
 
-      // Extract the string ID from the populated object safely
       const capId = typeof teamData.captainId === 'object' ? teamData.captainId?._id : teamData.captainId;
       setCaptainId(capId || '');
     }).catch(() => toast.error('Failed to load team')).finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => { loadTeam(); }, [loadTeam]);
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -520,42 +830,43 @@ export const TeamDetailPage: React.FC = () => {
 
       {/* Squad */}
       <div>
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
           <h3 className="font-bold text-white">Squad ({players?.length || 0} players)</h3>
-          {isOwner && players?.length > 0 && (
-            <Button variant="secondary" size="sm" icon={<Crown className="w-4 h-4" />} onClick={() => setEditingCaptain(true)}>Set Captain</Button>
-          )}
+          <div className="flex items-center gap-2">
+            {isOwner && players?.length > 0 && (
+              <Button variant="secondary" size="sm" icon={<Crown className="w-4 h-4" />} onClick={() => setEditingCaptain(true)}>Set Captain</Button>
+            )}
+            {isOwner && (() => {
+              const tId = typeof team.tournamentId === 'object' ? team.tournamentId?._id : team.tournamentId;
+              const rosterLocked = isManager && activeTournament?._id === tId && activeTournament?.status === 'ongoing';
+              if (rosterLocked) {
+                return <Badge variant="gray" size="sm">Rosters Locked</Badge>;
+              }
+              return (
+                <Button variant="primary" size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setShowAddPlayer(true)}>
+                  Add Player
+                </Button>
+              );
+            })()}
+          </div>
         </div>
 
         {!players || players.length === 0 ? (
-          <EmptyState icon="👤" title="No players in squad" description="Players are assigned after auction completion" />
+          <EmptyState
+            icon="👤"
+            title="No players in squad"
+            description={isOwner ? 'Add your first player to build your squad.' : 'Players will appear here once added.'}
+            action={isOwner ? <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setShowAddPlayer(true)}>Add Player</Button> : undefined}
+          />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {players.map((p: any) => (
-              <div
+              <SquadPlayerCard
                 key={p._id}
+                player={p}
+                isCaptain={team.captainId?._id === p._id || team.captainId === p._id}
                 onClick={() => navigate(`/app/players/${p._id}`)}
-                className="bg-pitch-800 border border-white/5 rounded-xl p-3 cursor-pointer hover:border-white/15 transition-all group"
-              >
-                <div className="flex items-center gap-2 mb-2">
-                  {p.photo
-                    ? <img src={p.photo} className="w-9 h-9 rounded-lg object-cover object-top flex-shrink-0" />
-                    : <div className="w-9 h-9 rounded-lg bg-pitch-600 flex items-center justify-center text-xs font-bold text-volt-400 flex-shrink-0">{p.jerseyNumber || '?'}</div>
-                  }
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate group-hover:text-volt-400 transition-colors">{p.firstName} {p.lastName}</p>
-                    <p className="text-[10px] text-slate-500">{p.position}</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono text-field-400">₹{(p.soldPrice || p.basePrice)}</span>
-                  {/* Check if captainId exists as an object and match its _id field */}
-                  {(team.captainId?._id === p._id || team.captainId === p._id) && (
-                    <Crown className="w-3 h-3 text-gold-400" />
-                  )}
-                  <span className={clsx('font-display font-black text-sm', p.skills?.overall >= 80 ? 'text-volt-400' : 'text-slate-400')}>{p.skills?.overall}</span>
-                </div>
-              </div>
+              />
             ))}
           </div>
         )}
@@ -606,6 +917,16 @@ export const TeamDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Add Player modal */}
+      <AddSquadPlayerModal
+        isOpen={showAddPlayer}
+        onClose={() => setShowAddPlayer(false)}
+        teamId={team._id}
+        tournamentId={typeof team.tournamentId === 'object' ? team.tournamentId?._id : team.tournamentId}
+        isManager={isManager}
+        onAdded={loadTeam}
+      />
 
       {/* Captain select modal */}
       <Modal isOpen={editingCaptain} onClose={() => setEditingCaptain(false)} title="Set Captain" size="sm">

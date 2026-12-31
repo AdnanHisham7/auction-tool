@@ -18,7 +18,6 @@ import { PlayersPage, PlayerDetailPage } from './pages/players/PlayersPage';
 import { AuctionRoomPage, AuctionsPage } from './pages/auctions/AuctionPage';
 import { AuctionPortalsPage, AuctionPortalDetailPage } from './pages/auctions/AuctionPortalsPage';
 import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
-import { ManagerPlayersPage } from './pages/players/ManagerPlayersPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
 import { StatsPage } from './pages/stats/StatsPage';
@@ -232,8 +231,8 @@ const AppRouter: React.FC = () => {
             <Route path="auction-portals/:id" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalGuard><AuctionPortalDetailPage /></AuctionPortalGuard></ProtectedRoute>} />
             <Route path="auction-portals/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionPortalGuard><AuctionPortalResultsPage /></AuctionPortalGuard></ProtectedRoute>} />
 
-            {/* Manager: manage players in their own team */}
-            <Route path="my-players" element={<ProtectedRoute roles={['manager']}><ManagerPlayersPage /></ProtectedRoute>} />
+            {/* Manager: redirect legacy /my-players to unified My Team / Squad Details page */}
+            <Route path="my-players" element={<Navigate to="/app/my-team" replace />} />
             {/* Manager: My Team redirects to their team detail page */}
             <Route path="my-team" element={<ProtectedRoute roles={['manager']}><ManagerMyTeamRedirect /></ProtectedRoute>} />
 

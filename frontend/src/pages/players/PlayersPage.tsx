@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Plus, Search, Filter, Upload, Download, Edit, Trash2, Eye } from 'lucide-react';
+import { Plus, Search, Filter, Upload, Download, Edit, Trash2, Eye, Camera, X } from 'lucide-react';
 import { playerApi, tournamentApi, statsApi } from '../../services/api';
 import { Player, Tournament } from '../../types';
 import { RootState } from '../../store';
@@ -49,6 +49,9 @@ const RegisterPlayerModal: React.FC<{
   const [selectedTournamentId, setSelectedTournamentId] = useState('');
   const [teams, setTeams] = useState<any[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const photoInputRef = React.useRef<HTMLInputElement>(null);
   const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
     defaultValues: { category: 'C', basePrice: 10000, overallRating: 70 },
@@ -76,16 +79,27 @@ const RegisterPlayerModal: React.FC<{
       const associationId: string | undefined =
         typeof rawAssoc === 'string' ? rawAssoc : (rawAssoc as any)?._id;
 
-      await playerApi.register({
+      const res = await playerApi.register({
         ...data,
         tournamentId: selectedTournamentId,
         associationId,
         skills: { overall: data.overallRating },
       });
+      const createdId = res.data?.data?._id;
+      if (photoFile && createdId) {
+        try {
+          await playerApi.uploadPhoto(createdId, photoFile);
+        } catch {
+          toast.warning('Player registered, but photo upload failed');
+        }
+      }
       toast.success('Player registered!');
       reset();
       setSelectedTournamentId('');
       setTeams([]);
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      setPhotoFile(null);
+      setPhotoPreview(null);
       onCreated();
       onClose();
     } catch (err: any) {
@@ -98,6 +112,52 @@ const RegisterPlayerModal: React.FC<{
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Register Player" size="lg">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {/* Photo Upload */}
+        <div className="flex items-center gap-4 bg-pitch-900/60 border border-white/10 rounded-xl p-3">
+          <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-pitch-700 border border-white/10 flex items-center justify-center flex-shrink-0">
+            {photoPreview ? (
+              <img src={photoPreview} alt="Preview" className="w-full h-full object-cover object-top" />
+            ) : (
+              <Camera className="w-6 h-6 text-slate-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white">Player Photo (optional)</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">JPG, PNG, or WebP · Max 5 MB</p>
+            <div className="flex items-center gap-2 mt-2">
+              <Button type="button" variant="secondary" size="xs" onClick={() => photoInputRef.current?.click()} icon={<Upload className="w-3 h-3" />}>
+                {photoFile ? 'Change Photo' : 'Upload Photo'}
+              </Button>
+              {photoFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (photoPreview) URL.revokeObjectURL(photoPreview);
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                  }}
+                  className="text-xs text-ember-400 hover:underline flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" /> Remove
+                </button>
+              )}
+            </div>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) { toast.error('Photo must be under 5 MB'); return; }
+                if (photoPreview) URL.revokeObjectURL(photoPreview);
+                setPhotoFile(file);
+                setPhotoPreview(URL.createObjectURL(file));
+              }}
+            />
+          </div>
+        </div>
         <div>
           <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Tournament *</label>
           <select

@@ -47,7 +47,6 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
     return [
       { label: 'Dashboard', path: '/app/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
       { label: 'My Team', path: '/app/my-team', icon: <Shield className="w-4 h-4" /> },
-      { label: 'My Players', path: '/app/my-players', icon: <Users className="w-4 h-4" /> },
       { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
       { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
       { label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> },
