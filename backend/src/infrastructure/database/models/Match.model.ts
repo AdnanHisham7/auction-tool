@@ -77,6 +77,10 @@ const TeamSchema = new Schema<ITeam>(
 
 TeamSchema.index({ tournamentId: 1 });
 TeamSchema.index({ managerId: 1 });
+TeamSchema.index(
+  { tournamentId: 1, managerId: 1 },
+  { unique: true, partialFilterExpression: { isDeleted: false } }
+);
 
 export const TeamModel = mongoose.model<ITeam>('Team', TeamSchema);
 
@@ -89,8 +93,19 @@ export interface IMatch extends Document {
   groupId?: string;
   groupName?: string;
   matchday?: number;
-  homeTeamId: mongoose.Types.ObjectId;
-  awayTeamId: mongoose.Types.ObjectId;
+  homeTeamId?: mongoose.Types.ObjectId | null;
+  awayTeamId?: mongoose.Types.ObjectId | null;
+  homeTBDLabel?: string;
+  awayTBDLabel?: string;
+  homeSourceMatchId?: mongoose.Types.ObjectId;
+  awaySourceMatchId?: mongoose.Types.ObjectId;
+  homeSourceOutcome?: 'winner' | 'loser';
+  awaySourceOutcome?: 'winner' | 'loser';
+  homeGroupId?: string;
+  homeGroupPosition?: number;
+  awayGroupId?: string;
+  awayGroupPosition?: number;
+  isBye?: boolean;
   venue?: string;
   scheduledAt: Date;
   status: MatchStatus;
@@ -155,8 +170,19 @@ const MatchSchema = new Schema<IMatch>(
     groupId: String,
     groupName: String,
     matchday: Number,
-    homeTeamId: { type: Schema.Types.ObjectId, ref: 'Team', required: true },
-    awayTeamId: { type: Schema.Types.ObjectId, ref: 'Team', required: true },
+    homeTeamId: { type: Schema.Types.ObjectId, ref: 'Team' },
+    awayTeamId: { type: Schema.Types.ObjectId, ref: 'Team' },
+    homeTBDLabel: String,
+    awayTBDLabel: String,
+    homeSourceMatchId: { type: Schema.Types.ObjectId, ref: 'Match' },
+    awaySourceMatchId: { type: Schema.Types.ObjectId, ref: 'Match' },
+    homeSourceOutcome: { type: String, enum: ['winner', 'loser'], default: 'winner' },
+    awaySourceOutcome: { type: String, enum: ['winner', 'loser'], default: 'winner' },
+    homeGroupId: String,
+    homeGroupPosition: Number,
+    awayGroupId: String,
+    awayGroupPosition: Number,
+    isBye: { type: Boolean, default: false },
     venue: String,
     scheduledAt: { type: Date, required: true },
     status: {

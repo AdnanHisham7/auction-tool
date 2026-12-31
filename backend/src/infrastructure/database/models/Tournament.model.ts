@@ -55,7 +55,6 @@ const AssociationSchema = new Schema<IAssociation>(
   { timestamps: true }
 );
 
-AssociationSchema.index({ slug: 1 });
 AssociationSchema.index({ ownerId: 1 });
 AssociationSchema.index({ isDeleted: 1 });
 
@@ -141,6 +140,7 @@ export interface ITournament extends Document {
     requirePaymentBeforeApproval: boolean;
   };
   teamRegistrations: ITeamRegistration[];
+  auctionId?: mongoose.Types.ObjectId;
   convertedTournamentId?: mongoose.Types.ObjectId;
   isDeleted: boolean;
 }
@@ -151,7 +151,7 @@ const TeamRegistrationSchema = new Schema<ITeamRegistration>(
     teamId: { type: Schema.Types.ObjectId, ref: 'Team' },
     teamName: { type: String, required: true },
     managerName: { type: String, required: true },
-    managerEmail: { type: String, required: true },
+    managerEmail: { type: String, required: true, lowercase: true, trim: true },
     managerPhone: { type: String },
     paymentMethod: { type: String, enum: ['online', 'in_hand'], required: true },
     paymentStatus: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
@@ -242,6 +242,7 @@ const TournamentSchema = new Schema<ITournament>(
       requirePaymentBeforeApproval: { type: Boolean, default: false },
     },
     teamRegistrations: [TeamRegistrationSchema],
+    auctionId: { type: Schema.Types.ObjectId, ref: 'Auction' },
     convertedTournamentId: { type: Schema.Types.ObjectId, ref: 'Tournament' },
     isDeleted: { type: Boolean, default: false },
   },
@@ -249,7 +250,6 @@ const TournamentSchema = new Schema<ITournament>(
 );
 
 TournamentSchema.index({ associationId: 1, isDeleted: 1 });
-TournamentSchema.index({ slug: 1 });
 TournamentSchema.index({ status: 1 });
 
 export const TournamentModel = mongoose.model<ITournament>('Tournament', TournamentSchema);

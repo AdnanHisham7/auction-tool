@@ -26,10 +26,16 @@ interface TournamentDetail {
   entryFee: number;
   prizePool?: number;
   currency: string;
-  registrationConstraints: {
-    minPlayersPerTeam: number;
-    maxPlayersPerTeam: number;
+  squadRules?: {
+    minPlayers?: number;
+    maxPlayers?: number;
+  };
+  registrationConstraints?: {
+    minPlayersPerTeam?: number;
+    maxPlayersPerTeam?: number;
     maxForeignPlayers?: number;
+    minAge?: number;
+    maxAge?: number;
     ageMin?: number;
     ageMax?: number;
     notes?: string;
@@ -376,16 +382,13 @@ export const PublicTournamentDetailPage: React.FC = () => {
                   <p className="text-xs text-slate-500 pt-3">Ensure your team meets these requirements before registering:</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
-                      { label: 'Min Players per Team', value: tournament.registrationConstraints.minPlayersPerTeam },
-                      { label: 'Max Players per Team', value: tournament.registrationConstraints.maxPlayersPerTeam },
-                      ...(tournament.registrationConstraints.maxForeignPlayers != null
-                        ? [{ label: 'Max Foreign Players', value: tournament.registrationConstraints.maxForeignPlayers }]
+                      { label: 'Min Players per Team', value: tournament.registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules?.minPlayers ?? 11 },
+                      { label: 'Max Players per Team', value: tournament.registrationConstraints?.maxPlayersPerTeam ?? tournament.squadRules?.maxPlayers ?? 25 },
+                      ...((tournament.registrationConstraints?.minAge ?? tournament.registrationConstraints?.ageMin) != null
+                        ? [{ label: 'Min Age', value: `${tournament.registrationConstraints?.minAge ?? tournament.registrationConstraints?.ageMin} years` }]
                         : []),
-                      ...(tournament.registrationConstraints.ageMin != null
-                        ? [{ label: 'Min Age', value: `${tournament.registrationConstraints.ageMin} years` }]
-                        : []),
-                      ...(tournament.registrationConstraints.ageMax != null
-                        ? [{ label: 'Max Age', value: `${tournament.registrationConstraints.ageMax} years` }]
+                      ...((tournament.registrationConstraints?.maxAge ?? tournament.registrationConstraints?.ageMax) != null
+                        ? [{ label: 'Max Age', value: `${tournament.registrationConstraints?.maxAge ?? tournament.registrationConstraints?.ageMax} years` }]
                         : []),
                     ].map(({ label, value }) => (
                       <div key={label} className="flex items-center justify-between p-3 bg-white/[0.02] rounded-xl">
@@ -394,9 +397,9 @@ export const PublicTournamentDetailPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
-                  {tournament.registrationConstraints.notes && (
+                  {tournament.registrationConstraints?.notes && (
                     <div className="bg-amber-400/5 border border-amber-400/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
-                      <strong>Notes:</strong> {tournament.registrationConstraints.notes}
+                      <strong>Notes:</strong> {tournament.registrationConstraints?.notes}
                     </div>
                   )}
                 </div>

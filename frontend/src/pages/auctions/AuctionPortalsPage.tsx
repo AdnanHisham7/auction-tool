@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Upload } from 'lucide-react';
+import { useDispatch } from 'react-redux';
+import { Plus, Users, Settings, Play, QrCode, CheckCircle, XCircle, Eye, Trash2, ChevronRight, Zap } from 'lucide-react';
 import { auctionPortalApi } from '../../services/api';
-import { RootState } from '../../store';
+import { AppDispatch } from '../../store';
+import { fetchMeThunk } from '../../store/slices/authSlice';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select } from '../../components/ui';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -69,7 +70,7 @@ const CreatePortalModal: React.FC<{ isOpen: boolean; onClose: () => void; onCrea
         </div>
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading} className="flex-1">Create Portal</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Create Portal</Button>
         </div>
       </form>
     </Modal>
@@ -104,7 +105,7 @@ const AddTeamModal: React.FC<{ isOpen: boolean; onClose: () => void; portalId: s
         <div><label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Auction Budget (₹)</label><input type="number" className="input w-full" value={form.budget} min={0} onChange={e => f('budget', +e.target.value)} /></div>
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading} className="flex-1">Add Team</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Add Team</Button>
         </div>
       </form>
     </Modal>
@@ -154,7 +155,7 @@ const AddPlayerModal: React.FC<{ isOpen: boolean; onClose: () => void; portalId:
         </div>
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading} className="flex-1">Add Player</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Add Player</Button>
         </div>
       </form>
     </Modal>
@@ -195,7 +196,7 @@ const ConvertToTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void;
         <Input label="Payment Reference" value={form.paymentReference} onChange={e => f('paymentReference', e.target.value)} placeholder="Upgrade payment reference" />
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading} className="flex-1">Convert & Upgrade</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Convert & Upgrade</Button>
         </div>
       </form>
     </Modal>
@@ -206,11 +207,13 @@ const ConvertToTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void;
 export const AuctionPortalDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
   const [portal, setPortal] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [showAddPlayer, setShowAddPlayer] = useState(false);
   const [showConvert, setShowConvert] = useState(false);
+  const [showEditConfig, setShowEditConfig] = useState(false);
   const [tab, setTab] = useState<'teams' | 'players' | 'settings'>('teams');
 
   const load = useCallback(async () => {
@@ -275,22 +278,25 @@ export const AuctionPortalDetailPage: React.FC = () => {
         <div className="flex-1">
           <h1 className="font-display font-black text-white text-2xl uppercase">{portal.name}</h1>
           <div className="flex items-center gap-2 mt-1">
-            <Badge color={statusColor[portal.status] || 'gray'}>{statusLabel[portal.status] || portal.status}</Badge>
+            <Badge variant={statusColor[portal.status] || 'gray'}>{statusLabel[portal.status] || portal.status}</Badge>
             {portal.roomCode && <span className="text-xs text-slate-500 font-mono">Room: {portal.roomCode}</span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
           {portal.status === 'config' && (
-            <Button variant="outline" size="sm" onClick={handleOpenReg}><QrCode className="w-4 h-4 mr-1.5" />Open Registration</Button>
+            <Button variant="secondary" size="sm" onClick={handleOpenReg}><QrCode className="w-4 h-4 mr-1.5" />Open Registration</Button>
           )}
           {canStart && portal.teams?.length >= 2 && approvedPlayers.length >= (portal.config?.minPlayersToStart || 20) && (
             <Button variant="primary" size="sm" onClick={handleStart}><Play className="w-4 h-4 mr-1.5" />Start Auction</Button>
+          )}
+          {portal.status === 'active' && (
+            <Button variant="primary" size="sm" onClick={() => navigate(`/app/auctions/${id}`)}><Zap className="w-4 h-4 mr-1.5" />Enter Live Room</Button>
           )}
           {isCompleted && !portal.convertedTournamentId && (
             <Button variant="primary" size="sm" onClick={() => setShowConvert(true)}>🏆 Convert to Tournament</Button>
           )}
           {isCompleted && (
-            <Button variant="outline" size="sm" onClick={() => navigate(`/app/auction-portals/${id}/results`)}><Eye className="w-4 h-4 mr-1.5" />Results</Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate(`/app/auction-portals/${id}/results`)}><Eye className="w-4 h-4 mr-1.5" />Results</Button>
           )}
         </div>
       </div>
@@ -405,7 +411,7 @@ export const AuctionPortalDetailPage: React.FC = () => {
                       <td className="px-4 py-3"><span className="badge badge-blue text-xs">{p.category}</span></td>
                       <td className="px-4 py-3 font-mono text-slate-300 text-sm">₹{p.basePrice?.toLocaleString()}</td>
                       <td className="px-4 py-3">
-                        <Badge color={p.auctionStatus === 'sold' ? 'green' : p.auctionStatus === 'unsold' ? 'red' : 'gray'}>
+                        <Badge variant={p.auctionStatus === 'sold' ? 'green' : p.auctionStatus === 'unsold' ? 'red' : 'gray'}>
                           {p.auctionStatus}
                         </Badge>
                       </td>
@@ -441,14 +447,34 @@ export const AuctionPortalDetailPage: React.FC = () => {
             ))}
           </div>
           {canEdit && (
-            <p className="text-xs text-slate-500 mt-4">To update configuration, use the API or contact support.</p>
+            <div className="mt-4">
+              <Button variant="secondary" size="sm" onClick={() => setShowEditConfig(true)}>
+                <Settings className="w-4 h-4 mr-1.5" />Edit Configuration
+              </Button>
+            </div>
           )}
         </div>
       )}
 
       <AddTeamModal isOpen={showAddTeam} onClose={() => setShowAddTeam(false)} portalId={id!} onAdded={load} />
       <AddPlayerModal isOpen={showAddPlayer} onClose={() => setShowAddPlayer(false)} portalId={id!} onAdded={load} />
-      <ConvertToTournamentModal isOpen={showConvert} onClose={() => setShowConvert(false)} portalId={id!} onConverted={() => { load(); navigate('/app/tournaments'); }} />
+      <ConvertToTournamentModal
+        isOpen={showConvert}
+        onClose={() => setShowConvert(false)}
+        portalId={id!}
+        onConverted={() => {
+          dispatch(fetchMeThunk());
+          load();
+          navigate('/app/tournaments');
+        }}
+      />
+      {showEditConfig && (
+        <EditConfigModal
+          portal={portal}
+          onClose={() => setShowEditConfig(false)}
+          onSaved={() => { setShowEditConfig(false); load(); }}
+        />
+      )}
     </div>
   );
 };
@@ -504,7 +530,7 @@ export const AuctionPortalsPage: React.FC = () => {
                   <h3 className="font-bold text-white group-hover:text-volt-400 transition-colors">{p.name}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">{p.roomCode}</p>
                 </div>
-                <Badge color={statusColor[p.status] || 'gray'}>{statusLabel[p.status] || p.status}</Badge>
+                <Badge variant={statusColor[p.status] || 'gray'}>{statusLabel[p.status] || p.status}</Badge>
               </div>
               {p.description && <p className="text-sm text-slate-400 mb-3 line-clamp-2">{p.description}</p>}
               <div className="grid grid-cols-3 gap-2 text-center">
@@ -523,5 +549,65 @@ export const AuctionPortalsPage: React.FC = () => {
 
       <CreatePortalModal isOpen={showCreate} onClose={() => setShowCreate(false)} onCreated={load} />
     </div>
+  );
+};
+
+const EditConfigModal: React.FC<{ portal: any; onClose: () => void; onSaved: () => void }> = ({ portal, onClose, onSaved }) => {
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    baseBidIncrement: portal.config?.baseBidIncrement ?? 1000,
+    countdownDuration: portal.config?.countdownDuration ?? 30,
+    maxTeams: portal.config?.maxTeams ?? 8,
+    maxPlayersTotal: portal.config?.maxPlayersTotal ?? 100,
+    minPlayersToStart: portal.config?.minPlayersToStart ?? 20,
+    minPlayersPerManager: portal.config?.minPlayersPerManager ?? 11,
+    maxPlayersPerManager: portal.config?.maxPlayersPerManager ?? 15,
+  });
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await auctionPortalApi.updateConfig(portal._id, { config: form });
+      toast.success('Portal configuration updated');
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update configuration');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title="Edit Portal Configuration">
+      <form onSubmit={handleSave} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          {([
+            ['Max Teams', 'maxTeams', 2],
+            ['Max Players Total', 'maxPlayersTotal', 2],
+            ['Min Players to Start', 'minPlayersToStart', 2],
+            ['Bid Increment (₹)', 'baseBidIncrement', 1],
+            ['Countdown (sec)', 'countdownDuration', 5],
+            ['Min Players/Manager', 'minPlayersPerManager', 1],
+            ['Max Players/Manager', 'maxPlayersPerManager', 1],
+          ] as const).map(([label, key, min]) => (
+            <div key={key}>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">{label}</label>
+              <input
+                type="number"
+                className="input w-full"
+                min={min}
+                value={form[key]}
+                onChange={(e) => setForm((p) => ({ ...p, [key]: Number(e.target.value) }))}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-3 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
+          <Button type="submit" variant="primary" isLoading={saving} className="flex-1">Save Config</Button>
+        </div>
+      </form>
+    </Modal>
   );
 };

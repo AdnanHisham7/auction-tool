@@ -52,6 +52,7 @@ const clearAuth = () => {
   localStorage.removeItem('refreshToken');
   localStorage.removeItem('user');
   localStorage.removeItem('associationId');
+  localStorage.removeItem('activeTournament');
 };
 
 export const loginThunk = createAsyncThunk(

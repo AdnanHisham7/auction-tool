@@ -264,7 +264,7 @@ export const Skeleton: React.FC<{ className?: string; count?: number }> = ({ cla
 
 // ===================== EmptyState =====================
 interface EmptyStateProps {
-  icon?: string;
+  icon?: React.ReactNode;
   title: string;
   description?: string;
   action?: React.ReactNode;

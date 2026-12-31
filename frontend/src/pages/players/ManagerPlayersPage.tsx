@@ -119,7 +119,7 @@ const AddPlayerModal: React.FC<{
         />
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading} className="flex-1">Add Player</Button>
+          <Button type="submit" variant="primary" isLoading={loading} className="flex-1">Add Player</Button>
         </div>
       </form>
     </Modal>
@@ -213,11 +213,11 @@ export const ManagerPlayersPage: React.FC = () => {
 
   // Load tournaments the manager is registered in
   useEffect(() => {
-    tournamentApi.getPublicBySlug(activeTournament?.slug!)
+    tournamentApi.list({})
       .then((r: any) => {
-        const list = r.data?.data || [];
+        const list = Array.isArray(r.data?.data) ? r.data.data : [];
         setTournaments(list);
-        if (activeTournament?._id) {
+        if (activeTournament?._id && list.some((t: any) => t._id === activeTournament._id)) {
           setSelectedTournamentId(activeTournament._id);
         } else if (list.length > 0) {
           setSelectedTournamentId(list[0]._id);

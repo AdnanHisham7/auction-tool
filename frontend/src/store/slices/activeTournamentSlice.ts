@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { loginThunk } from './authSlice';
+import { loginThunk, logoutThunk, logout } from './authSlice';
 
 export interface ActiveTournament {
   _id: string;
@@ -43,7 +43,18 @@ const activeTournamentSlice = createSlice({
         if (action.payload?.activeTournament) {
           state.tournament = action.payload.activeTournament;
           localStorage.setItem('activeTournament', JSON.stringify(action.payload.activeTournament));
+        } else {
+          state.tournament = null;
+          localStorage.removeItem('activeTournament');
         }
+      })
+      .addCase(logout, (state) => {
+        state.tournament = null;
+        localStorage.removeItem('activeTournament');
+      })
+      .addCase(logoutThunk.fulfilled, (state) => {
+        state.tournament = null;
+        localStorage.removeItem('activeTournament');
       });
   }
 });

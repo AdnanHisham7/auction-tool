@@ -166,6 +166,14 @@ export interface Tournament {
     minPlayers: number;
     maxPlayers: number;
   };
+  registrationConstraints?: {
+    allowedNationalities?: string[];
+    minAge?: number;
+    maxAge?: number;
+    maxPlayersPerTeam?: number;
+    minPlayersPerTeam?: number;
+    notes?: string;
+  };
   settings: {
     publicRegistration: boolean;
     showStandings: boolean;
@@ -202,11 +210,12 @@ export interface TeamRegistration {
 // 4. Team & Player Engine
 // ==========================================
 
-// Position variants upgraded to match the new definitions
-export type PlayerPosition = 'goalkeeper' | 'defender' | 'midfielder' | 'forward' | 'all_rounder';
+export type PlayerPosition =
+  | 'goalkeeper' | 'defender' | 'midfielder' | 'forward' | 'all_rounder'
+  | 'GK' | 'DF' | 'MF' | 'FW'
+  | 'CB' | 'RB' | 'LB' | 'RWB' | 'LWB' | 'DMF' | 'CMF' | 'AMF' | 'RMF' | 'LMF' | 'CF' | 'SS' | 'RWF' | 'LWF';
 
-// Categories upgraded to match the new definitions
-export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'uncategorized';
+export type PlayerCategory = 'A' | 'B' | 'C' | 'D' | 'icon' | 'emerging' | 'uncategorized';
 
 export type PlayerRegistrationStatus = 'approved' | 'pending' | 'rejected';
 export type AuctionEligibility = 'eligible' | 'ineligible' | 'sold' | 'unsold' | 'withdrawn';

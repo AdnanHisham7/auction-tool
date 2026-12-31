@@ -42,7 +42,7 @@ export const SubscriptionManagementPage: React.FC = () => {
     try {
       const res = await subscriptionApi.list();
       setSubscriptions(res.data.data);
-      setTotal(res.data.pagination?.total || res.data.data.length);
+      setTotal(res.data.meta?.total ?? res.data.data.length);
     } catch {
       toast.error('Failed to load subscriptions');
     } finally {

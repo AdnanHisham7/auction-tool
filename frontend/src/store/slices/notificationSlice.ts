@@ -34,8 +34,9 @@ const notificationSlice = createSlice({
       state.notifications.forEach((n) => { n.isRead = true; });
       state.unreadCount = 0;
     },
+    clearNotifications: () => initialState,
   },
 });
 
-export const { setNotifications, addNotification, markRead, markAllRead } = notificationSlice.actions;
+export const { setNotifications, addNotification, markRead, markAllRead, clearNotifications } = notificationSlice.actions;
 export default notificationSlice.reducer;

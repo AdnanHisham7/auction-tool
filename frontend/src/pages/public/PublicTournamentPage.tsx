@@ -755,7 +755,11 @@ export const PublicTournamentPage: React.FC = () => {
               className="w-full h-full object-contain rounded-2xl" 
               alt={`${t.name} Logo`}
               onError={(e) => {
-                (e.target as HTMLImageElement).src = '/default-logo.png';
+                const img = e.target as HTMLImageElement;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = '1';
+                  img.src = '/default-logo.png';
+                }
               }}
             />
           </div>

@@ -122,6 +122,39 @@ const auctionSlice = createSlice({
         state.auction.currentHighestBidderId = undefined;
       }
     },
+    playerUnsold: (state, _action: PayloadAction<{ playerId: string; reason: string }>) => {
+      if (state.auction) {
+        const slot = state.auction.playerSlots[state.auction.currentPlayerIndex];
+        if (slot) slot.status = 'unsold';
+        state.auction.currentHighestBid = undefined;
+        state.auction.currentBidderName = undefined;
+        state.auction.currentHighestBidderId = undefined;
+      }
+    },
+    auctionRestarted: (state) => {
+      if (state.auction) {
+        state.auction.status = 'pending';
+        state.auction.currentPlayerIndex = 0;
+        state.auction.currentHighestBid = undefined;
+        state.auction.currentBidderName = undefined;
+        state.auction.currentHighestBidderId = undefined;
+        state.auction.totalBids = 0;
+        state.auction.playerSlots.forEach((s) => {
+          s.status = 'queued';
+          s.soldPrice = undefined;
+          s.soldToManagerId = undefined;
+        });
+        state.auction.managerWallets.forEach((w) => {
+          w.remainingBudget = w.initialBudget;
+          w.amountSpent = 0;
+          w.playersAcquired = 0;
+        });
+      }
+      state.recentBids = [];
+      state.isSecondRound = false;
+      state.countdownEndsAt = null;
+      state.countdownSeconds = 0;
+    },
     setSecondRound: (state, action: PayloadAction<boolean>) => {
       state.isSecondRound = action.payload;
     },
@@ -136,8 +169,8 @@ const auctionSlice = createSlice({
 
 export const {
   setAuction, setConnected, updateAuctionStatus, updateBid,
-  setCountdownEnds, tickCountdown, playerSold, playerActivated,
-  playerSkipped, setSecondRound,
+  setCountdownEnds, tickCountdown, playerSold, playerUnsold, playerActivated,
+  playerSkipped, setSecondRound, auctionRestarted,
   setParticipantCount, incrementParticipants, decrementParticipants, clearAuction,
 } = auctionSlice.actions;
 export default auctionSlice.reducer;

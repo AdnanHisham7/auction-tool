@@ -1,90 +1,229 @@
-import { MatchModel } from '../../infrastructure/database/models/Match.model';
-import { TeamModel } from '../../infrastructure/database/models/Match.model';
+import mongoose from 'mongoose';
+import { addDays } from 'date-fns';
+import { MatchModel, TeamModel } from '../../infrastructure/database/models/Match.model';
 import { TournamentModel } from '../../infrastructure/database/models/Tournament.model';
 import { PlayerModel } from '../../infrastructure/database/models/Player.model';
 import { AppError } from '../../utils/response';
-import { addDays } from 'date-fns';
-import mongoose from 'mongoose';
+import { assertObjectId, clampPagination } from '../../utils/validation';
 
 interface GenerateFixturesDTO {
   tournamentId: string;
-  associationId: string;
+  associationId?: string;
   startDate: Date;
   defaultVenue?: string;
   matchTimeSlots?: string[];
+  force?: boolean;
 }
 
 interface GenerateKnockoutDTO {
   tournamentId: string;
-  associationId: string;
+  associationId?: string;
   stage: string;
   startDate: Date;
   defaultVenue?: string;
-  /** Pass explicit team IDs, OR leave empty to auto-derive from group standings */
   teamIds?: string[];
-  /**
-   * For group_knockout / multi-group cross-pairing:
-   * e.g. [ { groupId: 'group_0', rank: 1 }, { groupId: 'group_1', rank: 2 } ]
-   * means: match Group-A 1st vs Group-B 2nd.
-   * The service will look up which team holds each rank within the group standings.
-   */
   crossPairings?: Array<{ homeGroup: string; homeRank: number; awayGroup: string; awayRank: number }>;
+  force?: boolean;
 }
 
-export class FixtureService {
-  // ─── Group Stage ────────────────────────────────────────────────────────────
+const VALID_EVENT_FIELDS = [
+  'type',
+  'minute',
+  'extraMinute',
+  'teamId',
+  'playerId',
+  'playerName',
+  'secondaryPlayerId',
+  'secondaryPlayerName',
+  'description',
+];
 
+const parseTimeSlot = (slot: string): [number, number] => {
+  const [h, m] = String(slot || '18:00').split(':').map(Number);
+  return [
+    Number.isFinite(h) && h >= 0 && h < 24 ? h : 18,
+    Number.isFinite(m) && m >= 0 && m < 60 ? m : 0,
+  ];
+};
+
+const validateScoreAndWinner = (
+  stage: string,
+  homeTeamId: string,
+  awayTeamId: string,
+  data: {
+    homeScore: number;
+    awayScore: number;
+    penaltyShootout?: boolean;
+    homePenaltyScore?: number;
+    awayPenaltyScore?: number;
+  }
+): { isDraw: boolean; winner?: string } => {
+  if (
+    !Number.isInteger(data.homeScore) ||
+    !Number.isInteger(data.awayScore) ||
+    data.homeScore < 0 ||
+    data.awayScore < 0
+  ) {
+    throw new AppError('Scores must be non-negative integers', 400);
+  }
+
+  const isKnockout = !['group_stage', 'league'].includes(stage);
+
+  if (data.penaltyShootout) {
+    if (
+      !Number.isInteger(data.homePenaltyScore) ||
+      !Number.isInteger(data.awayPenaltyScore) ||
+      data.homePenaltyScore! < 0 ||
+      data.awayPenaltyScore! < 0
+    ) {
+      throw new AppError('Penalty shootout scores must be non-negative integers', 400);
+    }
+    if (data.homePenaltyScore === data.awayPenaltyScore) {
+      throw new AppError('Penalty shootout cannot end in a tie', 400);
+    }
+    const winner = data.homePenaltyScore! > data.awayPenaltyScore! ? homeTeamId : awayTeamId;
+    return { isDraw: false, winner };
+  }
+
+  if (data.homeScore === data.awayScore) {
+    if (isKnockout) {
+      throw new AppError('Knockout matches cannot end in a draw — record a penalty shootout result.', 400);
+    }
+    return { isDraw: true };
+  }
+
+  return {
+    isDraw: false,
+    winner: data.homeScore > data.awayScore ? homeTeamId : awayTeamId,
+  };
+};
+
+export class FixtureService {
+  // ─── Standard Circle (Berger) Round-Robin Algorithm ─────────────────────────
+  private static generateRoundRobin(
+    teams: Array<{ _id: mongoose.Types.ObjectId | string }>,
+    roundsCount = 1
+  ): Array<{ home: string; away: string; matchday: number }> {
+    const list: Array<string | null> = teams.map((t) => t._id.toString());
+    if (list.length % 2 === 1) list.push(null); // BYE slot for odd team count
+
+    const n = list.length;
+    const totalRounds = n - 1;
+    const half = n / 2;
+    const baseFixtures: Array<{ home: string; away: string; matchday: number }> = [];
+
+    const working = [...list];
+    for (let round = 0; round < totalRounds; round++) {
+      for (let i = 0; i < half; i++) {
+        const home = working[i];
+        const away = working[n - 1 - i];
+        if (home && away) {
+          baseFixtures.push(
+            round % 2 === 0
+              ? { home, away, matchday: round + 1 }
+              : { home: away, away: home, matchday: round + 1 }
+          );
+        }
+      }
+      // Rotate all except index 0
+      const fixed = working[0];
+      const tail = working.slice(1);
+      tail.unshift(tail.pop()!);
+      working.splice(0, working.length, fixed, ...tail);
+    }
+
+    const allFixtures: Array<{ home: string; away: string; matchday: number }> = [];
+    for (let leg = 0; leg < Math.max(1, roundsCount); leg++) {
+      for (const f of baseFixtures) {
+        allFixtures.push(
+          leg % 2 === 0
+            ? { home: f.home, away: f.away, matchday: f.matchday + leg * totalRounds }
+            : { home: f.away, away: f.home, matchday: f.matchday + leg * totalRounds }
+        );
+      }
+    }
+    return allFixtures;
+  }
+
+  // ─── Group Stage ────────────────────────────────────────────────────────────
   static async generateGroupStageFixtures(dto: GenerateFixturesDTO) {
-    const tournament = await TournamentModel.findOne({
-      _id: dto.tournamentId,
-      associationId: dto.associationId,
-      isDeleted: false,
-    });
+    assertObjectId(dto.tournamentId, 'tournamentId');
+    const tFilter: any = { _id: dto.tournamentId, isDeleted: false };
+    if (dto.associationId) tFilter.associationId = dto.associationId;
+
+    const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
     if (!tournament.groupConfig?.numberOfGroups) {
       throw new AppError('Tournament is missing group configuration', 400);
     }
 
-    const teams = await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false, isConfirmed: true }).lean();
-    const effectiveTeams = teams.length >= 2 ? teams : await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false }).lean();
-    if (effectiveTeams.length < 2) throw new AppError('Insufficient teams for fixture generation', 400);
-
-    const { numberOfGroups, teamsPerGroup, roundRobin } = tournament.groupConfig;
-    const groups: Array<{ name: string; teams: typeof teams }> = [];
-
-    for (let g = 0; g < numberOfGroups; g++) {
-      const groupTeams = effectiveTeams.slice(g * teamsPerGroup, (g + 1) * teamsPerGroup);
-      groups.push({ name: String.fromCharCode(65 + g), teams: groupTeams });
-      await TeamModel.updateMany(
-        { _id: { $in: groupTeams.map((t) => t._id) } },
-        { groupId: `group_${g}`, groupName: `Group ${String.fromCharCode(65 + g)}` }
-      );
+    if (!dto.force) {
+      const existing = await MatchModel.countDocuments({
+        tournamentId: dto.tournamentId,
+        stage: 'group_stage',
+        isDeleted: false,
+      });
+      if (existing > 0) {
+        throw new AppError('Group stage fixtures already exist for this tournament', 409);
+      }
     }
 
+    const confirmed = await TeamModel.find({
+      tournamentId: dto.tournamentId,
+      isDeleted: false,
+      isConfirmed: true,
+    }).lean();
+    const effectiveTeams =
+      confirmed.length >= 2
+        ? confirmed
+        : await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false }).lean();
+    if (effectiveTeams.length < 2) {
+      throw new AppError('Insufficient teams for fixture generation', 400);
+    }
+
+    const { numberOfGroups, twoLegs } = tournament.groupConfig;
+    // Distribute teams round-robin across groups so no teams are silently dropped
+    const groups: Array<{ name: string; idx: number; teams: typeof effectiveTeams }> = Array.from(
+      { length: numberOfGroups },
+      (_, g) => ({ name: String.fromCharCode(65 + g), idx: g, teams: [] })
+    );
+    effectiveTeams.forEach((team, idx) => {
+      groups[idx % numberOfGroups].teams.push(team);
+    });
+
+    for (const g of groups) {
+      if (g.teams.length > 0) {
+        await TeamModel.updateMany(
+          { _id: { $in: g.teams.map((t) => t._id) } },
+          { groupId: `group_${g.idx}`, groupName: `Group ${g.name}` }
+        );
+      }
+    }
+
+    const timeSlots =
+      dto.matchTimeSlots && dto.matchTimeSlots.length > 0
+        ? dto.matchTimeSlots
+        : ['15:00', '18:00', '21:00'];
+
     const matches = [];
-    let matchday = 1;
     let currentDate = new Date(dto.startDate);
-    const timeSlots = dto.matchTimeSlots || ['15:00', '18:00', '21:00'];
+    let slotIndex = 0;
 
     for (const group of groups) {
-      const groupMatches = roundRobin
-        ? FixtureService.generateRoundRobin(group.teams, tournament.groupConfig!.twoLegs)
-        : FixtureService.generateSingleKnockout(group.teams);
-
-      let slotIndex = 0;
+      if (group.teams.length < 2) continue;
+      const groupMatches = FixtureService.generateRoundRobin(group.teams, twoLegs ? 2 : 1);
       for (const match of groupMatches) {
-        const timeSlot = timeSlots[slotIndex % timeSlots.length];
-        const [hours, minutes] = timeSlot.split(':').map(Number);
+        const [hours, minutes] = parseTimeSlot(timeSlots[slotIndex % timeSlots.length]);
         const scheduledAt = new Date(currentDate);
-        scheduledAt.setHours(hours, minutes, 0, 0);
+        scheduledAt.setUTCHours(hours, minutes, 0, 0);
 
         matches.push({
           tournamentId: dto.tournamentId,
-          associationId: dto.associationId,
+          associationId: tournament.associationId,
           stage: 'group_stage',
-          groupId: `group_${groups.indexOf(group)}`,
+          groupId: `group_${group.idx}`,
           groupName: `Group ${group.name}`,
-          matchday,
+          matchday: match.matchday,
           homeTeamId: match.home,
           awayTeamId: match.away,
           venue: dto.defaultVenue,
@@ -97,27 +236,40 @@ export class FixtureService {
         slotIndex++;
         if (slotIndex % timeSlots.length === 0) {
           currentDate = addDays(currentDate, 1);
-          matchday++;
         }
       }
     }
 
-    const created = await MatchModel.insertMany(matches);
-    return created;
+    return MatchModel.insertMany(matches);
   }
 
-  // ─── Knockout (explicit teams OR TBD placeholders) ───────────────────────────
-
+  // ─── Knockout ───────────────────────────────────────────────────────────────
   static async generateKnockoutFixtures(dto: GenerateKnockoutDTO) {
-    const tournament = await TournamentModel.findOne({ _id: dto.tournamentId, associationId: dto.associationId });
+    assertObjectId(dto.tournamentId, 'tournamentId');
+    const tFilter: any = { _id: dto.tournamentId, isDeleted: false };
+    if (dto.associationId) tFilter.associationId = dto.associationId;
+
+    const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
 
-    // Cross-pairing mode (e.g., Group A 1st vs Group B 2nd)
-    if (dto.crossPairings && dto.crossPairings.length > 0) {
-      return FixtureService.generateCrossPairingKnockout(dto);
+    if (!dto.force) {
+      const existing = await MatchModel.countDocuments({
+        tournamentId: dto.tournamentId,
+        stage: dto.stage,
+        isDeleted: false,
+      });
+      if (existing > 0) {
+        throw new AppError(`Fixtures for stage "${dto.stage}" already exist`, 409);
+      }
     }
 
-    // Explicit team list mode
+    if (dto.crossPairings && dto.crossPairings.length > 0) {
+      return FixtureService.generateCrossPairingKnockout({
+        ...dto,
+        associationId: tournament.associationId.toString(),
+      });
+    }
+
     if (dto.teamIds && dto.teamIds.length > 0) {
       const matches = [];
       let currentDate = new Date(dto.startDate);
@@ -127,27 +279,35 @@ export class FixtureService {
         const awayId = dto.teamIds[i + 1] ?? null;
 
         const scheduledAt = new Date(currentDate);
-        scheduledAt.setHours(18, 0, 0, 0);
+        scheduledAt.setUTCHours(18, 0, 0, 0);
 
         if (!awayId) {
-          // Walkover / bye
+          // Clean bye match without self-vs-self duplicate team ID
           matches.push({
             tournamentId: dto.tournamentId,
-            associationId: dto.associationId,
+            associationId: tournament.associationId,
             stage: dto.stage,
             homeTeamId: homeId,
-            awayTeamId: homeId,
+            awayTeamId: null,
+            isBye: true,
             venue: dto.defaultVenue,
             scheduledAt,
             status: 'walkover',
             broadcastedLive: false,
             events: [],
-            result: { homeScore: 1, awayScore: 0, winner: homeId, isDraw: false, extraTime: false, penaltyShootout: false },
+            result: {
+              homeScore: 1,
+              awayScore: 0,
+              winner: homeId,
+              isDraw: false,
+              extraTime: false,
+              penaltyShootout: false,
+            },
           });
         } else {
           matches.push({
             tournamentId: dto.tournamentId,
-            associationId: dto.associationId,
+            associationId: tournament.associationId,
             stage: dto.stage,
             homeTeamId: homeId,
             awayTeamId: awayId,
@@ -167,47 +327,55 @@ export class FixtureService {
     throw new AppError('Provide either teamIds or crossPairings', 400);
   }
 
-  /**
-   * Generates TBD (To Be Determined) knockout matches.
-   * Used when we know the structure but not the participants yet (e.g. semi-finals before group stage is over).
-   * Creates placeholder matches with no real teams — homeTeamId/awayTeamId are set to a sentinel value
-   * and a `tbdSlots` field describes who qualifies into each slot.
-   */
   static async generateTBDKnockout(dto: {
     tournamentId: string;
-    associationId: string;
+    associationId?: string;
     stage: string;
     startDate: Date;
     defaultVenue?: string;
     slots: Array<{
-      homeSlotDesc: string; // e.g. "Group A Winner" or "Semi Final 1 Winner"
-      awaySlotDesc: string; // e.g. "Group B Runner-up" or "Semi Final 2 Winner"
+      homeSlotDesc: string;
+      awaySlotDesc: string;
       homeGroupId?: string;
       homeRank?: number;
       awayGroupId?: string;
       awayRank?: number;
-      /** For final stage: reference the source match whose winner fills this slot */
       homeSourceMatchId?: string;
       awaySourceMatchId?: string;
+      homeSourceOutcome?: 'winner' | 'loser';
+      awaySourceOutcome?: 'winner' | 'loser';
     }>;
   }) {
-    const tournament = await TournamentModel.findOne({ _id: dto.tournamentId, associationId: dto.associationId });
+    assertObjectId(dto.tournamentId, 'tournamentId');
+    const tFilter: any = { _id: dto.tournamentId, isDeleted: false };
+    if (dto.associationId) tFilter.associationId = dto.associationId;
+    const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
 
-    const SENTINEL_ID = '000000000000000000000000'; // valid ObjectId, placeholder
+    const SENTINEL_ID = '000000000000000000000000';
     const matches = [];
     let currentDate = new Date(dto.startDate);
 
     for (const slot of dto.slots) {
       const scheduledAt = new Date(currentDate);
-      scheduledAt.setHours(18, 0, 0, 0);
+      scheduledAt.setUTCHours(18, 0, 0, 0);
 
       matches.push({
         tournamentId: dto.tournamentId,
-        associationId: dto.associationId,
+        associationId: tournament.associationId,
         stage: dto.stage,
         homeTeamId: new mongoose.Types.ObjectId(SENTINEL_ID),
         awayTeamId: new mongoose.Types.ObjectId(SENTINEL_ID),
+        homeTBDLabel: slot.homeSlotDesc,
+        awayTBDLabel: slot.awaySlotDesc,
+        homeSourceMatchId: slot.homeSourceMatchId,
+        awaySourceMatchId: slot.awaySourceMatchId,
+        homeSourceOutcome: slot.homeSourceOutcome || (dto.stage === 'third_place' ? 'loser' : 'winner'),
+        awaySourceOutcome: slot.awaySourceOutcome || (dto.stage === 'third_place' ? 'loser' : 'winner'),
+        homeGroupId: slot.homeGroupId,
+        homeGroupPosition: slot.homeRank,
+        awayGroupId: slot.awayGroupId,
+        awayGroupPosition: slot.awayRank,
         venue: dto.defaultVenue,
         scheduledAt,
         status: 'scheduled',
@@ -223,6 +391,8 @@ export class FixtureService {
           awayRank: slot.awayRank,
           homeSourceMatchId: slot.homeSourceMatchId,
           awaySourceMatchId: slot.awaySourceMatchId,
+          homeSourceOutcome: slot.homeSourceOutcome || (dto.stage === 'third_place' ? 'loser' : 'winner'),
+          awaySourceOutcome: slot.awaySourceOutcome || (dto.stage === 'third_place' ? 'loser' : 'winner'),
         }),
       });
       currentDate = addDays(currentDate, 1);
@@ -231,27 +401,16 @@ export class FixtureService {
     return MatchModel.insertMany(matches);
   }
 
-  /**
-   * After group stage is complete, resolve TBD matches by filling in actual team IDs
-   * based on current group standings.
-   */
-  /**
-   * Resolves TBD matches for a specific stage.
-   *
-   * Resolution strategies:
-   *  - final      → uses homeSourceMatchId / awaySourceMatchId (winner of a specific match)
-   *  - all others → uses homeGroupId/homeRank from group standings
-   *
-   * Also validates that all non-TBD matches in the prerequisite stage are completed
-   * before allowing resolution.
-   */
-  static async resolveTBDMatches(tournamentId: string, associationId: string, stage?: string) {
-    const allNonCompleted = await MatchModel.find({
-      tournamentId,
-      associationId,
-      isDeleted: false,
-      status: { $ne: 'completed' },
-    }).lean();
+  static async resolveTBDMatches(
+    tournamentId: string,
+    associationId: string | undefined,
+    stage?: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { tournamentId, isDeleted: false, status: { $ne: 'completed' } };
+    if (associationId) filter.associationId = associationId;
+
+    const allNonCompleted = await MatchModel.find(filter).lean();
 
     const tbdList = allNonCompleted.filter((m) => {
       try {
@@ -271,16 +430,20 @@ export class FixtureService {
       );
     }
 
-    // ── Prerequisite check: walk backwards from the current stage to find the nearest
-    // stage that has real (non-TBD) matches, then verify all of them are completed.
-    // This skips stages that don't exist in the current tournament (e.g. third_place).
-    const stageOrder = ['group_stage', 'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final'];
+    const stageOrder = [
+      'group_stage',
+      'round_of_32',
+      'round_of_16',
+      'quarter_final',
+      'semi_final',
+      'third_place',
+      'final',
+    ];
     if (stage) {
       const stageIdx = stageOrder.indexOf(stage);
       let prerequisiteStage: string | null = null;
       let realPrereqMatches: any[] = [];
 
-      // Walk backwards to find the nearest stage that actually has real matches
       for (let i = stageIdx - 1; i >= 0; i--) {
         const candidateStage = stageOrder[i];
         const candidateMatches = await MatchModel.find({
@@ -290,7 +453,11 @@ export class FixtureService {
         }).lean();
 
         const realMatches = candidateMatches.filter((m) => {
-          try { return JSON.parse(m.notes || '{}').tbd !== true; } catch { return true; }
+          try {
+            return JSON.parse(m.notes || '{}').tbd !== true;
+          } catch {
+            return true;
+          }
         });
 
         if (realMatches.length > 0) {
@@ -301,7 +468,9 @@ export class FixtureService {
       }
 
       if (prerequisiteStage && realPrereqMatches.length > 0) {
-        const allComplete = realPrereqMatches.every((m) => m.status === 'completed');
+        const allComplete = realPrereqMatches.every((m) =>
+          ['completed', 'walkover'].includes(m.status)
+        );
         if (!allComplete) {
           throw new AppError(
             `Cannot resolve ${stage.replace(/_/g, ' ')} — not all ${prerequisiteStage.replace(/_/g, ' ')} matches are completed yet`,
@@ -311,7 +480,6 @@ export class FixtureService {
       }
     }
 
-    // Build group standings map (for group-sourced slots)
     const standings = await FixtureService.getStandings(tournamentId);
     const groupMap: Record<string, typeof standings> = {};
     for (const entry of standings) {
@@ -320,53 +488,70 @@ export class FixtureService {
       groupMap[gid].push(entry);
     }
 
-    const resolved = [];
+    const resolveFromSourceMatch = async (
+      srcMatchId: string,
+      outcome: 'winner' | 'loser' = 'winner'
+    ): Promise<mongoose.Types.ObjectId | null> => {
+      if (!srcMatchId || !mongoose.Types.ObjectId.isValid(srcMatchId)) return null;
+      const srcMatch = await MatchModel.findOne({
+        _id: srcMatchId,
+        tournamentId,
+        isDeleted: false,
+      }).lean();
+      if (!srcMatch || !['completed', 'walkover'].includes(srcMatch.status)) return null;
+      const winnerId = srcMatch.result?.winner?.toString();
+      if (!winnerId) return null;
 
+      if (outcome === 'winner') return new mongoose.Types.ObjectId(winnerId);
+      const home = srcMatch.homeTeamId?.toString();
+      const away = srcMatch.awayTeamId?.toString();
+      const loserId = home === winnerId ? away : home;
+      return loserId ? new mongoose.Types.ObjectId(loserId) : null;
+    };
+
+    const resolved = [];
     for (const match of tbdList) {
       const notes = JSON.parse(match.notes || '{}');
       let homeTeamId: mongoose.Types.ObjectId | null = null;
       let awayTeamId: mongoose.Types.ObjectId | null = null;
 
-      if (match.stage === 'final') {
-        // Final: derive teams from the winner of source semi-final matches
-        if (notes.homeSourceMatchId) {
-          const srcMatch = await MatchModel.findById(notes.homeSourceMatchId).lean();
-          if (srcMatch?.status === 'completed' && srcMatch.result?.winner) {
-            homeTeamId = new mongoose.Types.ObjectId(srcMatch.result.winner);
-          }
-        }
-        if (notes.awaySourceMatchId) {
-          const srcMatch = await MatchModel.findById(notes.awaySourceMatchId).lean();
-          if (srcMatch?.status === 'completed' && srcMatch.result?.winner) {
-            awayTeamId = new mongoose.Types.ObjectId(srcMatch.result.winner);
-          }
-        }
-      } else {
-        // Group-sourced: derive teams from standings
-        const homeGroup = groupMap[notes.homeGroupId] || [];
-        const awayGroup = groupMap[notes.awayGroupId] || [];
-        const homeEntry = homeGroup[notes.homeRank - 1];
-        const awayEntry = awayGroup[notes.awayRank - 1];
-        if (homeEntry) homeTeamId = new mongoose.Types.ObjectId(homeEntry.teamId.toString());
-        if (awayEntry) awayTeamId = new mongoose.Types.ObjectId(awayEntry.teamId.toString());
+      // Resolve by source match whenever provided (works for QF/SF/3rd-place/Final)
+      const homeSrc = notes.homeSourceMatchId || match.homeSourceMatchId?.toString();
+      const awaySrc = notes.awaySourceMatchId || match.awaySourceMatchId?.toString();
+      const homeOutcome: 'winner' | 'loser' =
+        notes.homeSourceOutcome || match.homeSourceOutcome || (match.stage === 'third_place' ? 'loser' : 'winner');
+      const awayOutcome: 'winner' | 'loser' =
+        notes.awaySourceOutcome || match.awaySourceOutcome || (match.stage === 'third_place' ? 'loser' : 'winner');
+
+      if (homeSrc) {
+        homeTeamId = await resolveFromSourceMatch(homeSrc, homeOutcome);
+      } else if (notes.homeGroupId && notes.homeRank) {
+        const entry = (groupMap[notes.homeGroupId] || [])[notes.homeRank - 1];
+        if (entry) homeTeamId = new mongoose.Types.ObjectId(entry.teamId.toString());
+      }
+
+      if (awaySrc) {
+        awayTeamId = await resolveFromSourceMatch(awaySrc, awayOutcome);
+      } else if (notes.awayGroupId && notes.awayRank) {
+        const entry = (groupMap[notes.awayGroupId] || [])[notes.awayRank - 1];
+        if (entry) awayTeamId = new mongoose.Types.ObjectId(entry.teamId.toString());
       }
 
       if (homeTeamId && awayTeamId) {
         await MatchModel.findByIdAndUpdate(match._id, {
           homeTeamId,
           awayTeamId,
-          notes: JSON.stringify({ 
-            ...notes, 
-            tbd: false, 
-            resolved: true 
-          }),
+          notes: JSON.stringify({ ...notes, tbd: false, resolved: true }),
         });
         resolved.push(match._id);
       }
     }
 
     if (resolved.length === 0) {
-      throw new AppError('Could not resolve any TBD matches — source data may be incomplete or matches not yet completed', 400);
+      throw new AppError(
+        'Could not resolve any TBD matches — source data may be incomplete or prerequisite matches are not completed',
+        400
+      );
     }
 
     return resolved;
@@ -385,13 +570,10 @@ export class FixtureService {
     let currentDate = new Date(dto.startDate);
 
     for (const pair of dto.crossPairings!) {
-      const homeGroup = groupMap[pair.homeGroup] || [];
-      const awayGroup = groupMap[pair.awayGroup] || [];
-      const homeTeam = homeGroup[pair.homeRank - 1];
-      const awayTeam = awayGroup[pair.awayRank - 1];
-
+      const homeTeam = (groupMap[pair.homeGroup] || [])[pair.homeRank - 1];
+      const awayTeam = (groupMap[pair.awayGroup] || [])[pair.awayRank - 1];
       const scheduledAt = new Date(currentDate);
-      scheduledAt.setHours(18, 0, 0, 0);
+      scheduledAt.setUTCHours(18, 0, 0, 0);
 
       if (homeTeam && awayTeam) {
         matches.push({
@@ -407,7 +589,6 @@ export class FixtureService {
           events: [],
         });
       } else {
-        // Still TBD
         const SENTINEL = '000000000000000000000000';
         matches.push({
           tournamentId: dto.tournamentId,
@@ -437,38 +618,60 @@ export class FixtureService {
     return MatchModel.insertMany(matches);
   }
 
-  // ─── League ──────────────────────────────────────────────────────────────────
-
+  // ─── League ─────────────────────────────────────────────────────────────────
   static async generateLeagueFixtures(dto: GenerateFixturesDTO) {
-    const tournament = await TournamentModel.findOne({ _id: dto.tournamentId, associationId: dto.associationId });
-    if (!tournament || !tournament.leagueConfig) throw new AppError('Invalid tournament configuration', 400);
+    assertObjectId(dto.tournamentId, 'tournamentId');
+    const tFilter: any = { _id: dto.tournamentId, isDeleted: false };
+    if (dto.associationId) tFilter.associationId = dto.associationId;
 
-    const teams = await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false, isConfirmed: true }).lean();
-    const effectiveTeams = teams.length >= 2 ? teams : await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false }).lean();
+    const tournament = await TournamentModel.findOne(tFilter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (!dto.force) {
+      const existing = await MatchModel.countDocuments({
+        tournamentId: dto.tournamentId,
+        stage: 'league',
+        isDeleted: false,
+      });
+      if (existing > 0) {
+        throw new AppError('League fixtures already exist for this tournament', 409);
+      }
+    }
+
+    const confirmed = await TeamModel.find({
+      tournamentId: dto.tournamentId,
+      isDeleted: false,
+      isConfirmed: true,
+    }).lean();
+    const effectiveTeams =
+      confirmed.length >= 2
+        ? confirmed
+        : await TeamModel.find({ tournamentId: dto.tournamentId, isDeleted: false }).lean();
     if (effectiveTeams.length < 2) throw new AppError('Insufficient teams', 400);
 
-    const { homeAndAway } = tournament.leagueConfig;
-    const pairs = FixtureService.generateRoundRobin(effectiveTeams, homeAndAway);
+    const rounds = tournament.leagueConfig?.homeAndAway
+      ? Math.max(2, tournament.leagueConfig?.rounds || 2)
+      : Math.max(1, tournament.leagueConfig?.rounds || 1);
+
+    const pairs = FixtureService.generateRoundRobin(effectiveTeams, rounds);
+    const timeSlots =
+      dto.matchTimeSlots && dto.matchTimeSlots.length > 0
+        ? dto.matchTimeSlots
+        : ['15:00', '18:00', '21:00'];
 
     const matches = [];
     let currentDate = new Date(dto.startDate);
-    let matchday = 1;
-    const matchesPerDay = 3;
-    let dailyCount = 0;
+    let slotIndex = 0;
 
     for (const pair of pairs) {
-      if (dailyCount >= matchesPerDay) {
-        currentDate = addDays(currentDate, 2);
-        matchday++;
-        dailyCount = 0;
-      }
+      const [hours, minutes] = parseTimeSlot(timeSlots[slotIndex % timeSlots.length]);
       const scheduledAt = new Date(currentDate);
-      scheduledAt.setHours(15 + dailyCount * 3, 0, 0, 0);
+      scheduledAt.setUTCHours(hours, minutes, 0, 0);
       matches.push({
         tournamentId: dto.tournamentId,
-        associationId: dto.associationId,
+        associationId: tournament.associationId,
         stage: 'league',
-        matchday,
+        matchday: pair.matchday,
         homeTeamId: pair.home,
         awayTeamId: pair.away,
         venue: dto.defaultVenue,
@@ -477,53 +680,40 @@ export class FixtureService {
         broadcastedLive: false,
         events: [],
       });
-      dailyCount++;
+      slotIndex++;
+      if (slotIndex % timeSlots.length === 0) {
+        currentDate = addDays(currentDate, 1);
+      }
     }
 
     return MatchModel.insertMany(matches);
   }
 
-  // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-  private static generateRoundRobin(
-    teams: Array<{ _id: mongoose.Types.ObjectId | string }>,
-    twoLegs = false
-  ): Array<{ home: string; away: string }> {
-    const ids = teams.map((t) => t._id.toString());
-    const pairs: Array<{ home: string; away: string }> = [];
-    for (let i = 0; i < ids.length; i++) {
-      for (let j = i + 1; j < ids.length; j++) {
-        pairs.push({ home: ids[i], away: ids[j] });
-        if (twoLegs) pairs.push({ home: ids[j], away: ids[i] });
-      }
-    }
-    return pairs;
-  }
-
-  private static generateSingleKnockout(teams: Array<{ _id: mongoose.Types.ObjectId | string }>): Array<{ home: string; away: string }> {
-    const ids = teams.map((t) => t._id.toString());
-    const pairs: Array<{ home: string; away: string }> = [];
-    for (let i = 0; i < ids.length - 1; i += 2) {
-      if (ids[i + 1]) pairs.push({ home: ids[i], away: ids[i + 1] });
-    }
-    return pairs;
-  }
-
-  // ─── Fixtures Query ───────────────────────────────────────────────────────────
-
+  // ─── Fixtures Query ─────────────────────────────────────────────────────────
   static async getFixtures(
     tournamentId: string,
-    query: { stage?: string; status?: string; teamId?: string; page?: number; limit?: number; matchday?: number }
+    query: {
+      stage?: string;
+      status?: string;
+      teamId?: string;
+      groupId?: string;
+      page?: number;
+      limit?: number;
+      matchday?: number;
+    }
   ) {
+    assertObjectId(tournamentId, 'tournamentId');
     const filter: Record<string, unknown> = { tournamentId, isDeleted: false };
     if (query.stage) filter.stage = query.stage;
     if (query.status) filter.status = query.status;
+    if (query.groupId) filter.groupId = query.groupId;
     if (query.matchday) filter.matchday = query.matchday;
-    if (query.teamId) filter.$or = [{ homeTeamId: query.teamId }, { awayTeamId: query.teamId }];
+    if (query.teamId) {
+      assertObjectId(query.teamId, 'teamId');
+      filter.$or = [{ homeTeamId: query.teamId }, { awayTeamId: query.teamId }];
+    }
 
-    const page = query.page || 1;
-    const limit = query.limit || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = clampPagination(query.page, query.limit, 50, 500);
 
     const [matches, total] = await Promise.all([
       MatchModel.find(filter)
@@ -541,10 +731,11 @@ export class FixtureService {
     return { matches, total, page, limit };
   }
 
-  // ─── Public Tournament Overview (for public page bracket) ─────────────────────
-
   static async getTournamentOverview(tournamentId: string) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, isDeleted: false }).lean();
+    assertObjectId(tournamentId, 'tournamentId');
+    const tournament = await TournamentModel.findOne({ _id: tournamentId, isDeleted: false })
+      .select('-teamRegistrations')
+      .lean();
     if (!tournament) throw new AppError('Tournament not found', 404);
 
     const allMatches = await MatchModel.find({ tournamentId, isDeleted: false })
@@ -555,14 +746,12 @@ export class FixtureService {
 
     const standings = await FixtureService.getStandings(tournamentId);
 
-    // Group matches by stage
     const byStage: Record<string, typeof allMatches> = {};
     for (const m of allMatches) {
       if (!byStage[m.stage]) byStage[m.stage] = [];
       byStage[m.stage].push(m);
     }
 
-    // Build group standings map
     const groupStandings: Record<string, typeof standings> = {};
     for (const entry of standings) {
       const gid = (entry as any).groupId;
@@ -582,11 +771,10 @@ export class FixtureService {
     };
   }
 
-  // ─── Result Update ───────────────────────────────────────────────────────────
-
+  // ─── Result Update (atomic guard against double-counting) ───────────────────
   static async updateMatchResult(
     matchId: string,
-    associationId: string,
+    associationId: string | undefined,
     result: {
       homeScore: number;
       awayScore: number;
@@ -602,7 +790,7 @@ export class FixtureService {
         minute: number;
         extraMinute?: number;
         teamId: string;
-        playerId: string;       // now required — must be real ObjectId
+        playerId: string;
         playerName: string;
         secondaryPlayerId?: string;
         secondaryPlayerName?: string;
@@ -610,44 +798,47 @@ export class FixtureService {
       }>;
     }
   ) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
-    if (!match) throw new AppError('Match not found', 404);
-    if (match.status === 'completed') throw new AppError('Match already completed', 400);
+    assertObjectId(matchId, 'matchId');
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
 
-    const isDraw = result.homeScore === result.awayScore && !result.penaltyShootout;
-    let winner: string | undefined;
-
-    if (!isDraw) {
-      if (result.penaltyShootout) {
-        winner =
-          (result.homePenaltyScore || 0) > (result.awayPenaltyScore || 0)
-            ? match.homeTeamId.toString()
-            : match.awayTeamId.toString();
-      } else {
-        winner = result.homeScore > result.awayScore ? match.homeTeamId.toString() : match.awayTeamId.toString();
-      }
+    const existing = await MatchModel.findOne(filter).lean();
+    if (!existing) throw new AppError('Match not found', 404);
+    if (existing.status === 'completed') throw new AppError('Match already completed', 400);
+    if (!existing.homeTeamId || !existing.awayTeamId) {
+      throw new AppError('Cannot record result for a bye/incomplete match', 400);
     }
+
+    const { isDraw, winner } = validateScoreAndWinner(
+      existing.stage,
+      existing.homeTeamId.toString(),
+      existing.awayTeamId.toString(),
+      result
+    );
 
     const events = (result.events || []).map((e) => ({ ...e, timestamp: new Date() }));
 
-    const updatedMatch = await MatchModel.findByIdAndUpdate(
-      matchId,
+    // Atomic state transition prevents concurrent double-counting
+    const updatedMatch = await MatchModel.findOneAndUpdate(
+      { ...filter, status: { $ne: 'completed' } },
       {
-        status: 'completed',
-        result: {
-          homeScore: result.homeScore,
-          awayScore: result.awayScore,
-          homePenaltyScore: result.homePenaltyScore,
-          awayPenaltyScore: result.awayPenaltyScore,
-          winner,
-          isDraw,
-          extraTime: result.extraTime || false,
-          penaltyShootout: result.penaltyShootout || false,
+        $set: {
+          status: 'completed',
+          result: {
+            homeScore: result.homeScore,
+            awayScore: result.awayScore,
+            homePenaltyScore: result.homePenaltyScore,
+            awayPenaltyScore: result.awayPenaltyScore,
+            winner,
+            isDraw,
+            extraTime: Boolean(result.extraTime),
+            penaltyShootout: Boolean(result.penaltyShootout),
+          },
+          events,
+          ...(result.manOfMatch ? { manOfMatch: result.manOfMatch } : {}),
+          ...(result.referee ? { referee: result.referee } : {}),
+          ...(result.attendance != null ? { attendance: result.attendance } : {}),
         },
-        events,
-        ...(result.manOfMatch && { manOfMatch: result.manOfMatch }),
-        ...(result.referee && { referee: result.referee }),
-        ...(result.attendance && { attendance: result.attendance }),
       },
       { new: true }
     )
@@ -655,111 +846,105 @@ export class FixtureService {
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
 
-    if (match.stage === 'group_stage' || match.stage === 'league') {
-      await FixtureService.updateTeamStats(match, result.homeScore, result.awayScore, winner);
-    }
+    if (!updatedMatch) throw new AppError('Match already completed', 409);
 
-    // Player stats (goals, cards, assists) should still run for knockouts!
-    await FixtureService.processMatchEvents(events, match.tournamentId.toString());
+    if (existing.stage === 'group_stage' || existing.stage === 'league') {
+      await FixtureService.updateTeamStats(existing, result.homeScore, result.awayScore, winner);
+    }
+    await FixtureService.processMatchEvents(events);
 
     return updatedMatch;
   }
 
   private static async updateTeamStats(match: any, homeScore: number, awayScore: number, winner?: string) {
+    const tournament = await TournamentModel.findById(match.tournamentId).select('leagueConfig').lean();
+    const ptsWin = tournament?.leagueConfig?.pointsForWin ?? 3;
+    const ptsDraw = tournament?.leagueConfig?.pointsForDraw ?? 1;
+    const ptsLoss = tournament?.leagueConfig?.pointsForLoss ?? 0;
+
     const homeTeamId = match.homeTeamId.toString();
     const awayTeamId = match.awayTeamId.toString();
     const isHomeWin = winner === homeTeamId;
     const isAwayWin = winner === awayTeamId;
     const isDraw = !winner;
 
-    await TeamModel.findByIdAndUpdate(homeTeamId, {
-      $inc: {
-        'stats.matchesPlayed': 1,
-        'stats.wins': isHomeWin ? 1 : 0,
-        'stats.draws': isDraw ? 1 : 0,
-        'stats.losses': isAwayWin ? 1 : 0,
-        'stats.goalsFor': homeScore,
-        'stats.goalsAgainst': awayScore,
-        'stats.points': isHomeWin ? 3 : isDraw ? 1 : 0,
-        'stats.cleanSheets': awayScore === 0 ? 1 : 0,
-      },
-    });
-
-    await TeamModel.findByIdAndUpdate(awayTeamId, {
-      $inc: {
-        'stats.matchesPlayed': 1,
-        'stats.wins': isAwayWin ? 1 : 0,
-        'stats.draws': isDraw ? 1 : 0,
-        'stats.losses': isHomeWin ? 1 : 0,
-        'stats.goalsFor': awayScore,
-        'stats.goalsAgainst': homeScore,
-        'stats.points': isAwayWin ? 3 : isDraw ? 1 : 0,
-        'stats.cleanSheets': homeScore === 0 ? 1 : 0,
-      },
-    });
+    await Promise.all([
+      TeamModel.findByIdAndUpdate(homeTeamId, {
+        $inc: {
+          'stats.matchesPlayed': 1,
+          'stats.wins': isHomeWin ? 1 : 0,
+          'stats.draws': isDraw ? 1 : 0,
+          'stats.losses': isAwayWin ? 1 : 0,
+          'stats.goalsFor': homeScore,
+          'stats.goalsAgainst': awayScore,
+          'stats.points': isHomeWin ? ptsWin : isDraw ? ptsDraw : ptsLoss,
+          'stats.cleanSheets': awayScore === 0 ? 1 : 0,
+        },
+      }),
+      TeamModel.findByIdAndUpdate(awayTeamId, {
+        $inc: {
+          'stats.matchesPlayed': 1,
+          'stats.wins': isAwayWin ? 1 : 0,
+          'stats.draws': isDraw ? 1 : 0,
+          'stats.losses': isHomeWin ? 1 : 0,
+          'stats.goalsFor': awayScore,
+          'stats.goalsAgainst': homeScore,
+          'stats.points': isAwayWin ? ptsWin : isDraw ? ptsDraw : ptsLoss,
+          'stats.cleanSheets': homeScore === 0 ? 1 : 0,
+        },
+      }),
+    ]);
   }
 
-  private static async processMatchEvents(events: any[], tournamentId: string) {
-    // PlayerModel is imported at top of file
-
-    // Track which players we've already counted matchesPlayed for in this batch
+  private static async processMatchEvents(events: any[]) {
     const matchesPlayedCounted = new Set<string>();
 
     for (const event of events) {
-      // ── Primary player ──────────────────────────────────────────────────────
       if (event.playerId) {
         const pid = event.playerId.toString();
         const inc: Record<string, number> = {};
-
-        // Only increment matchesPlayed once per player per result-save
         if (!matchesPlayedCounted.has(pid)) {
           inc['matchStats.matchesPlayed'] = 1;
           matchesPlayedCounted.add(pid);
         }
 
-        if (event.type === 'goal') {
-          inc['matchStats.goals'] = 1;
-        } else if (event.type === 'penalty_goal') {
+        if (event.type === 'goal') inc['matchStats.goals'] = 1;
+        else if (event.type === 'penalty_goal') {
           inc['matchStats.goals'] = 1;
           inc['matchStats.penaltyGoals'] = 1;
-        } else if (event.type === 'own_goal') {
-          inc['matchStats.ownGoals'] = 1;
-        } else if (event.type === 'yellow_card') {
-          inc['matchStats.yellowCards'] = 1;
-        } else if (event.type === 'red_card' || event.type === 'yellow_red_card') {
-          inc['matchStats.redCards'] = 1;
-        } else if (event.type === 'penalty_missed') {
-          inc['matchStats.penaltyMissed'] = 1;
-        }
+        } else if (event.type === 'own_goal') inc['matchStats.ownGoals'] = 1;
+        else if (event.type === 'yellow_card') inc['matchStats.yellowCards'] = 1;
+        else if (event.type === 'red_card' || event.type === 'yellow_red_card') inc['matchStats.redCards'] = 1;
+        else if (event.type === 'penalty_missed') inc['matchStats.penaltyMissed'] = 1;
 
-        if (Object.keys(inc).length > 0) {
-          await PlayerModel.findByIdAndUpdate(event.playerId, { $inc: inc }).catch(() => {
-            // Silently ignore if player ID is invalid/not found — don't fail the result save
-          });
+        if (Object.keys(inc).length > 0 && mongoose.Types.ObjectId.isValid(pid)) {
+          await PlayerModel.findByIdAndUpdate(event.playerId, { $inc: inc });
         }
       }
 
-      // ── Secondary player (assist / player coming on in sub) ─────────────────
-      if (
-        event.secondaryPlayerId &&
-        (event.type === 'goal' || event.type === 'penalty_goal')
-      ) {
+      if (event.secondaryPlayerId) {
         const sid = event.secondaryPlayerId.toString();
-        const inc: Record<string, number> = { 'matchStats.assists': 1 };
-
-        if (!matchesPlayedCounted.has(sid)) {
+        const inc: Record<string, number> = {};
+        if (event.type === 'goal' || event.type === 'penalty_goal') {
+          inc['matchStats.assists'] = 1;
+        }
+        if (
+          ['goal', 'penalty_goal', 'substitution'].includes(event.type) &&
+          !matchesPlayedCounted.has(sid)
+        ) {
           inc['matchStats.matchesPlayed'] = 1;
           matchesPlayedCounted.add(sid);
         }
-
-        await PlayerModel.findByIdAndUpdate(event.secondaryPlayerId, { $inc: inc }).catch(() => {});
+        if (Object.keys(inc).length > 0 && mongoose.Types.ObjectId.isValid(sid)) {
+          await PlayerModel.findByIdAndUpdate(event.secondaryPlayerId, { $inc: inc });
+        }
       }
     }
   }
 
-  // ─── Standings ───────────────────────────────────────────────────────────────
-
+  // ─── Standings ──────────────────────────────────────────────────────────────
   static async getStandings(tournamentId: string, groupId?: string) {
+    assertObjectId(tournamentId, 'tournamentId');
     const filter: Record<string, unknown> = { tournamentId, isDeleted: false };
     if (groupId) filter.groupId = groupId;
 
@@ -793,30 +978,45 @@ export class FixtureService {
     return standings;
   }
 
-  // ─── Reschedule & Live ───────────────────────────────────────────────────────
+  // ─── Reschedule / Live / Events / Complete ──────────────────────────────────
+  static async rescheduleMatch(
+    matchId: string,
+    associationId: string | undefined,
+    newDate: Date,
+    reason?: string
+  ) {
+    assertObjectId(matchId, 'matchId');
+    if (Number.isNaN(newDate.getTime())) throw new AppError('Invalid newDate', 400);
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
 
-  static async rescheduleMatch(matchId: string, associationId: string, newDate: Date, reason?: string) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    const match = await MatchModel.findOne(filter);
     if (!match) throw new AppError('Match not found', 404);
     if (match.status === 'completed') throw new AppError('Cannot reschedule completed match', 400);
-    return MatchModel.findByIdAndUpdate(matchId, { scheduledAt: newDate, status: 'postponed', ...(reason && { notes: reason }) }, { new: true });
+
+    return MatchModel.findByIdAndUpdate(
+      matchId,
+      { scheduledAt: newDate, status: 'postponed', ...(reason ? { notes: reason } : {}) },
+      { new: true }
+    );
   }
 
-  static async setMatchLive(matchId: string, associationId: string) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+  static async setMatchLive(matchId: string, associationId: string | undefined) {
+    assertObjectId(matchId, 'matchId');
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const match = await MatchModel.findOne(filter);
     if (!match) throw new AppError('Match not found', 404);
-    if (match.status !== 'scheduled') throw new AppError('Match is not scheduled', 400);
+    if (match.status !== 'scheduled' && match.status !== 'postponed') {
+      throw new AppError('Only scheduled or postponed matches can go live', 400);
+    }
     return MatchModel.findByIdAndUpdate(matchId, { status: 'live' }, { new: true });
   }
 
-    // Add to FixtureService class
-
-  /**
-   * Add a single event to a live match without completing it.
-   */
   static async addMatchEvent(
     matchId: string,
-    associationId: string,
+    associationId: string | undefined,
     event: {
       type: string;
       minute: number;
@@ -829,92 +1029,92 @@ export class FixtureService {
       description?: string;
     }
   ) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+    assertObjectId(matchId, 'matchId');
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const match = await MatchModel.findOne(filter);
     if (!match) throw new AppError('Match not found', 404);
     if (match.status !== 'live') throw new AppError('Events can only be added to live matches', 400);
 
-    const newEvent = { ...event, timestamp: new Date() };
-    const updated = await MatchModel.findByIdAndUpdate(
+    const safeEvent: Record<string, unknown> = { timestamp: new Date() };
+    for (const k of VALID_EVENT_FIELDS) {
+      if ((event as any)[k] !== undefined) safeEvent[k] = (event as any)[k];
+    }
+
+    return MatchModel.findByIdAndUpdate(
       matchId,
-      { $push: { events: newEvent } },
+      { $push: { events: safeEvent } },
       { new: true }
     )
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
-      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
-
-    return updated;
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.teamId', 'name shortName');
   }
 
-  /**
-   * Edit an existing event on a live match (by event subdoc _id).
-   */
   static async editMatchEvent(
     matchId: string,
-    associationId: string,
+    associationId: string | undefined,
     eventId: string,
-    patch: {
-      type?: string;
-      minute?: number;
-      extraMinute?: number;
-      teamId?: string;
-      playerId?: string;
-      playerName?: string;
-      secondaryPlayerId?: string;
-      secondaryPlayerName?: string;
-      description?: string;
-    }
+    patch: Record<string, unknown>
   ) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
-    if (!match) throw new AppError('Match not found', 404);
-    if (match.status !== 'live') throw new AppError('Events can only be edited on live matches', 400);
-
-    const eventIndex = match.events.findIndex((e: any) => e._id.toString() === eventId);
-    if (eventIndex === -1) throw new AppError('Event not found', 404);
+    assertObjectId(matchId, 'matchId');
+    assertObjectId(eventId, 'eventId');
+    const filter: any = { _id: matchId, isDeleted: false, status: 'live' };
+    if (associationId) filter.associationId = associationId;
 
     const setFields: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(patch)) {
-      if (val !== undefined) setFields[`events.${eventIndex}.${key}`] = val;
+    for (const key of VALID_EVENT_FIELDS) {
+      if (patch[key] !== undefined) setFields[`events.$.${key}`] = patch[key];
+    }
+    if (Object.keys(setFields).length === 0) {
+      throw new AppError('No valid event fields provided', 400);
     }
 
-    const updated = await MatchModel.findByIdAndUpdate(
-      matchId,
+    // Use atomic positional $ operator keyed by events._id (race-safe)
+    const updated = await MatchModel.findOneAndUpdate(
+      { ...filter, 'events._id': new mongoose.Types.ObjectId(eventId) },
       { $set: setFields },
       { new: true }
     )
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
-      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.teamId', 'name shortName');
 
+    if (!updated) throw new AppError('Live match or event not found', 404);
     return updated;
   }
 
-  /**
-   * Delete an event from a live match.
-   */
-  static async deleteMatchEvent(matchId: string, associationId: string, eventId: string) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
+  static async deleteMatchEvent(
+    matchId: string,
+    associationId: string | undefined,
+    eventId: string
+  ) {
+    assertObjectId(matchId, 'matchId');
+    assertObjectId(eventId, 'eventId');
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const match = await MatchModel.findOne(filter);
     if (!match) throw new AppError('Match not found', 404);
     if (match.status !== 'live') throw new AppError('Events can only be deleted from live matches', 400);
 
-    const updated = await MatchModel.findByIdAndUpdate(
+    return MatchModel.findByIdAndUpdate(
       matchId,
       { $pull: { events: { _id: new mongoose.Types.ObjectId(eventId) } } },
       { new: true }
     )
       .populate('homeTeamId', 'name shortName primaryColor logo')
-      .populate('awayTeamId', 'name shortName primaryColor logo');
-
-    return updated;
+      .populate('awayTeamId', 'name shortName primaryColor logo')
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.teamId', 'name shortName');
   }
 
-  /**
-   * Complete a live match with final result details.
-   * Events are already stored — this just sets scores, extra time, penalties, referee, attendance, MOTM.
-   */
   static async completeMatch(
     matchId: string,
-    associationId: string,
+    associationId: string | undefined,
     data: {
       homeScore: number;
       awayScore: number;
@@ -927,71 +1127,80 @@ export class FixtureService {
       attendance?: number;
     }
   ) {
-    const match = await MatchModel.findOne({ _id: matchId, associationId, isDeleted: false });
-    if (!match) throw new AppError('Match not found', 404);
-    if (match.status === 'completed') throw new AppError('Match already completed', 400);
+    assertObjectId(matchId, 'matchId');
+    const filter: any = { _id: matchId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
 
-    const isDraw = data.homeScore === data.awayScore && !data.penaltyShootout;
-    let winner: string | undefined;
-
-    if (!isDraw) {
-      if (data.penaltyShootout) {
-        winner = (data.homePenaltyScore || 0) > (data.awayPenaltyScore || 0)
-          ? match.homeTeamId.toString()
-          : match.awayTeamId.toString();
-      } else {
-        winner = data.homeScore > data.awayScore
-          ? match.homeTeamId.toString()
-          : match.awayTeamId.toString();
-      }
+    const existing = await MatchModel.findOne(filter).lean();
+    if (!existing) throw new AppError('Match not found', 404);
+    if (!['live', 'scheduled'].includes(existing.status)) {
+      throw new AppError(`Cannot complete match in "${existing.status}" state`, 400);
+    }
+    if (!existing.homeTeamId || !existing.awayTeamId) {
+      throw new AppError('Cannot complete a bye/incomplete match', 400);
     }
 
-    const updated = await MatchModel.findByIdAndUpdate(
-      matchId,
+    const { isDraw, winner } = validateScoreAndWinner(
+      existing.stage,
+      existing.homeTeamId.toString(),
+      existing.awayTeamId.toString(),
+      data
+    );
+
+    // Atomic state transition prevents double-counting
+    const updated = await MatchModel.findOneAndUpdate(
+      { ...filter, status: { $in: ['live', 'scheduled'] } },
       {
-        status: 'completed',
-        result: {
-          homeScore: data.homeScore,
-          awayScore: data.awayScore,
-          homePenaltyScore: data.homePenaltyScore,
-          awayPenaltyScore: data.awayPenaltyScore,
-          winner,
-          isDraw,
-          extraTime: data.extraTime || false,
-          penaltyShootout: data.penaltyShootout || false,
+        $set: {
+          status: 'completed',
+          result: {
+            homeScore: data.homeScore,
+            awayScore: data.awayScore,
+            homePenaltyScore: data.homePenaltyScore,
+            awayPenaltyScore: data.awayPenaltyScore,
+            winner,
+            isDraw,
+            extraTime: Boolean(data.extraTime),
+            penaltyShootout: Boolean(data.penaltyShootout),
+          },
+          ...(data.manOfMatch ? { manOfMatch: data.manOfMatch } : {}),
+          ...(data.referee ? { referee: data.referee } : {}),
+          ...(data.attendance != null ? { attendance: data.attendance } : {}),
         },
-        ...(data.manOfMatch && { manOfMatch: data.manOfMatch }),
-        ...(data.referee && { referee: data.referee }),
-        ...(data.attendance != null && { attendance: data.attendance }),
       },
       { new: true }
     )
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
-      .populate('events.playerId', 'firstName lastName jerseyNumber photo position');
+      .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.teamId', 'name shortName');
 
-    // Re-use existing stat processing on the already-stored events
-    if (match.stage === 'group_stage' || match.stage === 'league') {
-      await FixtureService.updateTeamStats(match, data.homeScore, data.awayScore, winner);
+    if (!updated) throw new AppError('Match already completed', 409);
+
+    if (existing.stage === 'group_stage' || existing.stage === 'league') {
+      await FixtureService.updateTeamStats(existing, data.homeScore, data.awayScore, winner);
     }
-    await FixtureService.processMatchEvents(match.events as any[], match.tournamentId.toString());
+    await FixtureService.processMatchEvents(existing.events as any[]);
 
     return updated;
   }
 
-  // ─── Players for Events (team-aware) ─────────────────────────────────────────
-
   static async getPlayersForMatch(matchId: string) {
-    const match = await MatchModel.findById(matchId).lean();
+    assertObjectId(matchId, 'matchId');
+    const match = await MatchModel.findOne({ _id: matchId, isDeleted: false }).lean();
     if (!match) throw new AppError('Match not found', 404);
 
     const [homePlayers, awayPlayers] = await Promise.all([
-      PlayerModel.find({ teamId: match.homeTeamId, isDeleted: false, isActive: true })
-        .select('firstName lastName jerseyNumber position photo teamId')
-        .lean(),
-      PlayerModel.find({ teamId: match.awayTeamId, isDeleted: false, isActive: true })
-        .select('firstName lastName jerseyNumber position photo teamId')
-        .lean(),
+      match.homeTeamId
+        ? PlayerModel.find({ teamId: match.homeTeamId, isDeleted: false, isActive: true })
+            .select('firstName lastName jerseyNumber position photo teamId')
+            .lean()
+        : [],
+      match.awayTeamId
+        ? PlayerModel.find({ teamId: match.awayTeamId, isDeleted: false, isActive: true })
+            .select('firstName lastName jerseyNumber position photo teamId')
+            .lean()
+        : [],
     ]);
 
     return {

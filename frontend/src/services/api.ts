@@ -36,6 +36,19 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status !== 401 || originalRequest._retry) return Promise.reject(error);
+
+    // Do not try to refresh tokens or reload the page on auth credential failures
+    const reqUrl = originalRequest.url || '';
+    if (
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/refresh') ||
+      reqUrl.includes('/auth/forgot-password') ||
+      reqUrl.includes('/auth/reset-password')
+    ) {
+      return Promise.reject(error);
+    }
+
     originalRequest._retry = true;
 
     if (!refreshPromise) {
@@ -49,7 +62,10 @@ api.interceptors.response.use(
           return accessToken;
         } catch (err) {
           store.dispatch(logout());
-          window.location.href = '/login';
+          localStorage.removeItem('activeTournament');
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
           throw err;
         } finally {
           refreshPromise = null;
@@ -86,12 +102,13 @@ export const getUserId = (): string | null => store.getState().auth.user?._id ||
 export const authApi = {
   login: (email: string, password: string) => api.post('/auth/login', { email, password }),
   register: (data: Record<string, string>) => api.post('/auth/register', data),
-  logout: () => api.post('/auth/logout'),
+  logout: () => api.post('/auth/logout', { refreshToken: store.getState().auth.refreshToken }),
   refreshToken: (refreshToken: string) => api.post('/auth/refresh', { refreshToken }),
   me: () => api.get('/auth/me'),
   updateMe: (data: Record<string, unknown>) => api.patch('/auth/me', data),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
-  resetPassword: (token: string, password: string) => api.post('/auth/reset-password', { token, password }),
+  resetPassword: (token: string, newPassword: string) =>
+    api.post('/auth/reset-password', { token, newPassword }),
   changePassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/change-password', { currentPassword, newPassword }),
   verifyEmail: (token: string) => api.get(`/auth/verify-email/${token}`),
@@ -170,6 +187,7 @@ export const tournamentApi = {
   },
   list: (params?: Record<string, unknown>) => api.get('/tournaments', { params }),
   listPublic: (params?: Record<string, unknown>) => api.get('/tournaments/public', { params }),
+  getPublic: (params?: Record<string, unknown>) => api.get('/tournaments/public', { params }),
   getById: (id: string) => api.get(`/tournaments/${id}`),
   getBySlug: (slug: string) => api.get(`/tournaments/slug/${slug}`),
   getPublicBySlug: (slug: string) => api.get(`/tournaments/public/${slug}`),
@@ -228,6 +246,8 @@ export const playerApi = {
   updateRegistrationStatus: (id: string, registrationStatus: string) =>
     api.patch(`/players/${id}/registration-status`, { registrationStatus }),
   delete: (id: string) => api.delete(`/players/${id}`),
+  exportCsv: (tournamentId: string) =>
+    api.get(`/players/tournament/${tournamentId}/export`, { responseType: 'blob' }),
   verifyByRegNumber: (regNumber: string) => api.get(`/players/verify/${regNumber}`),
   verifyByNumber: (registrationNumber: string) => api.get(`/players/verify/${registrationNumber}`), // Alias compatibility
 };
@@ -248,6 +268,7 @@ export const auctionApi = {
   restart: (id: string) => api.post(`/auctions/${id}/restart`),
   placeBid: (id: string, amount: number) => api.post(`/auctions/${id}/bid`, { amount }),
   skip: (id: string, reason?: string) => api.post(`/auctions/${id}/skip`, { reason }),
+  advance: (id: string) => api.post(`/auctions/${id}/advance`),
   end: (id: string) => api.post(`/auctions/${id}/end`),
   withdraw: (id: string, playerId: string) => api.post(`/auctions/${id}/withdraw/${playerId}`),
   updateConfig: (id: string, data: Record<string, unknown>) => api.patch(`/auctions/${id}/config`, data),
@@ -333,6 +354,7 @@ export const dashboardApi = {
   getAssociation: () => api.get('/dashboard/association'),
   getManager: () => api.get('/dashboard/manager'),
   getPlayer: () => api.get('/dashboard/player'),
+  getScorer: () => api.get('/dashboard/scorer'),
 };
 
 // ===================== Notification API =====================
@@ -384,6 +406,14 @@ export const auctionPortalApi = {
 
   // Auction lifecycle
   start: (id: string) => api.post(`/auction-portals/${id}/start`),
+  pause: (id: string) => api.post(`/auction-portals/${id}/pause`),
+  resume: (id: string) => api.post(`/auction-portals/${id}/resume`),
+  restart: (id: string) => api.post(`/auction-portals/${id}/restart`),
+  placeBid: (id: string, amount: number) => api.post(`/auction-portals/${id}/bid`, { amount }),
+  skip: (id: string, reason?: string) => api.post(`/auction-portals/${id}/skip`, { reason }),
+  advance: (id: string) => api.post(`/auction-portals/${id}/advance`),
+  end: (id: string) => api.post(`/auction-portals/${id}/end`),
+  getBids: (id: string) => api.get(`/auction-portals/${id}/bids`),
   getResults: (id: string) => api.get(`/auction-portals/${id}/results`),
   convertToTournament: (id: string, data: { tournamentName?: string; startDate: string; endDate: string; venue?: string; paymentReference?: string }) =>
     api.post(`/auction-portals/${id}/convert-to-tournament`, data),

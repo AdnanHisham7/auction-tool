@@ -332,7 +332,7 @@ const RegistrationsTab: React.FC<{ tournamentId: string; isAdmin: boolean; onRef
                     <td className="px-4 py-3">{payBadge(r.paymentStatus)}</td>
                     <td className="px-4 py-3">{statusBadge(r.status)}</td>
                     <td className="px-4 py-3 text-slate-500 text-xs">
-                      {r.registeredAt ? format(new Date(r.registeredAt), 'dd MMM yyyy') : '-'}
+                      {(r.createdAt || r.registeredAt) ? format(new Date(r.createdAt || r.registeredAt), 'dd MMM yyyy') : '-'}
                     </td>
                     {isAdmin && (
                       <td className="px-4 py-3">
@@ -717,9 +717,8 @@ export const TournamentDetailPage: React.FC = () => {
               {[
                 ['Min Players / Team', registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules.minPlayers],
                 ['Max Players / Team', registrationConstraints?.maxPlayersPerTeam ?? tournament.squadRules.maxPlayers],
-                ...(registrationConstraints?.maxForeignPlayers != null ? [['Max Foreign Players', registrationConstraints.maxForeignPlayers]] : []),
-                ...(registrationConstraints?.ageMin != null ? [['Min Age', `${registrationConstraints.ageMin} yrs`]] : []),
-                ...(registrationConstraints?.ageMax != null ? [['Max Age', `${registrationConstraints.ageMax} yrs`]] : []),
+                ...((registrationConstraints?.minAge ?? registrationConstraints?.ageMin) != null ? [['Min Age', `${registrationConstraints.minAge ?? registrationConstraints.ageMin} yrs`]] : []),
+                ...((registrationConstraints?.maxAge ?? registrationConstraints?.ageMax) != null ? [['Max Age', `${registrationConstraints.maxAge ?? registrationConstraints.ageMax} yrs`]] : []),
               ].map(([k, v]) => (
                 <div key={k as string} className="flex items-center justify-between">
                   <dt className="text-xs text-slate-500">{k}</dt>
@@ -753,6 +752,32 @@ export const TournamentDetailPage: React.FC = () => {
       )}
       {activeTab === 'fixtures' && id && <FixturesTab tournamentId={id} isAdmin={isAdmin} />}
       {activeTab === 'standings' && id && <StandingsTab tournamentId={id} />}
+      {activeTab === 'settings' && id && isAdmin && (
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-white">Tournament Settings</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Manage tournament metadata, dates, rules, and constraints.</p>
+            </div>
+            <Button size="sm" onClick={() => navigate(`/app/tournaments/${id}/edit`)}>Edit Details</Button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {[
+              ['Public Registration', tournament.settings?.publicRegistration ? 'Enabled' : 'Disabled'],
+              ['Show Standings', tournament.settings?.showStandings ? 'Visible' : 'Hidden'],
+              ['Show Stats', tournament.settings?.showStats !== false ? 'Visible' : 'Hidden'],
+              ['In-Hand Payment', tournament.settings?.allowInHandPayment ? 'Allowed' : 'Disabled'],
+              ['Payment Before Approval', tournament.settings?.requirePaymentBeforeApproval ? 'Required' : 'Optional'],
+              ['Format', formatLabel[tournament.format] || tournament.format],
+            ].map(([label, val]) => (
+              <div key={label} className="bg-pitch-800/60 border border-white/5 rounded-xl p-3">
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">{label}</p>
+                <p className="text-sm font-bold text-white mt-1">{val}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* QR Modal */}
       <Modal isOpen={showQR} onClose={() => setShowQR(false)} title="Tournament QR Code" size="sm">
@@ -776,7 +801,7 @@ export const TournamentDetailPage: React.FC = () => {
         onClose={() => setShowSetupAuction(false)}
         tournamentId={id!}
         tournamentName={tournament.name}
-        onSuccess={(auctionId) => { navigate(`/auctions/${auctionId}`); }}
+        onSuccess={(auctionId) => { navigate(`/app/auctions/${auctionId}`); }}
       />
     </div>
   );
@@ -892,9 +917,10 @@ export const TournamentEditPage: React.FC = () => {
           <Input label="End Date" type="date" {...field('endDate')} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input label="Max Teams" type="number" {...field('maxTeams')} />
           <Input label="Entry Fee (₹)" type="number" {...field('entryFee')} />
+          <Input label="Prize Pool (₹)" type="number" {...field('prizePool')} />
         </div>
 
         <div className="border-t border-white/[0.06] pt-4">

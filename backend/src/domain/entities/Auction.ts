@@ -5,12 +5,13 @@ export type AuctionStatus =
   | 'completed' 
   | 'cancelled';
 
-export type PlayerAuctionStatus = 
-  | 'queued' 
-  | 'active' 
-  | 'sold' 
-  | 'unsold' 
-  | 'withdrawn' 
+export type PlayerAuctionStatus =
+  | 'queued'
+  | 'active'
+  | 'sold'
+  | 'unsold'
+  | 'skipped'
+  | 'withdrawn'
   | 'unavailable';
 
 export interface AuctionBidEntity {
@@ -19,6 +20,8 @@ export interface AuctionBidEntity {
   playerId: string;
   managerId: string;
   managerName: string;
+  teamId: string;
+  teamName?: string;
   amount: number;
   timestamp: Date;
   isValid: boolean;
@@ -69,6 +72,8 @@ export interface AuctionEntity {
   currentHighestBid?: number;
   currentHighestBidderId?: string;
   currentBidderName?: string;
+  currentBidderTeamName?: string;
+  currentPlayerBasePrice?: number;
   countdownEndsAt?: Date;
   activeRoom: boolean;
   roomCode: string;
@@ -76,6 +81,8 @@ export interface AuctionEntity {
   totalBids: number;
   startedAt?: Date;
   completedAt?: Date;
+  isSecondRound: boolean;
+  convertedTournamentId?: string;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;

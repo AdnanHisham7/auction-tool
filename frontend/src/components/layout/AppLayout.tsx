@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import { RootState, AppDispatch } from '../../store';
 import { logoutThunk } from '../../store/slices/authSlice';
-import { setNotifications } from '../../store/slices/notificationSlice';
+import { setNotifications, clearNotifications } from '../../store/slices/notificationSlice';
 import { clearActiveTournament } from '../../store/slices/activeTournamentSlice';
+import { clearAuction } from '../../store/slices/auctionSlice';
+import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
@@ -78,9 +80,6 @@ const buildNav = (role: string | undefined, portalType: string | undefined): Nav
         { label: 'Fixtures', path: '/app/fixtures', icon: <Calendar className="w-4 h-4" /> },
         { label: 'Stats & Awards', path: '/app/stats', icon: <BarChart2 className="w-4 h-4" /> },
       );
-    } else {
-      // Auction-only portal: still show players (for the auction pool)
-      items.push({ label: 'Player Pool', path: '/app/players', icon: <Users className="w-4 h-4" /> });
     }
     items.push({ label: 'Settings', path: '/app/settings', icon: <Settings className="w-4 h-4" /> });
     return items;
@@ -104,17 +103,17 @@ export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  useSocket();
+  const isNonAdmin = user?.role !== 'super_admin';
+  const isExpired = subscriptionStatus === 'expired' && isNonAdmin;
+
+  useSocket(!isExpired);
 
   React.useEffect(() => {
-    if (!accessToken) return;
+    if (!accessToken || isExpired) return;
     notificationApi.list()
       .then(r => dispatch(setNotifications(r.data.data)))
       .catch(() => {});
-  }, [accessToken]);
-
-  const isNonAdmin = user?.role !== 'super_admin';
-  const isExpired = subscriptionStatus === 'expired' && isNonAdmin;
+  }, [accessToken, isExpired, dispatch]);
 
   if (isExpired) {
     return <SubscriptionExpiredPage />;
@@ -128,6 +127,10 @@ export const AppLayout: React.FC = () => {
 
   const handleLogout = async () => {
     await dispatch(logoutThunk());
+    dispatch(clearActiveTournament());
+    dispatch(clearAuction());
+    dispatch(clearNotifications());
+    dispatch(resetTournaments());
     toast.success('Logged out successfully');
     navigate('/login');
   };

@@ -1,20 +1,26 @@
-import nodemailer from 'nodemailer';
-import { logger } from '../../utils/logger';
+import nodemailer, { Transporter } from 'nodemailer';
+import { escapeHtml } from '../../utils/validation';
 
-const createTransporter = () => {
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: Number(process.env.SMTP_PORT) === 465,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
+let cachedTransporter: Transporter | null = null;
+
+const getTransporter = (): Transporter => {
+  if (!cachedTransporter) {
+    cachedTransporter = nodemailer.createTransport({
+      pool: true,
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT) || 587,
+      secure: Number(process.env.SMTP_PORT) === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+  }
+  return cachedTransporter;
 };
 
-const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-const fromAddress = process.env.SMTP_FROM || 'Noxphere <noreply@noxphere.com>';
+const getFrontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:5173';
+const getFromAddress = () => process.env.SMTP_FROM || 'Noxphere <noreply@noxphere.com>';
 
 const baseTemplate = (content: string) => `
 <!DOCTYPE html>
@@ -53,15 +59,15 @@ const baseTemplate = (content: string) => `
 
 export class EmailService {
   static async sendVerificationEmail(email: string, firstName: string, token: string): Promise<void> {
-    const verifyUrl = `${frontendUrl}/verify-email?token=${token}`;
-    const transporter = createTransporter();
+    const verifyUrl = `${getFrontendUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+    const transporter = getTransporter();
 
     await transporter.sendMail({
-      from: fromAddress,
+      from: getFromAddress(),
       to: email,
       subject: 'Verify Your Noxphere Account',
       html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${firstName}! 👋</h2>
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${escapeHtml(firstName)}! 👋</h2>
         <p>You're almost ready to start managing tournaments and auctions on Noxphere. Please verify your email address to activate your account.</p>
         <a href="${verifyUrl}" class="btn">VERIFY EMAIL ADDRESS</a>
         <hr class="divider">
@@ -72,19 +78,39 @@ export class EmailService {
   }
 
   static async sendPasswordResetEmail(email: string, firstName: string, token: string): Promise<void> {
-    const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
-    const transporter = createTransporter();
+    const resetUrl = `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+    const transporter = getTransporter();
 
     await transporter.sendMail({
-      from: fromAddress,
+      from: getFromAddress(),
       to: email,
       subject: 'Reset Your Noxphere Password',
       html: baseTemplate(`
         <h2 style="color: #f1f5f9; margin-top: 0;">Password Reset</h2>
-        <p>Hi ${firstName}, we received a request to reset your password. Click the button below to set a new password.</p>
+        <p>Hi ${escapeHtml(firstName)}, we received a request to reset your password. Click the button below to set a new password.</p>
         <a href="${resetUrl}" class="btn">RESET PASSWORD</a>
         <hr class="divider">
         <p style="font-size: 13px;">This link expires in 1 hour. If you didn't request a password reset, please ignore this email.</p>
+      `),
+    });
+  }
+
+  static async sendPasswordSetupEmail(email: string, firstName: string, token: string): Promise<void> {
+    const setupUrl = `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+    const transporter = getTransporter();
+
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: email,
+      subject: 'Welcome to Noxphere — Set Up Your Manager Account',
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${escapeHtml(firstName)}!</h2>
+        <p>Your manager account has been created on Noxphere.</p>
+        <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+        <p>Click the button below to choose your password and sign in securely.</p>
+        <a href="${setupUrl}" class="btn">SET UP PASSWORD</a>
+        <hr class="divider">
+        <p style="font-size: 13px;">This link expires in 24 hours. If it expires, use "Forgot Password" on the login page.</p>
       `),
     });
   }
@@ -96,18 +122,18 @@ export class EmailService {
     roomCode: string,
     startTime: Date
   ): Promise<void> {
-    const auctionUrl = `${frontendUrl}/auctions/room/${roomCode}`;
-    const transporter = createTransporter();
+    const auctionUrl = `${getFrontendUrl()}/app/auctions`;
+    const transporter = getTransporter();
 
     await transporter.sendMail({
-      from: fromAddress,
+      from: getFromAddress(),
       to: email,
-      subject: `Auction Invitation: ${auctionName}`,
+      subject: `Auction Invitation: ${escapeHtml(auctionName)}`,
       html: baseTemplate(`
         <h2 style="color: #f1f5f9; margin-top: 0;">You're Invited to an Auction! 🏆</h2>
-        <p>Hi ${firstName}, you've been invited to participate in the <strong style="color: #00ff88;">${auctionName}</strong> player auction.</p>
-        <p><strong>Start Time:</strong> ${startTime.toLocaleString()}</p>
-        <p><strong>Room Code:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; font-size: 18px; color: #00ff88;">${roomCode}</span></p>
+        <p>Hi ${escapeHtml(firstName)}, you've been invited to participate in the <strong style="color: #00ff88;">${escapeHtml(auctionName)}</strong> player auction.</p>
+        <p><strong>Start Time:</strong> ${escapeHtml(startTime.toLocaleString())}</p>
+        <p><strong>Room Code:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; font-size: 18px; color: #00ff88;">${escapeHtml(roomCode)}</span></p>
         <a href="${auctionUrl}" class="btn">JOIN AUCTION ROOM</a>
         <hr class="divider">
         <p style="font-size: 13px;">Make sure to join on time. Late joiners may miss early rounds.</p>
@@ -121,16 +147,16 @@ export class EmailService {
     tournamentName: string,
     registrationNumber: string
   ): Promise<void> {
-    const transporter = createTransporter();
+    const transporter = getTransporter();
 
     await transporter.sendMail({
-      from: fromAddress,
+      from: getFromAddress(),
       to: email,
-      subject: `Registration Confirmed: ${tournamentName}`,
+      subject: `Registration Confirmed: ${escapeHtml(tournamentName)}`,
       html: baseTemplate(`
         <h2 style="color: #f1f5f9; margin-top: 0;">Registration Confirmed! ✅</h2>
-        <p>Hi ${firstName}, your registration for <strong style="color: #00ff88;">${tournamentName}</strong> has been confirmed.</p>
-        <p><strong>Registration Number:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; color: #00ff88;">${registrationNumber}</span></p>
+        <p>Hi ${escapeHtml(firstName)}, your registration for <strong style="color: #00ff88;">${escapeHtml(tournamentName)}</strong> has been received.</p>
+        <p><strong>Registration Number:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; color: #00ff88;">${escapeHtml(registrationNumber)}</span></p>
         <p>Keep this number safe — you'll need it for check-ins and auction identification.</p>
         <hr class="divider">
         <p style="font-size: 13px;">Log in to Noxphere to manage your profile and track tournament updates.</p>
@@ -141,25 +167,10 @@ export class EmailService {
   static async sendWelcomeManagerEmail(
     email: string,
     firstName: string,
-    temporaryPassword: string
+    setupTokenOrTempPassword: string
   ): Promise<void> {
-    const transporter = createTransporter();
-    await transporter.sendMail({
-      from: fromAddress,
-      to: email,
-      subject: 'Welcome to FieldPulse — Your Manager Account',
-      html: baseTemplate(`
-        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${firstName}!</h2>
-        <p>Your manager account has been created and approved by the association.</p>
-        <p>Here are your login credentials:</p>
-        <div style="background: #1f2937; border-radius: 12px; padding: 20px; margin: 20px 0;">
-          <p><strong>Email:</strong> ${email}</p>
-          <p><strong>Temporary Password:</strong> <span style="font-family: monospace; background: #111827; padding: 4px 10px; border-radius: 4px; color: #c9f731;">${temporaryPassword}</span></p>
-        </div>
-        <p style="color: #f59e0b; font-size: 13px;">Please change your password after logging in for the first time.</p>
-        <p>Log in to your account, add your players, and get ready to compete!</p>
-      `),
-    });
+    // Redirects to safe password-setup link flow instead of emailing plaintext passwords
+    await EmailService.sendPasswordSetupEmail(email, firstName, setupTokenOrTempPassword);
   }
 
   static async sendMatchResultNotification(
@@ -172,21 +183,23 @@ export class EmailService {
       tournamentName: string;
     }
   ): Promise<void> {
-    const transporter = createTransporter();
+    if (!emails.length) return;
+    const transporter = getTransporter();
     const subject = `Match Result: ${matchInfo.homeTeam} ${matchInfo.homeScore}-${matchInfo.awayScore} ${matchInfo.awayTeam}`;
 
     await transporter.sendMail({
-      from: fromAddress,
+      from: getFromAddress(),
+      to: getFromAddress(),
       bcc: emails,
       subject,
       html: baseTemplate(`
         <h2 style="color: #f1f5f9; margin-top: 0;">Match Result 📊</h2>
-        <p><strong style="color: #94a3b8;">${matchInfo.tournamentName}</strong></p>
+        <p><strong style="color: #94a3b8;">${escapeHtml(matchInfo.tournamentName)}</strong></p>
         <div style="background: #1f2937; border-radius: 12px; padding: 30px; text-align: center; margin: 20px 0;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${matchInfo.homeTeam}</span>
-            <span style="font-size: 40px; font-weight: 900; color: #00ff88; font-family: monospace;">${matchInfo.homeScore} - ${matchInfo.awayScore}</span>
-            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${matchInfo.awayTeam}</span>
+            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${escapeHtml(matchInfo.homeTeam)}</span>
+            <span style="font-size: 40px; font-weight: 900; color: #00ff88; font-family: monospace;">${escapeHtml(matchInfo.homeScore)} - ${escapeHtml(matchInfo.awayScore)}</span>
+            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${escapeHtml(matchInfo.awayTeam)}</span>
           </div>
         </div>
         <p style="text-align: center;">Log in to Noxphere to view match details, events, and updated standings.</p>

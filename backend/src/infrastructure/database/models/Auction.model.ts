@@ -39,6 +39,8 @@ export interface IAuction extends Document {
   currentHighestBid?: number;
   currentHighestBidderId?: mongoose.Types.ObjectId;
   currentBidderName?: string;
+  currentBidderTeamName?: string;
+  currentPlayerBasePrice?: number;
   countdownEndsAt?: Date;
   activeRoom: boolean;
   roomCode: string;
@@ -101,6 +103,8 @@ const AuctionSchema = new Schema<IAuction>(
     currentHighestBid: Number,
     currentHighestBidderId: { type: Schema.Types.ObjectId, ref: 'User' },
     currentBidderName: String,
+    currentBidderTeamName: String,
+    currentPlayerBasePrice: Number,
     countdownEndsAt: Date,
     activeRoom: { type: Boolean, default: false },
     roomCode: { type: String, required: true, unique: true },
@@ -116,7 +120,6 @@ const AuctionSchema = new Schema<IAuction>(
 );
 
 AuctionSchema.index({ tournamentId: 1 });
-AuctionSchema.index({ roomCode: 1 });
 AuctionSchema.index({ status: 1 });
 
 export const AuctionModel = mongoose.model<IAuction>('Auction', AuctionSchema);
@@ -128,6 +131,7 @@ export interface IAuctionBid extends Document {
   managerId: mongoose.Types.ObjectId;
   managerName: string;
   teamId: mongoose.Types.ObjectId;
+  teamName?: string;
   amount: number;
   timestamp: Date;
   isValid: boolean;
@@ -140,6 +144,7 @@ const AuctionBidSchema = new Schema<IAuctionBid>({
   managerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   managerName: { type: String, required: true },
   teamId: { type: Schema.Types.ObjectId, ref: 'Team', required: true },
+  teamName: { type: String, default: '' },
   amount: { type: Number, required: true },
   timestamp: { type: Date, default: Date.now },
   isValid: { type: Boolean, default: true },

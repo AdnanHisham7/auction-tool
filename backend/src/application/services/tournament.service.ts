@@ -1,17 +1,19 @@
-import { TournamentModel } from '../../infrastructure/database/models/Tournament.model';
-import { AssociationModel } from '../../infrastructure/database/models/Tournament.model';
-import { TeamModel } from '../../infrastructure/database/models/Match.model';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { TournamentModel, AssociationModel } from '../../infrastructure/database/models/Tournament.model';
+import { TeamModel, MatchModel, NotificationModel } from '../../infrastructure/database/models/Match.model';
 import { PlayerModel } from '../../infrastructure/database/models/Player.model';
+import { AuctionModel } from '../../infrastructure/database/models/Auction.model';
 import { UserModel } from '../../infrastructure/database/models/User.model';
 import { AppError, paginate } from '../../utils/response';
 import { CacheService } from '../../config/redis';
 import { QRCodeService } from '../../infrastructure/qr/qr.service';
 import { MediaService } from '../../infrastructure/media/cloudinary.service';
 import { EmailService } from '../../infrastructure/email/email.service';
+import { AuthService } from './auth.service';
+import { assertObjectId, escapeRegex } from '../../utils/validation';
 import { logger } from '../../utils/logger';
-import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
 
 interface CreateTournamentDTO {
   name: string;
@@ -28,21 +30,21 @@ interface CreateTournamentDTO {
   registrationConstraints?: {
     minPlayersPerTeam?: number;
     maxPlayersPerTeam?: number;
-    maxForeignPlayers?: number;
+    minAge?: number;
+    maxAge?: number;
     ageMin?: number;
     ageMax?: number;
+    allowedNationalities?: string[];
     notes?: string;
   };
   groupConfig?: Record<string, unknown>;
   knockoutConfig?: Record<string, unknown>;
   leagueConfig?: Record<string, unknown>;
-  squadRules?: Record<string, unknown>;
+  squadRules?: { minPlayers?: number; maxPlayers?: number };
   settings?: Record<string, unknown>;
 }
 
-interface UpdateTournamentDTO extends Partial<CreateTournamentDTO> {
-  status?: string;
-}
+interface UpdateTournamentDTO extends Partial<CreateTournamentDTO> {}
 
 interface PublicTeamRegistrationDTO {
   teamName: string;
@@ -61,11 +63,23 @@ interface InHandTeamRegistrationDTO {
   password?: string;
 }
 
-function validateTournamentDates(registrationDeadline: Date, startDate: Date, endDate: Date) {
+function validateTournamentDates(
+  registrationDeadline: Date,
+  startDate: Date,
+  endDate: Date,
+  checkDeadlineFuture = true
+) {
+  if (
+    Number.isNaN(registrationDeadline.getTime()) ||
+    Number.isNaN(startDate.getTime()) ||
+    Number.isNaN(endDate.getTime())
+  ) {
+    throw new AppError('Invalid tournament date(s)', 400);
+  }
   const now = new Date();
   now.setSeconds(0, 0);
 
-  if (registrationDeadline <= now) {
+  if (checkDeadlineFuture && registrationDeadline <= now) {
     throw new AppError('Registration deadline must be in the future', 400);
   }
   if (startDate <= registrationDeadline) {
@@ -76,711 +90,14 @@ function validateTournamentDates(registrationDeadline: Date, startDate: Date, en
   }
 }
 
-export class TournamentService {
-  static async createTournament(associationId: string, dto: CreateTournamentDTO) {
-    const association = await AssociationModel.findById(associationId);
-    if (!association) throw new AppError('Association not found', 404);
-
-    const registrationDeadline = new Date(dto.registrationDeadline);
-    const startDate = new Date(dto.startDate);
-    const endDate = new Date(dto.endDate);
-
-    validateTournamentDates(registrationDeadline, startDate, endDate);
-
-    let slug = slugify(dto.name, { lower: true, strict: true });
-    const existing = await TournamentModel.findOne({ slug });
-    if (existing) slug = `${slug}-${Date.now()}`;
-
-    const constraints = dto.registrationConstraints || {};
-    const minPlayers = constraints.minPlayersPerTeam ?? 11;
-    const maxPlayers = constraints.maxPlayersPerTeam ?? 25;
-
-    if (maxPlayers < minPlayers) {
-      throw new AppError('Max players per team must be >= min players per team', 400);
-    }
-
-    const tournament = await TournamentModel.create({
-      ...dto,
-      associationId,
-      slug,
-      status: 'draft',
-      registeredTeams: 0,
-      registrationDeadline,
-      startDate,
-      endDate,
-      entryFee: dto.entryFee ?? 0,
-      registrationConstraints: {
-        minPlayersPerTeam: minPlayers,
-        maxPlayersPerTeam: maxPlayers,
-        maxForeignPlayers: constraints.maxForeignPlayers,
-        ageMin: constraints.ageMin,
-        ageMax: constraints.ageMax,
-        notes: constraints.notes,
-      },
-      squadRules: dto.squadRules || { minPlayers, maxPlayers },
-      settings: dto.settings || {
-        allowLateRegistration: false,
-        requireManagerApproval: true,
-        publicRegistration: true,
-        showStandings: true,
-        showStats: true,
-        allowExports: true,
-      },
-    });
-
-    try {
-      const qrUrl = await QRCodeService.generateTournamentQR(tournament._id.toString(), tournament.slug);
-      await TournamentModel.findByIdAndUpdate(tournament._id, { qrCodeUrl: qrUrl });
-      tournament.qrCodeUrl = qrUrl;
-    } catch {
-      // non-critical
-    }
-
-    await CacheService.delPattern(`tournaments:assoc:${associationId}:*`);
-    return tournament;
-  }
-
-  static async updateTournament(tournamentId: string, associationId: string, dto: UpdateTournamentDTO) {
-    const tournament = await TournamentModel.findOne({
-      _id: tournamentId,
-      associationId,
-      isDeleted: false,
-    });
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    if (tournament.status === 'completed' || tournament.status === 'cancelled') {
-      throw new AppError('Cannot update a completed or cancelled tournament', 400);
-    }
-
-    // Date validation when updating dates
-    const registrationDeadline = dto.registrationDeadline
-      ? new Date(dto.registrationDeadline)
-      : tournament.registrationDeadline;
-    const startDate = dto.startDate ? new Date(dto.startDate) : tournament.startDate;
-    const endDate = dto.endDate ? new Date(dto.endDate) : tournament.endDate;
-
-    // Only validate if any date field is being changed
-    if (dto.registrationDeadline || dto.startDate || dto.endDate) {
-      validateTournamentDates(registrationDeadline, startDate, endDate);
-    }
-
-    // Validate registration constraint changes
-    if (dto.registrationConstraints) {
-      const c = dto.registrationConstraints;
-      const constraints = tournament.registrationConstraints;
-      
-      const min = c.minPlayersPerTeam ?? constraints?.minPlayersPerTeam;
-      const max = c.maxPlayersPerTeam ?? constraints?.maxPlayersPerTeam;
-      
-      if (min !== undefined && max !== undefined && max < min) {
-        throw new AppError('Max players per team must be >= min players per team', 400);
-      }
-    }
-    const updated = await TournamentModel.findByIdAndUpdate(
-      tournamentId,
-      {
-        ...dto,
-        ...(dto.registrationDeadline && { registrationDeadline }),
-        ...(dto.startDate && { startDate }),
-        ...(dto.endDate && { endDate }),
-      },
-      { new: true, runValidators: true }
-    );
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    await CacheService.delPattern(`tournaments:assoc:${associationId}:*`);
-    return updated;
-  }
-
-  static async getTournamentById(tournamentId: string) {
-    const cacheKey = `tournament:${tournamentId}:detail`;
-    const cached = await CacheService.get(cacheKey);
-    if (cached) return cached;
-
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, isDeleted: false })
-      .populate('associationId', 'name logo country')
-      .lean();
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    await CacheService.set(cacheKey, tournament, 120);
-    return tournament;
-  }
-
-  // Association scoped — returns full team registrations
-  static async getTournamentByIdForAssociation(tournamentId: string, associationId: string) {
-    const tournament = await TournamentModel.findOne({
-      _id: tournamentId,
-      associationId,
-      isDeleted: false,
-    })
-      .populate('teamRegistrations.managerId', 'firstName lastName email avatar')
-      .populate('teamRegistrations.teamId', 'name shortName logo')
-      .populate('associationId', 'name logo country')
-      .lean();
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-    return tournament;
-  }
-
-  // Manager scoped — can only see tournaments they have registered for
-  static async getTournamentByIdForManager(tournamentId: string, managerId: string) {
-    const tournament = await TournamentModel.findOne({
-      _id: tournamentId,
-      isDeleted: false,
-      'teamRegistrations.managerId': new mongoose.Types.ObjectId(managerId),
-      'teamRegistrations.status': 'approved',
-    })
-      .populate('associationId', 'name logo country contactEmail contactPhone')
-      .lean();
-
-    if (!tournament) throw new AppError('Tournament not found or you are not registered', 404);
-
-    // Strip other managers' private registration data; only expose their own entry
-    const t = tournament as any;
-    t.teamRegistrations = t.teamRegistrations.filter(
-      (r: any) => r.managerId?.toString() === managerId || r.managerId?._id?.toString() === managerId
-    );
-
-    return t;
-  }
-
-  static async getTournamentBySlug(slug: string) {
-    const tournament = await TournamentModel.findOne({ slug, isDeleted: false })
-      .populate('associationId', 'name logo country contactEmail')
-      .lean();
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-    return tournament;
-  }
-
-  static async listTournaments(
-    associationId: string | undefined,
-    query: { status?: string; format?: string; page?: number; limit?: number; search?: string }
-  ) {
-    const { skip, limit } = paginate(query.page || 1, query.limit || 10);
-    
-    // Base filter
-    const filter: Record<string, unknown> = { isDeleted: false };
-
-    // Apply associationId scoping only if it's provided
-    if (associationId) {
-      filter.associationId = associationId;
-    }
-
-    if (query.status) filter.status = query.status;
-    if (query.format) filter.format = query.format;
-    if (query.search) filter.name = { $regex: query.search, $options: 'i' };
-
-    const [tournaments, total] = await Promise.all([
-      TournamentModel.find(filter)
-        .populate('associationId', 'name logo country')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      TournamentModel.countDocuments(filter),
-    ]);
-
-    return { tournaments, total };
-  }
-
-  // Manager list — only tournaments the manager has been approved for
-  static async listTournamentsForManager(managerId: string) {
-    const tournaments = await TournamentModel.find({
-      isDeleted: false,
-      'teamRegistrations.managerId': new mongoose.Types.ObjectId(managerId),
-      'teamRegistrations.status': 'approved',
-    })
-      .populate('associationId', 'name logo country')
-      .sort({ startDate: -1 })
-      .lean();
-
-    return { tournaments, total: tournaments.length };
-  }
-
-  static async listPublicTournaments(query: {
-    status?: string;
-    format?: string;
-    page?: number;
-    limit?: number;
-    search?: string;
-  }) {
-    const { skip, limit } = paginate(query.page || 1, query.limit || 12);
-    const filter: Record<string, unknown> = {
-      isDeleted: false,
-      'settings.publicRegistration': true,
-    };
-
-    if (query.status) filter.status = query.status;
-    if (query.format) filter.format = query.format;
-    if (query.search) filter.name = { $regex: query.search, $options: 'i' };
-
-    const [tournaments, total] = await Promise.all([
-      TournamentModel.find(filter)
-        .populate('associationId', 'name logo country')
-        .sort({ startDate: -1 })
-        .skip(skip)
-        .limit(limit)
-        .select('-teamRegistrations')
-        .lean(),
-      TournamentModel.countDocuments(filter),
-    ]);
-
-    return { tournaments, total };
-  }
-
-  static async updateStatus(tournamentId: string, associationId: string, status: string) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    const validTransitions: Record<string, string[]> = {
-      draft: ['registration_open', 'cancelled'],
-      registration_open: ['registration_closed', 'cancelled'],
-      registration_closed: ['auction_pending', 'fixture_generation', 'cancelled'],
-      auction_pending: ['auction_active', 'cancelled'],
-      auction_active: ['fixture_generation', 'cancelled'],
-      fixture_generation: ['ongoing', 'cancelled'],
-      ongoing: ['completed', 'cancelled'],
-    };
-
-    const allowed = validTransitions[tournament.status] || [];
-    if (!allowed.includes(status)) {
-      throw new AppError(`Cannot transition from ${tournament.status} to ${status}`, 400);
-    }
-
-    // Validate prerequisites before going to fixture_generation / ongoing
-    if (status === 'fixture_generation' || status === 'ongoing') {
-      // Check registration is closed
-      if (!['registration_closed', 'auction_active'].includes(tournament.status)) {
-        throw new AppError('Registration must be closed before setting up fixtures', 400);
-      }
-    }
-
-    const updated = await TournamentModel.findByIdAndUpdate(
-      tournamentId,
-      { status },
-      { new: true }
-    );
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return updated;
-  }
-
-  static async closeRegistration(tournamentId: string, associationId: string) {
-    return TournamentService.updateStatus(tournamentId, associationId, 'registration_closed');
-  }
-
-  // Public online registration — creates manager account on success
-  static async registerTeamOnline(tournamentId: string, dto: PublicTeamRegistrationDTO) {
-    const tournament = await TournamentModel.findOne({
-      _id: tournamentId,
-      isDeleted: false,
-      status: 'registration_open',
-      'settings.publicRegistration': true,
-    });
-
-    if (!tournament) throw new AppError('Tournament not found or registration is not open', 404);
-
-    // Check deadline
-    if (new Date() > tournament.registrationDeadline) {
-      throw new AppError('Registration deadline has passed', 400);
-    }
-
-    // Check max teams limit
-    const approvedCount = tournament.teamRegistrations.filter(r => r.status === 'approved').length;
-    if (approvedCount >= tournament.maxTeams) {
-      throw new AppError('Maximum team limit reached for this tournament', 400);
-    }
-
-    // Check if email already registered for this tournament
-    const alreadyRegistered = tournament.teamRegistrations.some(
-      r => r.managerEmail === dto.managerEmail.toLowerCase()
-    );
-    if (alreadyRegistered) {
-      throw new AppError('This email is already registered for this tournament', 409);
-    }
-
-    // Check if manager account exists
-    let user = await UserModel.findOne({ email: dto.managerEmail.toLowerCase() });
-
-    // Enforce one-team-per-manager-per-tournament at registration time
-    if (user) {
-      const existingTeam = await TeamModel.findOne({ tournamentId, managerId: user._id, isDeleted: false });
-      if (existingTeam) {
-        throw new AppError('This manager already has a team registered in this tournament.', 409);
-      }
-    }
-
-    if (!user) {
-      // Create manager account (inactive until approved)
-      const passwordHash = await bcrypt.hash(dto.password, 12);
-      const verificationToken = crypto.randomBytes(32).toString('hex');
-      const [firstName, ...lastParts] = dto.managerName.split(' ');
-      user = await UserModel.create({
-        email: dto.managerEmail.toLowerCase(),
-        passwordHash,
-        firstName: firstName || dto.managerName,
-        lastName: lastParts.join(' ') || '',
-        role: 'manager',
-        phone: dto.managerPhone,
-        emailVerificationToken: verificationToken,
-        isEmailVerified: false,
-        isActive: false, // activated after approval
-        refreshTokens: [],
-        associationId: tournament.associationId,
-      });
-
-      EmailService.sendVerificationEmail(user.email, user.firstName, verificationToken).catch(
-        (err: unknown) => logger.error('Verification email failed:', err)
-      );
-    }
-
-    const registration = {
-      managerId: user._id as mongoose.Types.ObjectId,
-      teamName: dto.teamName,
-      managerName: dto.managerName,
-      managerEmail: dto.managerEmail.toLowerCase(),
-      managerPhone: dto.managerPhone,
-      paymentMethod: 'online' as const,
-      paymentStatus: dto.paymentReference ? 'paid' as const : 'pending' as const,
-      paymentReference: dto.paymentReference,
-      paymentAmount: tournament.entryFee,
-      status: (tournament.settings.requireManagerApproval ? 'pending' : 'approved') as 'pending' | 'approved',
-      registeredAt: new Date(),
-    };
-
-    await TournamentModel.findByIdAndUpdate(tournamentId, {
-      $push: { teamRegistrations: registration },
-    });
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return { message: 'Registration submitted. Awaiting approval.', managerId: user._id };
-  }
-
-  // In-hand registration — association side
-  static async registerTeamInHand(tournamentId: string, associationId: string, dto: InHandTeamRegistrationDTO) {
-    const tournament = await TournamentModel.findOne({
-      _id: tournamentId,
-      associationId,
-      isDeleted: false,
-    });
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    if (!['registration_open', 'draft'].includes(tournament.status)) {
-      throw new AppError('Registration is not open for this tournament', 400);
-    }
-
-    // Check deadline
-    if (new Date() > tournament.registrationDeadline) {
-      throw new AppError('Registration deadline has passed', 400);
-    }
-
-    const approvedCount = tournament.teamRegistrations.filter(r => r.status === 'approved').length;
-    if (approvedCount >= tournament.maxTeams) {
-      throw new AppError('Maximum team limit reached', 400);
-    }
-
-    const alreadyRegistered = tournament.teamRegistrations.some(
-      r => r.managerEmail === dto.managerEmail.toLowerCase()
-    );
-    if (alreadyRegistered) {
-      throw new AppError('This email is already registered', 409);
-    }
-
-    // Create or find manager account
-    let user = await UserModel.findOne({ email: dto.managerEmail.toLowerCase() });
-    if (!user) {
-      const tempPassword = dto.password || crypto.randomBytes(8).toString('hex');
-      const passwordHash = await bcrypt.hash(tempPassword, 12);
-      const [firstName, ...lastParts] = dto.managerName.split(' ');
-      user = await UserModel.create({
-        email: dto.managerEmail.toLowerCase(),
-        passwordHash,
-        firstName: firstName || dto.managerName,
-        lastName: lastParts.join(' ') || '',
-        role: 'manager',
-        phone: dto.managerPhone,
-        isEmailVerified: true,
-        isActive: true,
-        refreshTokens: [],
-        associationId: tournament.associationId,
-      });
-
-      if (!dto.password) {
-        EmailService.sendWelcomeManagerEmail(user.email, user.firstName, tempPassword).catch(
-          (err: unknown) => logger.error('Welcome email failed:', err)
-        );
-      }
-    }
-
-    // Enforce one team per manager per tournament
-    const existingTeamForManager = await TeamModel.findOne({ tournamentId, managerId: user._id, isDeleted: false });
-    if (existingTeamForManager) {
-      throw new AppError('This manager already has a team registered in this tournament.', 409);
-    }
-
-    const registration = {
-      managerId: user._id as mongoose.Types.ObjectId,
-      teamName: dto.teamName,
-      managerName: dto.managerName,
-      managerEmail: dto.managerEmail.toLowerCase(),
-      managerPhone: dto.managerPhone,
-      paymentMethod: 'in_hand' as const,
-      paymentStatus: 'paid' as const,
-      paymentAmount: tournament.entryFee,
-      approvedAt: new Date(),
-      status: 'approved' as const,
-      registeredAt: new Date(),
-    };
-
-    await TournamentModel.findByIdAndUpdate(tournamentId, {
-      $push: { teamRegistrations: registration },
-      $inc: { registeredTeams: 1 },
-    });
-
-    // Activate manager account if in-hand
-    await UserModel.findByIdAndUpdate(user._id, { isActive: true });
-
-    // Auto-create team with random colors
-    const freshTournament = await TournamentModel.findById(tournamentId);
-    if (freshTournament) {
-      try {
-        const team = await createTeamForApprovedManager(freshTournament, { teamName: dto.teamName }, user._id.toString());
-        // Update the just-pushed registration with teamId
-        await TournamentModel.findOneAndUpdate(
-          { _id: tournamentId, 'teamRegistrations.managerId': user._id, 'teamRegistrations.status': 'approved' },
-          { $set: { 'teamRegistrations.$.teamId': team._id } }
-        );
-      } catch (err) {
-        logger.error('Auto team creation failed on in-hand registration:', err);
-      }
-    }
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return { message: 'Team registered and approved', managerId: user._id };
-  }
-
-  static async approveTeamRegistration(
-    tournamentId: string,
-    associationId: string,
-    registrationId: string,
-    approverId: string
-  ) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    const reg = tournament.teamRegistrations.find(r => (r as any)._id.toString() === registrationId);
-    if (!reg) throw new AppError('Registration not found', 404);
-    if (reg.status === 'approved') throw new AppError('Already approved', 400);
-
-    const approvedCount = tournament.teamRegistrations.filter(r => r.status === 'approved').length;
-    if (approvedCount >= tournament.maxTeams) {
-      throw new AppError('Maximum team limit reached', 400);
-    }
-
-    // Enforce one team per manager per tournament before approving
-    const existingTeam = await TeamModel.findOne({ tournamentId, managerId: reg.managerId, isDeleted: false });
-    if (existingTeam) {
-      throw new AppError('This manager already has a team registered in this tournament.', 409);
-    }
-
-    await TournamentModel.findOneAndUpdate(
-      { _id: tournamentId, 'teamRegistrations._id': registrationId },
-      {
-        $set: {
-          'teamRegistrations.$.status': 'approved',
-          'teamRegistrations.$.approvedAt': new Date(),
-          'teamRegistrations.$.approvedBy': new mongoose.Types.ObjectId(approverId),
-        },
-        $inc: { registeredTeams: 1 },
-      }
-    );
-
-    // Activate manager account
-    if (reg.managerId) {
-      await UserModel.findByIdAndUpdate(reg.managerId, { isActive: true });
-    }
-
-    // Auto-create the team with random colors upon approval
-    const freshTournament = await TournamentModel.findById(tournamentId);
-    if (freshTournament && reg.managerId) {
-      try {
-        const team = await createTeamForApprovedManager(freshTournament, reg, reg.managerId.toString());
-        // Link teamId back into the registration record
-        await TournamentModel.findOneAndUpdate(
-          { _id: tournamentId, 'teamRegistrations._id': registrationId },
-          { $set: { 'teamRegistrations.$.teamId': team._id } }
-        );
-      } catch (err) {
-        logger.error('Auto team creation failed on approval:', err);
-      }
-    }
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return { message: 'Registration approved' };
-  }
-
-  static async rejectTeamRegistration(
-    tournamentId: string,
-    associationId: string,
-    registrationId: string
-  ) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    const reg = tournament.teamRegistrations.find(r => (r as any)._id.toString() === registrationId);
-    if (!reg) throw new AppError('Registration not found', 404);
-    if (reg.status === 'approved') throw new AppError('Cannot reject an approved registration', 400);
-
-    await TournamentModel.findOneAndUpdate(
-      { _id: tournamentId, 'teamRegistrations._id': registrationId },
-      { $set: { 'teamRegistrations.$.status': 'rejected' } }
-    );
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return { message: 'Registration rejected' };
-  }
-
-  static async markPaymentReceived(
-    tournamentId: string,
-    associationId: string,
-    registrationId: string,
-    reference?: string
-  ) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    await TournamentModel.findOneAndUpdate(
-      { _id: tournamentId, 'teamRegistrations._id': registrationId },
-      {
-        $set: {
-          'teamRegistrations.$.paymentStatus': 'paid',
-          'teamRegistrations.$.paymentMethod': 'in_hand',
-          ...(reference && { 'teamRegistrations.$.paymentReference': reference }),
-        },
-      }
-    );
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    return { message: 'Payment marked as received' };
-  }
-
-  static async deleteTournament(tournamentId: string, associationId: string) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    if (['ongoing', 'auction_active'].includes(tournament.status)) {
-      throw new AppError('Cannot delete an active tournament', 400);
-    }
-
-    await TournamentModel.findByIdAndUpdate(tournamentId, { isDeleted: true });
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-  }
-
-  static async uploadBanner(tournamentId: string, associationId: string, file: Buffer) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    const result = await MediaService.uploadTournamentBanner(file, tournamentId);
-    await TournamentModel.findByIdAndUpdate(tournamentId, { banner: result.url });
-    await CacheService.del(`tournament:${tournamentId}:detail`);
-    return result.url;
-  }
-
-  static async uploadLogo(tournamentId: string, associationId: string, file: Buffer) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    const result = await MediaService.uploadTournamentLogo(file, tournamentId);
-    await TournamentModel.findByIdAndUpdate(tournamentId, { logo: result.url });
-    await CacheService.del(`tournament:${tournamentId}:detail`);
-    return result.url;
-  }
-
-  // Validates prerequisites and starts the tournament (status -> 'ongoing')
-  // Prerequisites enforced: i) every approved team has >= minPlayers ii) at least 1 fixture exists
-  static async startTournament(tournamentId: string, associationId: string) {
-    const tournament = await TournamentModel.findOne({ _id: tournamentId, associationId, isDeleted: false });
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    if (tournament.status !== 'fixture_generation') {
-      throw new AppError(
-        'Tournament must be in "fixture_generation" stage. Close registration and generate fixtures first.',
-        400
-      );
-    }
-
-    const { MatchModel: MatchMdl } = await import('../../infrastructure/database/models/Match.model');
-    const fixtureCount = await (MatchMdl as any).countDocuments({ tournamentId, isDeleted: false });
-    if (fixtureCount === 0) {
-      throw new AppError('At least one fixture must be set before starting the tournament.', 400);
-    }
-
-    const minPlayers: number = (tournament.squadRules?.minPlayers ?? (tournament.registrationConstraints as any)?.minPlayersPerTeam ?? 11);
-    const teams = await TeamModel.find({ tournamentId, isDeleted: false });
-
-    if (teams.length === 0) {
-      throw new AppError('No teams found for this tournament.', 400);
-    }
-
-    const underMannedTeams: string[] = [];
-    for (const team of teams) {
-      const playerCount = await PlayerModel.countDocuments({ teamId: team._id, isDeleted: false });
-      if (playerCount < minPlayers) {
-        underMannedTeams.push(`${team.name} (${playerCount}/${minPlayers} players)`);
-      }
-    }
-
-    if (underMannedTeams.length > 0) {
-      throw new AppError(
-        `These teams have fewer than the minimum ${minPlayers} players required to start: ${underMannedTeams.join('; ')}`,
-        400
-      );
-    }
-
-    const updated = await TournamentModel.findByIdAndUpdate(
-      tournamentId,
-      { status: 'ongoing' },
-      { new: true }
-    );
-
-    await CacheService.delPattern(`tournament:${tournamentId}:*`);
-    await CacheService.delPattern(`tournaments:assoc:${associationId}:*`);
-    return updated;
-  }
-
-  static async getTournamentStats(tournamentId: string) {
-    const [tournament, teamCount, playerCount] = await Promise.all([
-      TournamentModel.findById(tournamentId).lean(),
-      TeamModel.countDocuments({ tournamentId, isDeleted: false }),
-      mongoose.model('Player').countDocuments({ tournamentId, isDeleted: false }),
-    ]);
-
-    if (!tournament) throw new AppError('Tournament not found', 404);
-
-    return {
-      tournament,
-      stats: {
-        totalTeams: teamCount,
-        totalPlayers: playerCount,
-        registeredTeams: tournament.registeredTeams,
-        maxTeams: tournament.maxTeams,
-      },
-    };
-  }
+function slugify(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .trim();
 }
-
-function slugify(str: string, opts: { lower?: boolean; strict?: boolean }): string {
-  let s = str;
-  if (opts.lower) s = s.toLowerCase();
-  if (opts.strict) s = s.replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
-  return s;
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 const TEAM_COLORS = [
   { primary: '#ef4444', secondary: '#1a0505' },
@@ -819,9 +136,10 @@ export async function createTeamForApprovedManager(tournament: any, reg: any, ma
   const colors = await generateTeamColors(tournament._id.toString());
   const rawName = (reg.teamName || 'Team').trim();
   const words = rawName.split(/\s+/);
-  const shortName = words.length >= 2
-    ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
-    : rawName.slice(0, 3).toUpperCase();
+  const shortName =
+    words.length >= 2
+      ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
+      : rawName.slice(0, 3).toUpperCase();
 
   return TeamModel.create({
     tournamentId: tournament._id,
@@ -834,8 +152,872 @@ export async function createTeamForApprovedManager(tournament: any, reg: any, ma
     squadSize: 0,
     players: [],
     budget: { initial: 0, spent: 0, remaining: 0 },
-    stats: { matchesPlayed: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0, cleanSheets: 0 },
+    stats: {
+      matchesPlayed: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      points: 0,
+      cleanSheets: 0,
+    },
     isConfirmed: false,
     isDeleted: false,
   });
+}
+
+async function clearTournamentCaches(tournamentId: string, associationId?: string) {
+  try {
+    await CacheService.delPattern(`tournament:${tournamentId}:*`);
+    if (associationId) {
+      await CacheService.delPattern(`tournaments:assoc:${associationId}:*`);
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
+export class TournamentService {
+  static async createTournament(associationId: string, dto: CreateTournamentDTO) {
+    assertObjectId(associationId, 'associationId');
+    const association = await AssociationModel.findOne({ _id: associationId, isDeleted: false });
+    if (!association) throw new AppError('Association not found', 404);
+
+    const registrationDeadline = new Date(dto.registrationDeadline);
+    const startDate = new Date(dto.startDate);
+    const endDate = new Date(dto.endDate);
+    validateTournamentDates(registrationDeadline, startDate, endDate, true);
+
+    let slug = slugify(dto.name);
+    if (!slug) slug = `tournament-${Date.now()}`;
+    const existing = await TournamentModel.findOne({ slug });
+    if (existing) slug = `${slug}-${Date.now()}`;
+
+    const constraints = dto.registrationConstraints || {};
+    const minPlayers = constraints.minPlayersPerTeam ?? dto.squadRules?.minPlayers ?? 11;
+    const maxPlayers = constraints.maxPlayersPerTeam ?? dto.squadRules?.maxPlayers ?? 25;
+    if (maxPlayers < minPlayers) {
+      throw new AppError('Max players per team must be >= min players per team', 400);
+    }
+
+    const tournament = await TournamentModel.create({
+      name: dto.name.trim(),
+      format: dto.format,
+      description: dto.description,
+      venue: dto.venue,
+      maxTeams: dto.maxTeams,
+      prizePool: dto.prizePool,
+      currency: dto.currency || 'INR',
+      groupConfig: dto.groupConfig,
+      knockoutConfig: dto.knockoutConfig,
+      leagueConfig: dto.leagueConfig,
+      associationId,
+      slug,
+      status: 'draft',
+      registeredTeams: 0,
+      registrationDeadline,
+      startDate,
+      endDate,
+      entryFee: dto.entryFee ?? 0,
+      registrationConstraints: {
+        minPlayersPerTeam: minPlayers,
+        maxPlayersPerTeam: maxPlayers,
+        minAge: constraints.minAge ?? constraints.ageMin,
+        maxAge: constraints.maxAge ?? constraints.ageMax,
+        allowedNationalities: constraints.allowedNationalities,
+        notes: constraints.notes,
+      },
+      squadRules: dto.squadRules || { minPlayers, maxPlayers },
+      settings: {
+        allowLateRegistration: false,
+        requireManagerApproval: true,
+        publicRegistration: true,
+        showStandings: true,
+        showStats: true,
+        allowExports: true,
+        allowInHandPayment: true,
+        requirePaymentBeforeApproval: false,
+        ...(dto.settings || {}),
+      },
+    });
+
+    try {
+      const qrUrl = await QRCodeService.generateTournamentQR(tournament._id.toString(), tournament.slug);
+      await TournamentModel.findByIdAndUpdate(tournament._id, { qrCodeUrl: qrUrl });
+      tournament.qrCodeUrl = qrUrl;
+    } catch {
+      // non-critical
+    }
+
+    await clearTournamentCaches(tournament._id.toString(), associationId);
+    return tournament;
+  }
+
+  static async updateTournament(
+    tournamentId: string,
+    associationId: string | undefined,
+    dto: UpdateTournamentDTO
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (tournament.status === 'completed' || tournament.status === 'cancelled') {
+      throw new AppError('Cannot update a completed or cancelled tournament', 400);
+    }
+
+    const registrationDeadline = dto.registrationDeadline
+      ? new Date(dto.registrationDeadline)
+      : tournament.registrationDeadline;
+    const startDate = dto.startDate ? new Date(dto.startDate) : tournament.startDate;
+    const endDate = dto.endDate ? new Date(dto.endDate) : tournament.endDate;
+
+    if (dto.registrationDeadline || dto.startDate || dto.endDate) {
+      validateTournamentDates(
+        registrationDeadline,
+        startDate,
+        endDate,
+        Boolean(dto.registrationDeadline)
+      );
+    }
+
+    // Explicitly allowlist mutable fields (block status / associationId / teamRegistrations / isDeleted)
+    const safeUpdate: Record<string, unknown> = {};
+    const allowlist = [
+      'name',
+      'format',
+      'description',
+      'venue',
+      'maxTeams',
+      'entryFee',
+      'prizePool',
+      'currency',
+      'groupConfig',
+      'knockoutConfig',
+      'leagueConfig',
+      'squadRules',
+      'settings',
+    ];
+    for (const key of allowlist) {
+      if ((dto as any)[key] !== undefined) safeUpdate[key] = (dto as any)[key];
+    }
+    if (dto.registrationDeadline) safeUpdate.registrationDeadline = registrationDeadline;
+    if (dto.startDate) safeUpdate.startDate = startDate;
+    if (dto.endDate) safeUpdate.endDate = endDate;
+
+    if (dto.registrationConstraints) {
+      const c = dto.registrationConstraints;
+      const existing = (tournament.registrationConstraints || {}) as any;
+      const merged = {
+        ...existing,
+        minPlayersPerTeam: c.minPlayersPerTeam ?? existing.minPlayersPerTeam,
+        maxPlayersPerTeam: c.maxPlayersPerTeam ?? existing.maxPlayersPerTeam,
+        minAge: c.minAge ?? c.ageMin ?? existing.minAge,
+        maxAge: c.maxAge ?? c.ageMax ?? existing.maxAge,
+        allowedNationalities: c.allowedNationalities ?? existing.allowedNationalities,
+        notes: c.notes ?? existing.notes,
+      };
+      if (
+        merged.minPlayersPerTeam !== undefined &&
+        merged.maxPlayersPerTeam !== undefined &&
+        merged.maxPlayersPerTeam < merged.minPlayersPerTeam
+      ) {
+        throw new AppError('Max players per team must be >= min players per team', 400);
+      }
+      safeUpdate.registrationConstraints = merged;
+    }
+
+    const updated = await TournamentModel.findByIdAndUpdate(
+      tournamentId,
+      { $set: safeUpdate },
+      { new: true, runValidators: true }
+    );
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return updated;
+  }
+
+  static async getTournamentById(tournamentId: string) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const cacheKey = `tournament:${tournamentId}:detail`;
+    const cached = await CacheService.get(cacheKey);
+    if (cached) return cached;
+
+    const tournament = await TournamentModel.findOne({ _id: tournamentId, isDeleted: false })
+      .select('-teamRegistrations')
+      .populate('associationId', 'name logo country')
+      .lean();
+
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    await CacheService.set(cacheKey, tournament, 120);
+    return tournament;
+  }
+
+  static async getTournamentByIdForAssociation(
+    tournamentId: string,
+    associationId?: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter)
+      .populate('teamRegistrations.managerId', 'firstName lastName email avatar')
+      .populate('teamRegistrations.teamId', 'name shortName logo')
+      .populate('associationId', 'name logo country')
+      .lean();
+
+    if (!tournament) throw new AppError('Tournament not found', 404);
+    return tournament;
+  }
+
+  static async getTournamentByIdForManager(tournamentId: string, managerId: string) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const tournament = await TournamentModel.findOne({
+      _id: tournamentId,
+      isDeleted: false,
+      'teamRegistrations.managerId': new mongoose.Types.ObjectId(managerId),
+      'teamRegistrations.status': 'approved',
+    })
+      .populate('associationId', 'name logo country contactEmail contactPhone')
+      .lean();
+
+    if (!tournament) throw new AppError('Tournament not found or you are not registered', 404);
+
+    const t = tournament as any;
+    t.teamRegistrations = t.teamRegistrations.filter(
+      (r: any) => r.managerId?.toString() === managerId || r.managerId?._id?.toString() === managerId
+    );
+    return t;
+  }
+
+  static async getTournamentBySlug(slug: string) {
+    const tournament = await TournamentModel.findOne({ slug, isDeleted: false })
+      .select('-teamRegistrations')
+      .populate('associationId', 'name logo country contactEmail')
+      .lean();
+
+    if (!tournament) throw new AppError('Tournament not found', 404);
+    return tournament;
+  }
+
+  static async listTournaments(
+    associationId: string | undefined,
+    query: { status?: string; format?: string; page?: number; limit?: number; search?: string }
+  ) {
+    const { skip, limit } = paginate(query.page || 1, query.limit || 10);
+    const filter: Record<string, unknown> = { isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+    if (query.status) filter.status = query.status;
+    if (query.format) filter.format = query.format;
+    if (query.search && query.search.trim()) {
+      filter.name = { $regex: escapeRegex(query.search.trim()), $options: 'i' };
+    }
+
+    const [tournaments, total] = await Promise.all([
+      TournamentModel.find(filter)
+        .select('-teamRegistrations')
+        .populate('associationId', 'name logo country')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      TournamentModel.countDocuments(filter),
+    ]);
+
+    return { tournaments, total };
+  }
+
+  static async listTournamentsForManager(managerId: string) {
+    const tournaments = await TournamentModel.find({
+      isDeleted: false,
+      'teamRegistrations.managerId': new mongoose.Types.ObjectId(managerId),
+      'teamRegistrations.status': 'approved',
+    })
+      .select('-teamRegistrations')
+      .populate('associationId', 'name logo country')
+      .sort({ startDate: -1 })
+      .lean();
+
+    return { tournaments, total: tournaments.length };
+  }
+
+  static async listPublicTournaments(query: {
+    status?: string;
+    format?: string;
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
+    const { skip, limit } = paginate(query.page || 1, query.limit || 12);
+    const filter: Record<string, unknown> = {
+      isDeleted: false,
+      'settings.publicRegistration': true,
+    };
+
+    if (query.status) filter.status = query.status;
+    if (query.format) filter.format = query.format;
+    if (query.search && query.search.trim()) {
+      filter.name = { $regex: escapeRegex(query.search.trim()), $options: 'i' };
+    }
+
+    const [tournaments, total] = await Promise.all([
+      TournamentModel.find(filter)
+        .populate('associationId', 'name logo country')
+        .sort({ startDate: -1 })
+        .skip(skip)
+        .limit(limit)
+        .select('-teamRegistrations')
+        .lean(),
+      TournamentModel.countDocuments(filter),
+    ]);
+
+    return { tournaments, total };
+  }
+
+  static async updateStatus(
+    tournamentId: string,
+    associationId: string | undefined,
+    status: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    // Note: transitioning fixture_generation -> ongoing must go through POST /:id/start
+    if (status === 'ongoing') {
+      throw new AppError('Use POST /tournaments/:id/start to start the tournament with prerequisite checks', 400);
+    }
+
+    const validTransitions: Record<string, string[]> = {
+      draft: ['registration_open', 'cancelled'],
+      registration_open: ['registration_closed', 'cancelled'],
+      registration_closed: ['auction_pending', 'fixture_generation', 'cancelled'],
+      auction_pending: ['auction_active', 'cancelled'],
+      auction_active: ['fixture_generation', 'cancelled'],
+      fixture_generation: ['cancelled'],
+      ongoing: ['completed', 'cancelled'],
+    };
+
+    const allowed = validTransitions[tournament.status] || [];
+    if (!allowed.includes(status)) {
+      throw new AppError(`Cannot transition from ${tournament.status} to ${status}`, 400);
+    }
+
+    const updated = await TournamentModel.findByIdAndUpdate(
+      tournamentId,
+      { status },
+      { new: true }
+    );
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return updated;
+  }
+
+  static async closeRegistration(tournamentId: string, associationId?: string) {
+    return TournamentService.updateStatus(tournamentId, associationId, 'registration_closed');
+  }
+
+  static async registerTeamOnline(tournamentId: string, dto: PublicTeamRegistrationDTO) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const tournament = await TournamentModel.findOne({
+      _id: tournamentId,
+      isDeleted: false,
+      status: 'registration_open',
+      'settings.publicRegistration': true,
+    });
+
+    if (!tournament) throw new AppError('Tournament not found or registration is not open', 404);
+
+    if (new Date() > tournament.registrationDeadline && !tournament.settings.allowLateRegistration) {
+      throw new AppError('Registration deadline has passed', 400);
+    }
+
+    const approvedCount = tournament.teamRegistrations.filter((r) => r.status === 'approved').length;
+    if (approvedCount >= tournament.maxTeams) {
+      throw new AppError('Maximum team limit reached for this tournament', 400);
+    }
+
+    const emailLower = dto.managerEmail.toLowerCase().trim();
+    if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
+      throw new AppError('This email is already registered for this tournament', 409);
+    }
+
+    let user = await UserModel.findOne({ email: emailLower });
+    if (user) {
+      if (user.role !== 'manager') {
+        throw new AppError('This email is already registered under a non-manager account.', 409);
+      }
+      const existingTeam = await TeamModel.findOne({
+        tournamentId,
+        managerId: user._id,
+        isDeleted: false,
+      });
+      if (existingTeam) {
+        throw new AppError('This manager already has a team registered in this tournament.', 409);
+      }
+    } else {
+      if (!dto.password || dto.password.length < 8) {
+        throw new AppError('Password must be at least 8 characters', 400);
+      }
+      const passwordHash = await bcrypt.hash(dto.password, 12);
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const [firstName, ...lastParts] = dto.managerName.trim().split(' ');
+      user = await UserModel.create({
+        email: emailLower,
+        passwordHash,
+        firstName: firstName || dto.managerName.trim(),
+        lastName: lastParts.join(' ') || '',
+        role: 'manager',
+        phone: dto.managerPhone,
+        emailVerificationToken: crypto.createHash('sha256').update(rawToken).digest('hex'),
+        isEmailVerified: false,
+        isActive: !tournament.settings.requireManagerApproval,
+        refreshTokens: [],
+        associationId: tournament.associationId,
+      });
+
+      EmailService.sendVerificationEmail(user.email, user.firstName, rawToken).catch((err) =>
+        logger.error('Verification email failed:', err)
+      );
+    }
+
+    const autoApprove = !tournament.settings.requireManagerApproval;
+    const registration = {
+      managerId: user._id as mongoose.Types.ObjectId,
+      teamName: dto.teamName.trim(),
+      managerName: dto.managerName.trim(),
+      managerEmail: emailLower,
+      managerPhone: dto.managerPhone?.trim(),
+      paymentMethod: 'online' as const,
+      paymentStatus: dto.paymentReference ? ('paid' as const) : ('pending' as const),
+      paymentReference: dto.paymentReference,
+      paymentAmount: tournament.entryFee || 0,
+      status: autoApprove ? ('approved' as const) : ('pending' as const),
+      ...(autoApprove ? { approvedAt: new Date() } : {}),
+      createdAt: new Date(),
+    };
+
+    await TournamentModel.findByIdAndUpdate(tournamentId, {
+      $push: { teamRegistrations: registration },
+      ...(autoApprove ? { $inc: { registeredTeams: 1 } } : {}),
+    });
+
+    if (autoApprove) {
+      await UserModel.findByIdAndUpdate(user._id, { isActive: true });
+      const team = await createTeamForApprovedManager(tournament, registration, user._id.toString());
+      await TournamentModel.findOneAndUpdate(
+        { _id: tournamentId, 'teamRegistrations.managerId': user._id },
+        { $set: { 'teamRegistrations.$.teamId': team._id } }
+      );
+    }
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return {
+      message: autoApprove
+        ? 'Registration approved! You can now sign in.'
+        : 'Registration submitted. Awaiting approval.',
+      managerId: user._id,
+    };
+  }
+
+  static async registerTeamInHand(
+    tournamentId: string,
+    associationId: string | undefined,
+    dto: InHandTeamRegistrationDTO
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (!['registration_open', 'draft'].includes(tournament.status)) {
+      throw new AppError('Registration is not open for this tournament', 400);
+    }
+
+    if (new Date() > tournament.registrationDeadline && !tournament.settings.allowLateRegistration) {
+      throw new AppError('Registration deadline has passed', 400);
+    }
+
+    const approvedCount = tournament.teamRegistrations.filter((r) => r.status === 'approved').length;
+    if (approvedCount >= tournament.maxTeams) {
+      throw new AppError('Maximum team limit reached', 400);
+    }
+
+    const emailLower = dto.managerEmail.toLowerCase().trim();
+    if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
+      throw new AppError('This email is already registered', 409);
+    }
+
+    let user = await UserModel.findOne({ email: emailLower });
+    if (user) {
+      if (user.role !== 'manager') {
+        throw new AppError('Email belongs to a non-manager account and cannot be assigned.', 409);
+      }
+      if (
+        user.associationId &&
+        user.associationId.toString() !== tournament.associationId.toString()
+      ) {
+        throw new AppError('Manager belongs to a different association.', 403);
+      }
+    } else {
+      const secret = dto.password && dto.password.length >= 8
+        ? dto.password
+        : crypto.randomBytes(32).toString('hex');
+      const passwordHash = await bcrypt.hash(secret, 12);
+      const [firstName, ...lastParts] = dto.managerName.trim().split(' ');
+      user = await UserModel.create({
+        email: emailLower,
+        passwordHash,
+        firstName: firstName || dto.managerName.trim(),
+        lastName: lastParts.join(' ') || '',
+        role: 'manager',
+        phone: dto.managerPhone?.trim(),
+        isEmailVerified: true,
+        isActive: true,
+        refreshTokens: [],
+        associationId: tournament.associationId,
+      });
+
+      if (!dto.password) {
+        AuthService.createPasswordSetupToken(user._id.toString(), 24)
+          .then((tok) => EmailService.sendPasswordSetupEmail(user!.email, user!.firstName, tok))
+          .catch((err) => logger.error('Manager setup email failed:', err));
+      }
+    }
+
+    const existingTeamForManager = await TeamModel.findOne({
+      tournamentId,
+      managerId: user._id,
+      isDeleted: false,
+    });
+    if (existingTeamForManager) {
+      throw new AppError('This manager already has a team registered in this tournament.', 409);
+    }
+
+    // Create team first so registration is never stuck approved without a Team
+    const team = await createTeamForApprovedManager(tournament, { teamName: dto.teamName }, user._id.toString());
+
+    const registration = {
+      managerId: user._id as mongoose.Types.ObjectId,
+      teamId: team._id,
+      teamName: dto.teamName.trim(),
+      managerName: dto.managerName.trim(),
+      managerEmail: emailLower,
+      managerPhone: dto.managerPhone?.trim(),
+      paymentMethod: 'in_hand' as const,
+      paymentStatus: 'paid' as const,
+      paymentAmount: tournament.entryFee || 0,
+      approvedAt: new Date(),
+      status: 'approved' as const,
+      createdAt: new Date(),
+    };
+
+    try {
+      await TournamentModel.findByIdAndUpdate(tournamentId, {
+        $push: { teamRegistrations: registration },
+        $inc: { registeredTeams: 1 },
+      });
+    } catch (err) {
+      await TeamModel.findByIdAndDelete(team._id);
+      throw err;
+    }
+
+    if (!user.isActive && user.role === 'manager') {
+      await UserModel.findByIdAndUpdate(user._id, { isActive: true });
+    }
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return { message: 'Team registered and approved', managerId: user._id, teamId: team._id };
+  }
+
+  static async approveTeamRegistration(
+    tournamentId: string,
+    associationId: string | undefined,
+    registrationId: string,
+    approverId: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    assertObjectId(registrationId, 'registrationId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const reg = tournament.teamRegistrations.find((r) => (r as any)._id.toString() === registrationId);
+    if (!reg) throw new AppError('Registration not found', 404);
+    if (reg.status === 'approved') throw new AppError('Already approved', 400);
+
+    if (tournament.settings?.requirePaymentBeforeApproval && reg.paymentStatus !== 'paid') {
+      throw new AppError('Payment must be received before approving this registration', 400);
+    }
+
+    const existingTeam = await TeamModel.findOne({
+      tournamentId,
+      managerId: reg.managerId,
+      isDeleted: false,
+    });
+    if (existingTeam) {
+      throw new AppError('This manager already has a team registered in this tournament.', 409);
+    }
+
+    // Create team first so failures never leave an approved registration without a team
+    const team = await createTeamForApprovedManager(tournament, reg, reg.managerId.toString());
+
+    const updated = await TournamentModel.findOneAndUpdate(
+      {
+        _id: tournamentId,
+        registeredTeams: { $lt: tournament.maxTeams },
+        teamRegistrations: {
+          $elemMatch: { _id: new mongoose.Types.ObjectId(registrationId), status: 'pending' },
+        },
+      },
+      {
+        $set: {
+          'teamRegistrations.$.status': 'approved',
+          'teamRegistrations.$.teamId': team._id,
+          'teamRegistrations.$.approvedAt': new Date(),
+          'teamRegistrations.$.approvedBy': new mongoose.Types.ObjectId(approverId),
+        },
+        $inc: { registeredTeams: 1 },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      await TeamModel.findByIdAndDelete(team._id);
+      throw new AppError('Registration could not be approved (max teams reached or already processed)', 409);
+    }
+
+    if (reg.managerId) {
+      await UserModel.findOneAndUpdate({ _id: reg.managerId, role: 'manager' }, { isActive: true });
+    }
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return { message: 'Registration approved', teamId: team._id };
+  }
+
+  static async rejectTeamRegistration(
+    tournamentId: string,
+    associationId: string | undefined,
+    registrationId: string,
+    reason?: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    assertObjectId(registrationId, 'registrationId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const reg = tournament.teamRegistrations.find((r) => (r as any)._id.toString() === registrationId);
+    if (!reg) throw new AppError('Registration not found', 404);
+    if (reg.status === 'approved') throw new AppError('Cannot reject an approved registration', 400);
+
+    await TournamentModel.findOneAndUpdate(
+      { _id: tournamentId, 'teamRegistrations._id': registrationId },
+      {
+        $set: {
+          'teamRegistrations.$.status': 'rejected',
+          ...(reason ? { 'teamRegistrations.$.rejectionReason': reason } : {}),
+        },
+      }
+    );
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return { message: 'Registration rejected' };
+  }
+
+  static async markPaymentReceived(
+    tournamentId: string,
+    associationId: string | undefined,
+    registrationId: string,
+    reference?: string
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    assertObjectId(registrationId, 'registrationId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    await TournamentModel.findOneAndUpdate(
+      { _id: tournamentId, 'teamRegistrations._id': registrationId },
+      {
+        $set: {
+          'teamRegistrations.$.paymentStatus': 'paid',
+          'teamRegistrations.$.paymentMethod': 'in_hand',
+          ...(reference ? { 'teamRegistrations.$.paymentReference': reference } : {}),
+        },
+      }
+    );
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return { message: 'Payment marked as received' };
+  }
+
+  static async deleteTournament(tournamentId: string, associationId?: string) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (['ongoing', 'auction_active', 'completed'].includes(tournament.status)) {
+      throw new AppError(`Cannot delete a ${tournament.status} tournament`, 400);
+    }
+
+    // Cascade soft-deletes to child entities
+    await Promise.all([
+      TournamentModel.findByIdAndUpdate(tournamentId, { isDeleted: true }),
+      TeamModel.updateMany({ tournamentId }, { isDeleted: true }),
+      PlayerModel.updateMany({ tournamentId }, { isDeleted: true }),
+      MatchModel.updateMany({ tournamentId }, { isDeleted: true }),
+      AuctionModel.updateMany({ tournamentId }, { isDeleted: true, status: 'cancelled' }),
+      NotificationModel.deleteMany({ 'data.tournamentId': tournamentId }),
+    ]);
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+  }
+
+  static async uploadBanner(
+    tournamentId: string,
+    associationId: string | undefined,
+    file: Buffer
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const result = await MediaService.uploadTournamentBanner(file, tournamentId);
+    await TournamentModel.findByIdAndUpdate(tournamentId, { banner: result.url });
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return result.url;
+  }
+
+  static async uploadLogo(
+    tournamentId: string,
+    associationId: string | undefined,
+    file: Buffer
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    const result = await MediaService.uploadTournamentLogo(file, tournamentId);
+    await TournamentModel.findByIdAndUpdate(tournamentId, { logo: result.url });
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return result.url;
+  }
+
+  static async startTournament(tournamentId: string, associationId?: string) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const filter: any = { _id: tournamentId, isDeleted: false };
+    if (associationId) filter.associationId = associationId;
+
+    const tournament = await TournamentModel.findOne(filter);
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (tournament.status !== 'fixture_generation') {
+      throw new AppError(
+        'Tournament must be in "fixture_generation" stage. Close registration and generate fixtures first.',
+        400
+      );
+    }
+
+    const fixtureCount = await MatchModel.countDocuments({ tournamentId, isDeleted: false });
+    if (fixtureCount === 0) {
+      throw new AppError('At least one fixture must be set before starting the tournament.', 400);
+    }
+
+    const teams = await TeamModel.find({ tournamentId, isDeleted: false });
+    if (teams.length < 2) {
+      throw new AppError('At least 2 teams are required to start a tournament.', 400);
+    }
+
+    const minPlayers: number =
+      tournament.squadRules?.minPlayers ??
+      tournament.registrationConstraints?.minPlayersPerTeam ??
+      11;
+
+    const underMannedTeams: string[] = [];
+    for (const team of teams) {
+      const playerCount = await PlayerModel.countDocuments({ teamId: team._id, isDeleted: false });
+      if (playerCount < minPlayers) {
+        underMannedTeams.push(`${team.name} (${playerCount}/${minPlayers} players)`);
+      }
+    }
+    if (underMannedTeams.length > 0) {
+      throw new AppError(
+        `These teams have fewer than the minimum ${minPlayers} players required to start: ${underMannedTeams.join('; ')}`,
+        400
+      );
+    }
+
+    const updated = await TournamentModel.findByIdAndUpdate(
+      tournamentId,
+      { status: 'ongoing' },
+      { new: true }
+    );
+
+    await clearTournamentCaches(tournamentId, tournament.associationId.toString());
+    return updated;
+  }
+
+  static async getTournamentStats(
+    tournamentId: string,
+    requester?: { role: string; associationId?: string }
+  ) {
+    assertObjectId(tournamentId, 'tournamentId');
+    const tournament = await TournamentModel.findOne({ _id: tournamentId, isDeleted: false })
+      .select('-teamRegistrations')
+      .lean();
+    if (!tournament) throw new AppError('Tournament not found', 404);
+
+    if (requester && requester.role !== 'super_admin') {
+      if (
+        !requester.associationId ||
+        tournament.associationId.toString() !== requester.associationId
+      ) {
+        if (!tournament.settings?.showStats) {
+          throw new AppError('Access denied', 403);
+        }
+      }
+    }
+
+    const [teamCount, playerCount] = await Promise.all([
+      TeamModel.countDocuments({ tournamentId, isDeleted: false }),
+      PlayerModel.countDocuments({ tournamentId, isDeleted: false }),
+    ]);
+
+    return {
+      tournament,
+      stats: {
+        totalTeams: teamCount,
+        totalPlayers: playerCount,
+        registeredTeams: tournament.registeredTeams,
+        maxTeams: tournament.maxTeams,
+      },
+    };
+  }
 }

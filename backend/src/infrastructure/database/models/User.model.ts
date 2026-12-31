@@ -6,16 +6,9 @@ export interface IUser extends Document {
   passwordHash: string;
   role: UserRole;
   firstName: string;
-  lastName: string;
+  lastName?: string;
   phone?: string;
-  avatar?: {
-    url: string;
-    publicId: string;
-    width?: number;
-    height?: number;
-    format?: string;
-    bytes?: number;
-  };
+  avatar?: string;
   isActive: boolean;
   isEmailVerified: boolean;
   emailVerificationToken?: string;
@@ -31,36 +24,28 @@ export interface IUser extends Document {
 const UserSchema = new Schema<IUser>(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true },
+    passwordHash: { type: String, required: true, select: false },
     role: {
       type: String,
       enum: ['super_admin', 'association', 'manager', 'player', 'scorer'],
       required: true,
     },
     firstName: { type: String, required: true, trim: true },
-    lastName: { type: String, trim: true },
+    lastName: { type: String, trim: true, default: '' },
     phone: { type: String, trim: true },
-    avatar: {
-      url: { type: String },
-      publicId: { type: String },
-      width: { type: Number },
-      height: { type: Number },
-      format: { type: String },
-      bytes: { type: Number }
-    },
+    avatar: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
     isEmailVerified: { type: Boolean, default: false },
-    emailVerificationToken: { type: String },
-    passwordResetToken: { type: String },
-    passwordResetExpires: { type: Date },
-    refreshTokens: [{ type: String }],
+    emailVerificationToken: { type: String, select: false },
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    refreshTokens: { type: [String], default: [], select: false },
     associationId: { type: Schema.Types.ObjectId, ref: 'Association' },
     lastLogin: { type: Date },
   },
   { timestamps: true }
 );
 
-UserSchema.index({ email: 1 });
 UserSchema.index({ role: 1 });
 UserSchema.index({ associationId: 1 });
 

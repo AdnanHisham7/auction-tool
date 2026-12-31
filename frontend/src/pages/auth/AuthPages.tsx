@@ -135,7 +135,7 @@ const registerSchema = z.object({
   email: z.string().email('Invalid email'),
   password: z.string().min(8, 'Min 8 characters').regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Must include uppercase, lowercase and number'),
   confirmPassword: z.string(),
-  role: z.enum(['association', 'manager', 'player']),
+  role: z.enum(['manager', 'player']),
   phone: z.string().optional(),
 }).refine((d) => d.password === d.confirmPassword, {
   message: "Passwords don't match",
@@ -192,7 +192,6 @@ export const RegisterPage: React.FC = () => {
               label="Account Type"
               error={errors.role?.message}
               options={[
-                { value: 'association', label: 'Association (Tournament Organiser)' },
                 { value: 'manager', label: 'Manager (Team Manager)' },
                 { value: 'player', label: 'Player' },
               ]}

@@ -6,22 +6,9 @@ export interface UserEntity {
   passwordHash: string;
   role: UserRole;
   firstName: string;
-  lastName: string;
+  lastName?: string;
   phone?: string;
-  avatar?: {
-    url: {
-      type: String,
-      default: ""
-    },
-    publicId: {
-      type: String,
-      default: ""
-    },
-    width: Number,
-    height: Number,
-    format: String,
-    bytes: Number
-  },
+  avatar?: string;
   isActive: boolean;
   isEmailVerified: boolean;
   emailVerificationToken?: string;
@@ -39,7 +26,7 @@ export interface CreateUserDTO {
   password: string;
   role: UserRole;
   firstName: string;
-  lastName: string;
+  lastName?: string;
   phone?: string;
   associationId?: string;
 }

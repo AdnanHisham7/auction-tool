@@ -1,23 +1,14 @@
-import dotenv from 'dotenv';
-dotenv.config();
 import { v2 as cloudinary } from 'cloudinary';
 import { logger } from '../../utils/logger';
 
-console.log('ENV FILE CHECK');
-console.log(process.env.CLOUDINARY_API_KEY);
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
-
-console.log('Cloudinary env check:', {
-  cloud: process.env.CLOUDINARY_CLOUD_NAME,
-  key: process.env.CLOUDINARY_API_KEY,
-  secret: process.env.CLOUDINARY_API_SECRET ? 'present' : 'missing',
-});
+const ensureConfigured = () => {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+    secure: true,
+  });
+};
 
 export interface UploadResult {
   url: string;
@@ -37,6 +28,7 @@ export class MediaService {
       publicId?: string;
     } = {}
   ): Promise<UploadResult> {
+    ensureConfigured();
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -105,6 +97,7 @@ export class MediaService {
 
   static async deleteImage(publicId: string): Promise<void> {
     try {
+      ensureConfigured();
       await cloudinary.uploader.destroy(publicId);
     } catch (error) {
       logger.error('Cloudinary delete error:', error);
