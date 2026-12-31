@@ -526,6 +526,60 @@ export class TournamentService {
       throw new AppError(`Cannot transition from ${tournament.status} to ${status}`, 400);
     }
 
+    if (status === 'registration_closed') {
+      const pendingRegs = (tournament.teamRegistrations || []).filter(
+        (r: any) => r.status === 'pending'
+      ).length;
+      if (pendingRegs > 0) {
+        throw new AppError(
+          `Cannot close registration while ${pendingRegs} team registration(s) are still pending. Approve or reject them first.`,
+          400
+        );
+      }
+
+      const teams = await TeamModel.find({ tournamentId, isDeleted: false }).lean();
+      if (teams.length < tournament.maxTeams) {
+        throw new AppError(
+          `Cannot close registration yet: only ${teams.length}/${tournament.maxTeams} teams are registered. Register ${tournament.maxTeams - teams.length} more team(s) or reduce Max Teams in Edit Tournament.`,
+          400
+        );
+      }
+
+      // Enforce per-team minimum squad size for non-auction tournaments
+      // (auction-enabled tournaments draft players into teams after registration closes)
+      const assoc = await AssociationModel.findById(tournament.associationId)
+        .select('portalType')
+        .lean();
+      const isAuctionEnabled = ['auction_only', 'auction_tournament'].includes(
+        (assoc as any)?.portalType
+      );
+
+      if (!isAuctionEnabled) {
+        const minPlayers: number =
+          tournament.registrationConstraints?.minPlayersPerTeam ??
+          tournament.squadRules?.minPlayers ??
+          11;
+
+        const underManned: string[] = [];
+        for (const team of teams) {
+          const count = await PlayerModel.countDocuments({
+            teamId: team._id,
+            isDeleted: false,
+            registrationStatus: { $ne: 'rejected' },
+          });
+          if (count < minPlayers) {
+            underManned.push(`${team.name} (${count}/${minPlayers})`);
+          }
+        }
+        if (underManned.length > 0) {
+          throw new AppError(
+            `Cannot close registration — these teams do not have enough players (min ${minPlayers}): ${underManned.join(', ')}`,
+            400
+          );
+        }
+      }
+    }
+
     if (status === 'auction_pending' || status === 'fixture_generation') {
       const teamCount = await TeamModel.countDocuments({ tournamentId, isDeleted: false });
       if (teamCount < 2) {

@@ -6,7 +6,7 @@ import {
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
   Bookmark, Trash2, AlertTriangle,
 } from 'lucide-react';
-import { tournamentApi, api, tournamentStartApi } from '../../services/api';
+import { tournamentApi, teamApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
 import { AppDispatch } from '../../store';
@@ -623,6 +623,8 @@ export const TournamentDetailPage: React.FC = () => {
   const [showQR, setShowQR] = useState(false);
   const [showCloseRegModal, setShowCloseRegModal] = useState(false);
   const [closingReg, setClosingReg] = useState(false);
+  const [closeRegTeams, setCloseRegTeams] = useState<any[]>([]);
+  const [closeRegTeamsLoading, setCloseRegTeamsLoading] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
@@ -652,6 +654,20 @@ export const TournamentDetailPage: React.FC = () => {
   }, [id]);
 
   useEffect(() => { loadTournament(); }, [loadTournament]);
+
+  const openCloseRegModal = async () => {
+    if (!id) return;
+    setShowCloseRegModal(true);
+    setCloseRegTeamsLoading(true);
+    try {
+      const res = await teamApi.listByTournament(id);
+      setCloseRegTeams(res.data?.data || []);
+    } catch {
+      setCloseRegTeams([]);
+    } finally {
+      setCloseRegTeamsLoading(false);
+    }
+  };
 
   const updateStatus = async (status: string) => {
     if (!id || !tournament) return;
@@ -772,7 +788,7 @@ export const TournamentDetailPage: React.FC = () => {
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               {tournament.status === 'draft' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_open')}>Open Registration</Button>}
               {tournament.status === 'registration_open' && (
-                <Button size="sm" className="w-full sm:w-auto" onClick={() => setShowCloseRegModal(true)}>Close Registration</Button>
+                <Button size="sm" className="w-full sm:w-auto" onClick={openCloseRegModal}>Close Registration</Button>
               )}
               {tournament.status === 'registration_closed' && (
                 <>
@@ -998,58 +1014,121 @@ export const TournamentDetailPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Smart Close Registration Confirmation Modal */}
+      {/* Strict Close Registration Checklist Modal */}
       {showCloseRegModal && (() => {
         const regs: any[] = tournament.teamRegistrations || [];
         const pendingRegs = regs.filter((r) => r.status === 'pending').length;
         const unpaidRegs = regs.filter((r) => r.status !== 'rejected' && r.paymentStatus === 'pending').length;
-        const approvedCount = tournament.registeredTeams || 0;
+        const approvedCount = closeRegTeamsLoading ? (tournament.registeredTeams || 0) : closeRegTeams.length;
         const minPlayers = tournament.registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules?.minPlayers ?? 11;
+        const underMannedTeams = hasAuctionAccess
+          ? []
+          : closeRegTeams.filter((t: any) => (t.squadSize ?? 0) < minPlayers);
+
+        const allTeamsRegistered = approvedCount >= tournament.maxTeams;
+        const noPendingRegs = pendingRegs === 0;
+        const allSquadsReady = hasAuctionAccess || (!closeRegTeamsLoading && underMannedTeams.length === 0);
+        const canClose = !closeRegTeamsLoading && allTeamsRegistered && noPendingRegs && allSquadsReady;
+
         return (
-          <Modal isOpen={showCloseRegModal} onClose={() => setShowCloseRegModal(false)} title="Close Registration?" size="md">
+          <Modal isOpen={showCloseRegModal} onClose={() => setShowCloseRegModal(false)} title="Close Registration" size="md">
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
-                  <p className="font-display text-2xl font-black text-field-400">{approvedCount}/{tournament.maxTeams}</p>
-                  <p className="text-[10px] text-slate-500 uppercase">Approved</p>
+                  <p className={`font-display text-2xl font-black ${allTeamsRegistered ? 'text-field-400' : 'text-ember-400'}`}>{approvedCount}/{tournament.maxTeams}</p>
+                  <p className="text-[10px] text-slate-500 uppercase">Teams</p>
                 </div>
                 <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
-                  <p className={`font-display text-2xl font-black ${pendingRegs > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{pendingRegs}</p>
+                  <p className={`font-display text-2xl font-black ${noPendingRegs ? 'text-field-400' : 'text-ember-400'}`}>{pendingRegs}</p>
                   <p className="text-[10px] text-slate-500 uppercase">Pending</p>
                 </div>
                 <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
-                  <p className={`font-display text-2xl font-black ${unpaidRegs > 0 ? 'text-ember-400' : 'text-slate-400'}`}>{unpaidRegs}</p>
+                  <p className={`font-display text-2xl font-black ${unpaidRegs > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{unpaidRegs}</p>
                   <p className="text-[10px] text-slate-500 uppercase">Unpaid</p>
                 </div>
               </div>
 
-              <div className="space-y-2 text-xs leading-relaxed">
-                {approvedCount < 2 && (
-                  <div className="bg-ember-400/10 border border-ember-400/30 text-ember-300 rounded-xl p-3">
-                    <strong>Heads up:</strong> Only {approvedCount} team(s) approved. You can close registration now, but you will need at least <strong>2 approved teams</strong> before moving to fixtures or auction.
+              {closeRegTeamsLoading ? (
+                <Skeleton className="h-24" />
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {/* Check 1: All teams registered */}
+                  <div className={`flex items-start gap-2.5 rounded-xl p-3 border ${allTeamsRegistered ? 'bg-field-400/5 border-field-400/20 text-field-300' : 'bg-ember-400/10 border-ember-400/30 text-ember-300'}`}>
+                    {allTeamsRegistered ? <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-field-400" /> : <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-ember-400" />}
+                    <div className="flex-1">
+                      <p className="font-semibold">
+                        All team slots filled ({approvedCount}/{tournament.maxTeams})
+                      </p>
+                      {!allTeamsRegistered && (
+                        <p className="text-[11px] opacity-90 mt-0.5">
+                          Register {tournament.maxTeams - approvedCount} more team(s), or{' '}
+                          <button
+                            type="button"
+                            onClick={() => { setShowCloseRegModal(false); navigate(`/app/tournaments/${id}/edit`); }}
+                            className="underline font-bold text-white"
+                          >
+                            reduce Max Teams
+                          </button>{' '}
+                          to {Math.max(2, approvedCount)} in Edit Tournament.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                )}
-                {pendingRegs > 0 && (
-                  <div className="bg-amber-400/10 border border-amber-400/30 text-amber-300 rounded-xl p-3">
-                    There are <strong>{pendingRegs} pending team registration(s)</strong>. You can still approve or reject them after closing registration.
+
+                  {/* Check 2: No pending registrations */}
+                  <div className={`flex items-start gap-2.5 rounded-xl p-3 border ${noPendingRegs ? 'bg-field-400/5 border-field-400/20 text-field-300' : 'bg-ember-400/10 border-ember-400/30 text-ember-300'}`}>
+                    {noPendingRegs ? <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-field-400" /> : <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-ember-400" />}
+                    <div>
+                      <p className="font-semibold">No pending team registrations</p>
+                      {!noPendingRegs && (
+                        <p className="text-[11px] opacity-90 mt-0.5">
+                          Approve or reject the {pendingRegs} pending registration(s) in the Registrations tab first.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                )}
-                {approvedCount >= 2 && approvedCount < tournament.maxTeams && (
-                  <div className="bg-blue-400/5 border border-blue-400/20 text-blue-300 rounded-xl p-3">
-                    Closing with <strong>{approvedCount} of {tournament.maxTeams}</strong> team slots filled is allowed — fixtures will be generated for the approved teams.
+
+                  {/* Check 3: Min squad size per team */}
+                  <div className={`flex items-start gap-2.5 rounded-xl p-3 border ${allSquadsReady ? 'bg-field-400/5 border-field-400/20 text-field-300' : 'bg-ember-400/10 border-ember-400/30 text-ember-300'}`}>
+                    {allSquadsReady ? <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-field-400" /> : <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-ember-400" />}
+                    <div className="flex-1">
+                      <p className="font-semibold">
+                        {hasAuctionAccess
+                          ? 'Squad minimums checked after auction'
+                          : `Every team has at least ${minPlayers} player(s)`}
+                      </p>
+                      {!hasAuctionAccess && underMannedTeams.length > 0 && (
+                        <div className="mt-1.5 space-y-1">
+                          {underMannedTeams.map((t: any) => (
+                            <div key={t._id} className="flex items-center justify-between bg-black/20 rounded-lg px-2.5 py-1">
+                              <span>{t.name} ({t.squadSize ?? 0}/{minPlayers})</span>
+                              <button
+                                type="button"
+                                onClick={() => { setShowCloseRegModal(false); navigate(`/app/teams/${t._id}`); }}
+                                className="text-[11px] text-white underline font-semibold"
+                              >
+                                Add players →
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-                <div className="bg-white/[0.03] border border-white/10 text-slate-400 rounded-xl p-3">
-                  {hasAuctionAccess
-                    ? 'Player squads do not need to be full yet — players will be assigned during the auction.'
-                    : `Managers can keep finalizing their squads after closing. Every team must reach at least ${minPlayers} players before you click Start Tournament.`}
+
+                  {unpaidRegs > 0 && (
+                    <div className="bg-amber-400/10 border border-amber-400/30 text-amber-300 rounded-xl p-3">
+                      <strong>Warning:</strong> {unpaidRegs} approved/active registration(s) still have pending payment.
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
               <div className="flex gap-3 pt-1">
                 <Button variant="secondary" className="flex-1" onClick={() => setShowCloseRegModal(false)}>Cancel</Button>
                 <Button
                   className="flex-1"
+                  disabled={!canClose}
                   isLoading={closingReg}
                   onClick={async () => {
                     setClosingReg(true);
