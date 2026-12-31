@@ -1248,6 +1248,9 @@ const GenerateFixturesModal: React.FC<{
   const [genMode, setGenMode] = useState<GenMode>('group-stage');
   const [teams, setTeams] = useState<any[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(false);
+  const [tournamentMeta, setTournamentMeta] = useState<any>(null);
+  const [existingMatches, setExistingMatches] = useState<any[]>([]);
+  const [forceRegenerate, setForceRegenerate] = useState(false);
 
   // Knockout — direct team selection
   const [knockoutStage, setKnockoutStage] = useState('semi_final');
@@ -1260,6 +1263,7 @@ const GenerateFixturesModal: React.FC<{
     homeGroupId: string; homeRank: number;
     awayGroupId: string; awayRank: number;
     homeSourceMatchId?: string; awaySourceMatchId?: string;
+    homeSourceOutcome?: 'winner' | 'loser'; awaySourceOutcome?: 'winner' | 'loser';
   }>>([
     { homeSlotDesc: 'Group A Winner', awaySlotDesc: 'Group B Runner-up', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 },
     { homeSlotDesc: 'Group B Winner', awaySlotDesc: 'Group A Runner-up', homeGroupId: 'group_1', homeRank: 1, awayGroupId: 'group_0', awayRank: 2 },
@@ -1268,13 +1272,40 @@ const GenerateFixturesModal: React.FC<{
   useEffect(() => { setTournamentId(selectedTournamentId); }, [selectedTournamentId]);
 
   useEffect(() => {
-    if (!tournamentId) { setTeams([]); return; }
+    if (!tournamentId || !isOpen) { setTeams([]); setTournamentMeta(null); setExistingMatches([]); return; }
     setTeamsLoading(true);
-    teamApi.listByTournament(tournamentId)
-      .then((r: any) => setTeams(r.data.data || []))
-      .catch(() => setTeams([]))
+    Promise.all([
+      teamApi.listByTournament(tournamentId),
+      tournamentApi.getById(tournamentId).catch(() => ({ data: { data: null } })),
+      fixtureApi.listByTournament(tournamentId, { limit: 200 }).catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([teamRes, tRes, fRes]: any[]) => {
+        const list = teamRes.data.data || [];
+        const tMeta = tRes.data.data;
+        const mRaw = fRes.data.data;
+        const mList = Array.isArray(mRaw) ? mRaw : (mRaw?.matches || []);
+        setTeams(list);
+        setTournamentMeta(tMeta);
+        setExistingMatches(mList);
+
+        // Auto-pick the best generation mode for the tournament's format
+        const fmt = tMeta?.format;
+        if (fmt === 'round_robin' || fmt === 'franchise_league') setGenMode('league');
+        else if (fmt === 'knockout') setGenMode('knockout');
+        else setGenMode('group-stage');
+
+        // Auto-pick the right knockout stage based on team count
+        const cCount = list.filter((t: any) => t.isConfirmed).length;
+        const effCount = cCount >= 2 ? cCount : list.length;
+        if (effCount <= 2) setKnockoutStage('final');
+        else if (effCount <= 4) setKnockoutStage('semi_final');
+        else if (effCount <= 8) setKnockoutStage('quarter_final');
+        else if (effCount <= 16) setKnockoutStage('round_of_16');
+        else setKnockoutStage('round_of_32');
+      })
+      .catch(() => { setTeams([]); setTournamentMeta(null); setExistingMatches([]); })
       .finally(() => setTeamsLoading(false));
-  }, [tournamentId]);
+  }, [tournamentId, isOpen]);
 
   const confirmedTeams = teams.filter((t: any) => t.isConfirmed);
   const effectiveTeams = confirmedTeams.length >= 2 ? confirmedTeams : teams;
@@ -1286,10 +1317,20 @@ const GenerateFixturesModal: React.FC<{
   // Reset slots when tbdStage changes so defaults match the stage
   useEffect(() => {
     if (tbdStage === 'final') {
+      const semis = existingMatches.filter((m: any) => m.stage === 'semi_final');
       setTbdSlots([{
         homeSlotDesc: 'Semi Final 1 Winner', awaySlotDesc: 'Semi Final 2 Winner',
         homeGroupId: '', homeRank: 1, awayGroupId: '', awayRank: 1,
-        homeSourceMatchId: '', awaySourceMatchId: '',
+        homeSourceMatchId: semis[0]?._id || '', awaySourceMatchId: semis[1]?._id || '',
+        homeSourceOutcome: 'winner', awaySourceOutcome: 'winner',
+      }]);
+    } else if (tbdStage === 'third_place') {
+      const semis = existingMatches.filter((m: any) => m.stage === 'semi_final');
+      setTbdSlots([{
+        homeSlotDesc: 'Semi Final 1 Loser', awaySlotDesc: 'Semi Final 2 Loser',
+        homeGroupId: '', homeRank: 1, awayGroupId: '', awayRank: 1,
+        homeSourceMatchId: semis[0]?._id || '', awaySourceMatchId: semis[1]?._id || '',
+        homeSourceOutcome: 'loser', awaySourceOutcome: 'loser',
       }]);
     } else if (tbdStage === 'semi_final') {
       setTbdSlots([
@@ -1299,7 +1340,7 @@ const GenerateFixturesModal: React.FC<{
     } else {
       setTbdSlots([{ homeSlotDesc: '', awaySlotDesc: '', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2 }]);
     }
-  }, [tbdStage]);
+  }, [tbdStage, existingMatches]);
 
   const addTBDSlot = () => setTbdSlots(prev => [...prev, {
     homeSlotDesc: '', awaySlotDesc: '', homeGroupId: 'group_0', homeRank: 1, awayGroupId: 'group_1', awayRank: 2,
@@ -1318,21 +1359,38 @@ const GenerateFixturesModal: React.FC<{
 
       if (genMode === 'group-stage') {
         if (effectiveTeams.length < 2) { toast.error('Need at least 2 teams'); setIsLoading(false); return; }
-        res = await fixtureApi.generateGroupStage({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
+        res = await fixtureApi.generateGroupStage({
+          tournamentId,
+          startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue,
+          force: forceRegenerate,
+        });
       } else if (genMode === 'league') {
         if (effectiveTeams.length < 2) { toast.error('Need at least 2 teams'); setIsLoading(false); return; }
-        res = await fixtureApi.generateLeague({ tournamentId, startDate: new Date(startDate).toISOString(), defaultVenue: venue });
+        res = await fixtureApi.generateLeague({
+          tournamentId,
+          startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue,
+          force: forceRegenerate,
+        });
       } else if (genMode === 'knockout') {
         if (selectedTeamIds.length < 2) { toast.error('Select at least 2 teams'); setIsLoading(false); return; }
         res = await fixtureApi.generateKnockout({
-          tournamentId, stage: knockoutStage, startDate: new Date(startDate).toISOString(),
-          defaultVenue: venue, teamIds: selectedTeamIds,
+          tournamentId,
+          stage: knockoutStage,
+          startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue,
+          teamIds: selectedTeamIds,
+          force: forceRegenerate,
         });
       } else if (genMode === 'tbd') {
         if (tbdSlots.length === 0) { toast.error('Add at least one TBD slot'); setIsLoading(false); return; }
         res = await fixtureApi.generateTBD({
-          tournamentId, stage: tbdStage, startDate: new Date(startDate).toISOString(),
-          defaultVenue: venue, slots: tbdSlots,
+          tournamentId,
+          stage: tbdStage,
+          startDate: new Date(startDate).toISOString(),
+          defaultVenue: venue,
+          slots: tbdSlots,
         });
       }
 
@@ -1453,27 +1511,54 @@ const GenerateFixturesModal: React.FC<{
                           onChange={e => updateTBDSlot(i, { awaySlotDesc: e.target.value })} />
                       </div>
                     </div>
-                    {tbdStage === 'final' ? (
-                      <div className="bg-amber-400/5 border border-amber-400/20 rounded-lg px-3 py-2">
-                        <p className="text-[10px] text-amber-400 mb-2">
-                          Final: paste the two semi-final match IDs below. Winners auto-fill when you click "Resolve Final" after semis are done.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <p className="text-[10px] text-slate-500 mb-1">Home source match ID (SF1)</p>
-                            <input className="input text-xs w-full font-mono" placeholder="Semi Final 1 _id"
-                              value={slot.homeSourceMatchId || ''}
-                              onChange={e => updateTBDSlot(i, { homeSourceMatchId: e.target.value })} />
+                    {(tbdStage === 'final' || tbdStage === 'third_place') ? (() => {
+                      const sourceMatches = existingMatches.filter((m: any) => m.stage === 'semi_final');
+                      const describeMatch = (m: any, idx: number) => {
+                        const home = m.homeTeamId?.name || m.homeTBDLabel || 'TBD';
+                        const away = m.awayTeamId?.name || m.awayTBDLabel || 'TBD';
+                        return `SF${idx + 1}: ${home} vs ${away}`;
+                      };
+                      return (
+                        <div className="bg-amber-400/5 border border-amber-400/20 rounded-lg px-3 py-2">
+                          <p className="text-[10px] text-amber-400 mb-2">
+                            {tbdStage === 'final'
+                              ? 'Pick the two semi-final matches — winners auto-fill when you click "Resolve Final".'
+                              : 'Pick the two semi-final matches — losers auto-fill when you click "Resolve Third Place".'}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <p className="text-[10px] text-slate-500 mb-1">Home source match</p>
+                              <select
+                                className="input text-xs w-full"
+                                value={slot.homeSourceMatchId || ''}
+                                onChange={e => updateTBDSlot(i, { homeSourceMatchId: e.target.value, homeSourceOutcome: tbdStage === 'third_place' ? 'loser' : 'winner' })}
+                              >
+                                <option value="">Select Semi Final...</option>
+                                {sourceMatches.map((m: any, idx: number) => (
+                                  <option key={m._id} value={m._id}>{describeMatch(m, idx)}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-slate-500 mb-1">Away source match</p>
+                              <select
+                                className="input text-xs w-full"
+                                value={slot.awaySourceMatchId || ''}
+                                onChange={e => updateTBDSlot(i, { awaySourceMatchId: e.target.value, awaySourceOutcome: tbdStage === 'third_place' ? 'loser' : 'winner' })}
+                              >
+                                <option value="">Select Semi Final...</option>
+                                {sourceMatches.map((m: any, idx: number) => (
+                                  <option key={m._id} value={m._id}>{describeMatch(m, idx)}</option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-[10px] text-slate-500 mb-1">Away source match ID (SF2)</p>
-                            <input className="input text-xs w-full font-mono" placeholder="Semi Final 2 _id"
-                              value={slot.awaySourceMatchId || ''}
-                              onChange={e => updateTBDSlot(i, { awaySourceMatchId: e.target.value })} />
-                          </div>
+                          {sourceMatches.length === 0 && (
+                            <p className="text-[10px] text-ember-400 mt-2">Generate Semi Final matches first so they appear here.</p>
+                          )}
                         </div>
-                      </div>
-                    ) : (
+                      );
+                    })() : (
                       <div className="grid grid-cols-4 gap-2">
                         <div>
                           <p className="text-[10px] text-slate-500 mb-1">Home group</p>
@@ -1531,8 +1616,45 @@ const GenerateFixturesModal: React.FC<{
           </div>
         )}
 
+        {/* Group config warning if missing */}
+        {genMode === 'group-stage' && tournamentMeta && !tournamentMeta.groupConfig?.numberOfGroups && (
+          <div className="bg-ember-400/10 border border-ember-400/30 rounded-xl p-3 text-xs text-ember-300">
+            This tournament does not have a group configuration yet.{' '}
+            <Link to={`/app/tournaments/${tournamentId}/edit`} onClick={onClose} className="underline font-bold text-white">
+              Edit Tournament
+            </Link>{' '}
+            to set Number of Groups first.
+          </div>
+        )}
+
+        {/* Group config summary */}
+        {genMode === 'group-stage' && tournamentMeta?.groupConfig?.numberOfGroups > 0 && (
+          <div className="bg-volt-400/5 border border-volt-400/20 rounded-xl p-3 text-xs text-slate-300">
+            Splitting <strong>{effectiveTeams.length}</strong> teams across{' '}
+            <strong>{tournamentMeta.groupConfig.numberOfGroups}</strong> group(s)
+            {tournamentMeta.groupConfig.twoLegs ? ' · 2 legs' : ' · 1 leg'}
+            {effectiveTeams.length < tournamentMeta.groupConfig.numberOfGroups * 2 && (
+              <span className="text-ember-400 block mt-1">
+                Need at least {tournamentMeta.groupConfig.numberOfGroups * 2} teams (2 per group).
+              </span>
+            )}
+          </div>
+        )}
+
         <Input label="Start Date" type="date" value={startDate} onChange={(e: any) => setStartDate(e.target.value)} />
         <Input label="Default Venue" placeholder="Stadium name (optional)" value={venue} onChange={(e: any) => setVenue(e.target.value)} />
+
+        {genMode !== 'tbd' && (
+          <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={forceRegenerate}
+              onChange={(e) => setForceRegenerate(e.target.checked)}
+              className="accent-volt-400"
+            />
+            Replace existing scheduled fixtures for this stage (blocked if any match already started/completed)
+          </label>
+        )}
 
         <div className="flex gap-3 pt-2">
           <Button className="flex-1" isLoading={isLoading} onClick={handleGenerate}>

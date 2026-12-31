@@ -71,6 +71,16 @@ const createSchema = z.object({
   minPlayersPerTeam: z.number().min(1).default(11),
   maxPlayersPerTeam: z.number().min(1).default(25),
   constraintNotes: z.string().optional(),
+  // Format-specific configs
+  numberOfGroups: z.number().min(1).max(16).default(2),
+  qualifiersPerGroup: z.number().min(1).max(8).default(2),
+  groupTwoLegs: z.boolean().default(false),
+  thirdPlaceMatch: z.boolean().default(false),
+  leagueRounds: z.number().min(1).max(4).default(1),
+  homeAndAway: z.boolean().default(false),
+  pointsForWin: z.number().min(1).max(10).default(3),
+  pointsForDraw: z.number().min(0).max(10).default(1),
+  pointsForLoss: z.number().min(0).max(10).default(0),
 });
 type CreateForm = z.infer<typeof createSchema>;
 
@@ -78,8 +88,26 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
   const [isLoading, setIsLoading] = useState(false);
   const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
-    defaultValues: { format: 'knockout', maxTeams: 16, currency: 'INR', minPlayersPerTeam: 11, maxPlayersPerTeam: 25 },
+    defaultValues: {
+      format: 'knockout',
+      maxTeams: 16,
+      currency: 'INR',
+      minPlayersPerTeam: 11,
+      maxPlayersPerTeam: 25,
+      numberOfGroups: 2,
+      qualifiersPerGroup: 2,
+      groupTwoLegs: false,
+      thirdPlaceMatch: false,
+      leagueRounds: 1,
+      homeAndAway: false,
+      pointsForWin: 3,
+      pointsForDraw: 1,
+      pointsForLoss: 0,
+    },
   });
+  const selectedFormat = watch('format');
+  const needsGroupConfig = selectedFormat === 'group_knockout' || selectedFormat === 'hybrid';
+  const needsLeagueConfig = selectedFormat === 'round_robin' || selectedFormat === 'franchise_league' || selectedFormat === 'hybrid';
 
   const onSubmit = async (data: CreateForm) => {
     const dateErr = validateTournamentDates(data.registrationDeadline, data.startDate, data.endDate);
@@ -90,16 +118,37 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
       return;
     }
 
+    const payload: Record<string, unknown> = {
+      ...data,
+      registrationConstraints: {
+        minPlayersPerTeam: data.minPlayersPerTeam,
+        maxPlayersPerTeam: data.maxPlayersPerTeam,
+        notes: data.constraintNotes,
+      },
+    };
+    if (needsGroupConfig) {
+      payload.groupConfig = {
+        numberOfGroups: Number(data.numberOfGroups) || 2,
+        teamsPerGroup: Math.max(2, Math.ceil(Number(data.maxTeams) / Math.max(1, Number(data.numberOfGroups) || 2))),
+        qualifiersPerGroup: Number(data.qualifiersPerGroup) || 2,
+        roundRobin: true,
+        twoLegs: Boolean(data.groupTwoLegs),
+        thirdPlaceMatch: Boolean(data.thirdPlaceMatch),
+      };
+    }
+    if (needsLeagueConfig) {
+      payload.leagueConfig = {
+        rounds: data.homeAndAway ? Math.max(2, Number(data.leagueRounds) || 2) : Math.max(1, Number(data.leagueRounds) || 1),
+        homeAndAway: Boolean(data.homeAndAway),
+        pointsForWin: Number(data.pointsForWin ?? 3),
+        pointsForDraw: Number(data.pointsForDraw ?? 1),
+        pointsForLoss: Number(data.pointsForLoss ?? 0),
+      };
+    }
+
     setIsLoading(true);
     try {
-      await tournamentApi.create({
-        ...data,
-        registrationConstraints: {
-          minPlayersPerTeam: data.minPlayersPerTeam,
-          maxPlayersPerTeam: data.maxPlayersPerTeam,
-          notes: data.constraintNotes,
-        },
-      } as any);
+      await tournamentApi.create(payload);
       toast.success('Tournament created!');
       reset();
       onCreated();
@@ -120,6 +169,42 @@ const CreateTournamentModal: React.FC<{ isOpen: boolean; onClose: () => void; on
           { value: 'round_robin', label: 'Round Robin / League' },
           { value: 'hybrid', label: 'Hybrid Format' },
         ]} {...register('format')} />
+
+        {needsGroupConfig && (
+          <div className="p-3.5 bg-volt-400/5 border border-volt-400/20 rounded-xl space-y-3">
+            <p className="text-xs font-semibold text-volt-400 uppercase tracking-wider">Group Stage Configuration</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Number of Groups" type="number" min={1} max={16} {...register('numberOfGroups', { valueAsNumber: true })} />
+              <Input label="Qualifiers per Group" type="number" min={1} max={8} {...register('qualifiersPerGroup', { valueAsNumber: true })} />
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" {...register('groupTwoLegs')} className="accent-volt-400" />
+                Double round-robin (2 legs)
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" {...register('thirdPlaceMatch')} className="accent-volt-400" />
+                Include 3rd-place playoff
+              </label>
+            </div>
+          </div>
+        )}
+
+        {needsLeagueConfig && (
+          <div className="p-3.5 bg-ice-400/5 border border-ice-400/20 rounded-xl space-y-3">
+            <p className="text-xs font-semibold text-ice-400 uppercase tracking-wider">League Configuration</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Input label="Rounds" type="number" min={1} max={4} {...register('leagueRounds', { valueAsNumber: true })} />
+              <Input label="Win Pts" type="number" min={1} max={10} {...register('pointsForWin', { valueAsNumber: true })} />
+              <Input label="Draw Pts" type="number" min={0} max={10} {...register('pointsForDraw', { valueAsNumber: true })} />
+              <Input label="Loss Pts" type="number" min={0} max={10} {...register('pointsForLoss', { valueAsNumber: true })} />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input type="checkbox" {...register('homeAndAway')} className="accent-volt-400" />
+              Home & Away (2 legs minimum)
+            </label>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input label="Max Teams" type="number" error={errors.maxTeams?.message} {...register('maxTeams', { valueAsNumber: true })} />
@@ -536,6 +621,8 @@ export const TournamentDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [showQR, setShowQR] = useState(false);
+  const [showCloseRegModal, setShowCloseRegModal] = useState(false);
+  const [closingReg, setClosingReg] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
@@ -662,7 +749,7 @@ export const TournamentDetailPage: React.FC = () => {
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               {tournament.status === 'draft' && <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_open')}>Open Registration</Button>}
               {tournament.status === 'registration_open' && (
-                <Button size="sm" className="w-full sm:w-auto" onClick={() => updateStatus('registration_closed')}>Close Registration</Button>
+                <Button size="sm" className="w-full sm:w-auto" onClick={() => setShowCloseRegModal(true)}>Close Registration</Button>
               )}
               {tournament.status === 'registration_closed' && (
                 <>
@@ -823,6 +910,77 @@ export const TournamentDetailPage: React.FC = () => {
         tournamentName={tournament.name}
         onSuccess={(auctionId) => { navigate(`/app/auctions/${auctionId}`); }}
       />
+
+      {/* Smart Close Registration Confirmation Modal */}
+      {showCloseRegModal && (() => {
+        const regs: any[] = tournament.teamRegistrations || [];
+        const pendingRegs = regs.filter((r) => r.status === 'pending').length;
+        const unpaidRegs = regs.filter((r) => r.status !== 'rejected' && r.paymentStatus === 'pending').length;
+        const approvedCount = tournament.registeredTeams || 0;
+        const minPlayers = tournament.registrationConstraints?.minPlayersPerTeam ?? tournament.squadRules?.minPlayers ?? 11;
+        return (
+          <Modal isOpen={showCloseRegModal} onClose={() => setShowCloseRegModal(false)} title="Close Registration?" size="md">
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
+                  <p className="font-display text-2xl font-black text-field-400">{approvedCount}/{tournament.maxTeams}</p>
+                  <p className="text-[10px] text-slate-500 uppercase">Approved</p>
+                </div>
+                <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
+                  <p className={`font-display text-2xl font-black ${pendingRegs > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{pendingRegs}</p>
+                  <p className="text-[10px] text-slate-500 uppercase">Pending</p>
+                </div>
+                <div className="bg-pitch-900 border border-white/10 rounded-xl p-3">
+                  <p className={`font-display text-2xl font-black ${unpaidRegs > 0 ? 'text-ember-400' : 'text-slate-400'}`}>{unpaidRegs}</p>
+                  <p className="text-[10px] text-slate-500 uppercase">Unpaid</p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs leading-relaxed">
+                {approvedCount < 2 && (
+                  <div className="bg-ember-400/10 border border-ember-400/30 text-ember-300 rounded-xl p-3">
+                    <strong>Heads up:</strong> Only {approvedCount} team(s) approved. You can close registration now, but you will need at least <strong>2 approved teams</strong> before moving to fixtures or auction.
+                  </div>
+                )}
+                {pendingRegs > 0 && (
+                  <div className="bg-amber-400/10 border border-amber-400/30 text-amber-300 rounded-xl p-3">
+                    There are <strong>{pendingRegs} pending team registration(s)</strong>. You can still approve or reject them after closing registration.
+                  </div>
+                )}
+                {approvedCount >= 2 && approvedCount < tournament.maxTeams && (
+                  <div className="bg-blue-400/5 border border-blue-400/20 text-blue-300 rounded-xl p-3">
+                    Closing with <strong>{approvedCount} of {tournament.maxTeams}</strong> team slots filled is allowed — fixtures will be generated for the approved teams.
+                  </div>
+                )}
+                <div className="bg-white/[0.03] border border-white/10 text-slate-400 rounded-xl p-3">
+                  {hasAuctionAccess
+                    ? 'Player squads do not need to be full yet — players will be assigned during the auction.'
+                    : `Managers can keep finalizing their squads after closing. Every team must reach at least ${minPlayers} players before you click Start Tournament.`}
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-1">
+                <Button variant="secondary" className="flex-1" onClick={() => setShowCloseRegModal(false)}>Cancel</Button>
+                <Button
+                  className="flex-1"
+                  isLoading={closingReg}
+                  onClick={async () => {
+                    setClosingReg(true);
+                    try {
+                      await updateStatus('registration_closed');
+                      setShowCloseRegModal(false);
+                    } finally {
+                      setClosingReg(false);
+                    }
+                  }}
+                >
+                  Confirm Close Registration
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 };
@@ -854,6 +1012,15 @@ export const TournamentEditPage: React.FC = () => {
         minPlayersPerTeam: t.registrationConstraints?.minPlayersPerTeam ?? t.squadRules?.minPlayers ?? 11,
         maxPlayersPerTeam: t.registrationConstraints?.maxPlayersPerTeam ?? t.squadRules?.maxPlayers ?? 25,
         constraintNotes: t.registrationConstraints?.notes || '',
+        numberOfGroups: t.groupConfig?.numberOfGroups ?? 2,
+        qualifiersPerGroup: t.groupConfig?.qualifiersPerGroup ?? 2,
+        groupTwoLegs: Boolean(t.groupConfig?.twoLegs),
+        thirdPlaceMatch: Boolean(t.groupConfig?.thirdPlaceMatch),
+        leagueRounds: t.leagueConfig?.rounds ?? 1,
+        homeAndAway: Boolean(t.leagueConfig?.homeAndAway),
+        pointsForWin: t.leagueConfig?.pointsForWin ?? 3,
+        pointsForDraw: t.leagueConfig?.pointsForDraw ?? 1,
+        pointsForLoss: t.leagueConfig?.pointsForLoss ?? 0,
       });
     }).catch(() => toast.error('Failed to load tournament'))
       .finally(() => setLoading(false));
@@ -875,7 +1042,9 @@ export const TournamentEditPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      await tournamentApi.update(id!, {
+      const needsGroup = tournament?.format === 'group_knockout' || tournament?.format === 'hybrid';
+      const needsLeague = tournament?.format === 'round_robin' || tournament?.format === 'franchise_league' || tournament?.format === 'hybrid';
+      const updatePayload: Record<string, unknown> = {
         name: form.name,
         description: form.description,
         venue: form.venue,
@@ -890,7 +1059,27 @@ export const TournamentEditPage: React.FC = () => {
           maxPlayersPerTeam: Number(form.maxPlayersPerTeam),
           notes: form.constraintNotes,
         },
-      });
+      };
+      if (needsGroup) {
+        updatePayload.groupConfig = {
+          numberOfGroups: Number(form.numberOfGroups) || 2,
+          teamsPerGroup: Math.max(2, Math.ceil(Number(form.maxTeams) / Math.max(1, Number(form.numberOfGroups) || 2))),
+          qualifiersPerGroup: Number(form.qualifiersPerGroup) || 2,
+          roundRobin: true,
+          twoLegs: Boolean(form.groupTwoLegs),
+          thirdPlaceMatch: Boolean(form.thirdPlaceMatch),
+        };
+      }
+      if (needsLeague) {
+        updatePayload.leagueConfig = {
+          rounds: form.homeAndAway ? Math.max(2, Number(form.leagueRounds) || 2) : Math.max(1, Number(form.leagueRounds) || 1),
+          homeAndAway: Boolean(form.homeAndAway),
+          pointsForWin: Number(form.pointsForWin ?? 3),
+          pointsForDraw: Number(form.pointsForDraw ?? 1),
+          pointsForLoss: Number(form.pointsForLoss ?? 0),
+        };
+      }
+      await tournamentApi.update(id!, updatePayload);
       toast.success('Tournament updated');
       navigate(`/app/tournaments/${id}`);
     } catch (err: any) {
@@ -958,6 +1147,57 @@ export const TournamentEditPage: React.FC = () => {
           </div>
           <Input label="Notes for Managers" {...field('constraintNotes')} />
         </div>
+
+        {(tournament.format === 'group_knockout' || tournament.format === 'hybrid') && (
+          <div className="p-3.5 bg-volt-400/5 border border-volt-400/20 rounded-xl space-y-3">
+            <p className="text-xs font-semibold text-volt-400 uppercase tracking-wider">Group Stage Configuration</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Number of Groups" type="number" min={1} max={16} {...field('numberOfGroups')} />
+              <Input label="Qualifiers per Group" type="number" min={1} max={8} {...field('qualifiersPerGroup')} />
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.groupTwoLegs)}
+                  onChange={(e) => setForm((f: any) => ({ ...f, groupTwoLegs: e.target.checked }))}
+                  className="accent-volt-400"
+                />
+                Double round-robin (2 legs)
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.thirdPlaceMatch)}
+                  onChange={(e) => setForm((f: any) => ({ ...f, thirdPlaceMatch: e.target.checked }))}
+                  className="accent-volt-400"
+                />
+                Include 3rd-place playoff
+              </label>
+            </div>
+          </div>
+        )}
+
+        {(tournament.format === 'round_robin' || tournament.format === 'franchise_league' || tournament.format === 'hybrid') && (
+          <div className="p-3.5 bg-ice-400/5 border border-ice-400/20 rounded-xl space-y-3">
+            <p className="text-xs font-semibold text-ice-400 uppercase tracking-wider">League Configuration</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Input label="Rounds" type="number" min={1} max={4} {...field('leagueRounds')} />
+              <Input label="Win Pts" type="number" min={1} max={10} {...field('pointsForWin')} />
+              <Input label="Draw Pts" type="number" min={0} max={10} {...field('pointsForDraw')} />
+              <Input label="Loss Pts" type="number" min={0} max={10} {...field('pointsForLoss')} />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.homeAndAway)}
+                onChange={(e) => setForm((f: any) => ({ ...f, homeAndAway: e.target.checked }))}
+                className="accent-volt-400"
+              />
+              Home & Away (2 legs minimum)
+            </label>
+          </div>
+        )}
 
         <div className="flex gap-3 pt-2">
           <Button variant="secondary" onClick={() => navigate(`/app/tournaments/${id}`)} className="flex-1">Cancel</Button>

@@ -153,19 +153,32 @@ export class FixtureService {
 
     const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
-    if (!tournament.groupConfig?.numberOfGroups) {
-      throw new AppError('Tournament is missing group configuration', 400);
+    if (!tournament.groupConfig?.numberOfGroups || tournament.groupConfig.numberOfGroups < 1) {
+      throw new AppError('Tournament is missing group configuration. Edit the tournament to configure groups first.', 400);
     }
 
-    if (!dto.force) {
-      const existing = await MatchModel.countDocuments({
+    const existingCount = await MatchModel.countDocuments({
+      tournamentId: dto.tournamentId,
+      stage: 'group_stage',
+      isDeleted: false,
+    });
+    if (existingCount > 0) {
+      if (!dto.force) {
+        throw new AppError('Group stage fixtures already exist for this tournament. Enable "Replace existing" to regenerate.', 409);
+      }
+      const activeOrDone = await MatchModel.countDocuments({
         tournamentId: dto.tournamentId,
         stage: 'group_stage',
         isDeleted: false,
+        status: { $in: ['live', 'completed', 'walkover'] },
       });
-      if (existing > 0) {
-        throw new AppError('Group stage fixtures already exist for this tournament', 409);
+      if (activeOrDone > 0) {
+        throw new AppError('Cannot regenerate group stage fixtures after matches have started or completed.', 400);
       }
+      await MatchModel.updateMany(
+        { tournamentId: dto.tournamentId, stage: 'group_stage', isDeleted: false },
+        { isDeleted: true }
+      );
     }
 
     const confirmed = await TeamModel.find({
@@ -182,6 +195,12 @@ export class FixtureService {
     }
 
     const { numberOfGroups, twoLegs } = tournament.groupConfig;
+    if (effectiveTeams.length < numberOfGroups * 2) {
+      throw new AppError(
+        `Need at least ${numberOfGroups * 2} teams for ${numberOfGroups} groups (minimum 2 teams per group). Currently have ${effectiveTeams.length}.`,
+        400
+      );
+    }
     // Distribute teams round-robin across groups so no teams are silently dropped
     const groups: Array<{ name: string; idx: number; teams: typeof effectiveTeams }> = Array.from(
       { length: numberOfGroups },
@@ -252,15 +271,28 @@ export class FixtureService {
     const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
 
-    if (!dto.force) {
-      const existing = await MatchModel.countDocuments({
+    const existingCount = await MatchModel.countDocuments({
+      tournamentId: dto.tournamentId,
+      stage: dto.stage,
+      isDeleted: false,
+    });
+    if (existingCount > 0) {
+      if (!dto.force) {
+        throw new AppError(`Fixtures for stage "${dto.stage}" already exist. Enable "Replace existing" to regenerate.`, 409);
+      }
+      const activeOrDone = await MatchModel.countDocuments({
         tournamentId: dto.tournamentId,
         stage: dto.stage,
         isDeleted: false,
+        status: { $in: ['live', 'completed', 'walkover'] },
       });
-      if (existing > 0) {
-        throw new AppError(`Fixtures for stage "${dto.stage}" already exist`, 409);
+      if (activeOrDone > 0) {
+        throw new AppError(`Cannot regenerate "${dto.stage}" fixtures after matches have started or completed.`, 400);
       }
+      await MatchModel.updateMany(
+        { tournamentId: dto.tournamentId, stage: dto.stage, isDeleted: false },
+        { isDeleted: true }
+      );
     }
 
     if (dto.crossPairings && dto.crossPairings.length > 0) {
@@ -271,6 +303,26 @@ export class FixtureService {
     }
 
     if (dto.teamIds && dto.teamIds.length > 0) {
+      // Validate unique valid team IDs belonging to this tournament
+      if (dto.teamIds.length < 2) {
+        throw new AppError('Select at least 2 teams for knockout fixtures', 400);
+      }
+      const seen = new Set<string>();
+      for (const tid of dto.teamIds) {
+        assertObjectId(tid, 'teamId');
+        if (seen.has(tid)) {
+          throw new AppError('Duplicate team selected in knockout pairings', 400);
+        }
+        seen.add(tid);
+      }
+      const validTeamCount = await TeamModel.countDocuments({
+        _id: { $in: dto.teamIds },
+        tournamentId: dto.tournamentId,
+        isDeleted: false,
+      });
+      if (validTeamCount !== dto.teamIds.length) {
+        throw new AppError('One or more selected teams do not belong to this tournament', 400);
+      }
       const matches = [];
       let currentDate = new Date(dto.startDate);
 
@@ -627,15 +679,28 @@ export class FixtureService {
     const tournament = await TournamentModel.findOne(tFilter);
     if (!tournament) throw new AppError('Tournament not found', 404);
 
-    if (!dto.force) {
-      const existing = await MatchModel.countDocuments({
+    const existingCount = await MatchModel.countDocuments({
+      tournamentId: dto.tournamentId,
+      stage: 'league',
+      isDeleted: false,
+    });
+    if (existingCount > 0) {
+      if (!dto.force) {
+        throw new AppError('League fixtures already exist for this tournament. Enable "Replace existing" to regenerate.', 409);
+      }
+      const activeOrDone = await MatchModel.countDocuments({
         tournamentId: dto.tournamentId,
         stage: 'league',
         isDeleted: false,
+        status: { $in: ['live', 'completed', 'walkover'] },
       });
-      if (existing > 0) {
-        throw new AppError('League fixtures already exist for this tournament', 409);
+      if (activeOrDone > 0) {
+        throw new AppError('Cannot regenerate league fixtures after matches have started or completed.', 400);
       }
+      await MatchModel.updateMany(
+        { tournamentId: dto.tournamentId, stage: 'league', isDeleted: false },
+        { isDeleted: true }
+      );
     }
 
     const confirmed = await TeamModel.find({

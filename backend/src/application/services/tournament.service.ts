@@ -285,6 +285,20 @@ export class TournamentService {
       );
     }
 
+    if (dto.maxTeams !== undefined && dto.maxTeams < tournament.registeredTeams) {
+      throw new AppError(
+        `maxTeams (${dto.maxTeams}) cannot be less than already approved teams (${tournament.registeredTeams})`,
+        400
+      );
+    }
+
+    if (dto.format && dto.format !== tournament.format) {
+      const fixtureCount = await MatchModel.countDocuments({ tournamentId, isDeleted: false });
+      if (fixtureCount > 0) {
+        throw new AppError('Cannot change tournament format after fixtures have been generated', 400);
+      }
+    }
+
     // Explicitly allowlist mutable fields (block status / associationId / teamRegistrations / isDeleted)
     const safeUpdate: Record<string, unknown> = {};
     const allowlist = [
@@ -512,6 +526,16 @@ export class TournamentService {
       throw new AppError(`Cannot transition from ${tournament.status} to ${status}`, 400);
     }
 
+    if (status === 'auction_pending' || status === 'fixture_generation') {
+      const teamCount = await TeamModel.countDocuments({ tournamentId, isDeleted: false });
+      if (teamCount < 2) {
+        throw new AppError(
+          `At least 2 approved teams are required before moving to ${status.replace(/_/g, ' ')}. Currently: ${teamCount}.`,
+          400
+        );
+      }
+    }
+
     const updated = await TournamentModel.findByIdAndUpdate(
       tournamentId,
       { status },
@@ -549,6 +573,14 @@ export class TournamentService {
     const emailLower = dto.managerEmail.toLowerCase().trim();
     if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
       throw new AppError('This email is already registered for this tournament', 409);
+    }
+    const teamNameLower = dto.teamName.trim().toLowerCase();
+    if (
+      tournament.teamRegistrations.some(
+        (r) => r.status !== 'rejected' && r.teamName.trim().toLowerCase() === teamNameLower
+      )
+    ) {
+      throw new AppError('A team with this name is already registered for this tournament', 409);
     }
 
     let user = await UserModel.findOne({ email: emailLower });
@@ -657,6 +689,14 @@ export class TournamentService {
     const emailLower = dto.managerEmail.toLowerCase().trim();
     if (tournament.teamRegistrations.some((r) => r.managerEmail.toLowerCase() === emailLower)) {
       throw new AppError('This email is already registered', 409);
+    }
+    const teamNameLower = dto.teamName.trim().toLowerCase();
+    if (
+      tournament.teamRegistrations.some(
+        (r) => r.status !== 'rejected' && r.teamName.trim().toLowerCase() === teamNameLower
+      )
+    ) {
+      throw new AppError('A team with this name is already registered for this tournament', 409);
     }
 
     let user = await UserModel.findOne({ email: emailLower });
@@ -962,7 +1002,11 @@ export class TournamentService {
 
     const underMannedTeams: string[] = [];
     for (const team of teams) {
-      const playerCount = await PlayerModel.countDocuments({ teamId: team._id, isDeleted: false });
+      const playerCount = await PlayerModel.countDocuments({
+        teamId: team._id,
+        isDeleted: false,
+        registrationStatus: { $ne: 'rejected' },
+      });
       if (playerCount < minPlayers) {
         underMannedTeams.push(`${team.name} (${playerCount}/${minPlayers} players)`);
       }
