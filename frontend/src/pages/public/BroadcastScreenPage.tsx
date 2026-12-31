@@ -22,6 +22,7 @@ import {
 import { clsx } from 'clsx';
 import { fixtureApi } from '../../services/api';
 import { FootballIcon, MatchEventIcon } from '../../components/match/MatchEventIcon';
+import { SubstitutionBoard } from '../../components/match/SubstitutionBoard';
 import { BRAND_EASE } from '../../components/ui/Motion';
 import {
   isLiveSoundMuted,
@@ -61,7 +62,9 @@ interface FullscreenAlert {
   minute?: number;
   extraMinute?: number;
   playerName?: string;
+  playerJersey?: number | null;
   secondaryPlayerName?: string;
+  secondaryPlayerJersey?: number | null;
   teamName?: string;
   teamColor?: string;
   homeScore?: number;
@@ -193,6 +196,8 @@ export const BroadcastScreenPage: React.FC = () => {
 
   const [match, setMatch] = useState<any>(null);
   const [tournament, setTournament] = useState<any>(null);
+  const [playersById, setPlayersById] = useState<Record<string, any>>({});
+  const playersByIdRef = useRef<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [connected, setConnected] = useState(false);
@@ -288,6 +293,12 @@ export const BroadcastScreenPage: React.FC = () => {
         const d = res.data?.data;
         setMatch(d?.match || null);
         setTournament(d?.tournament || null);
+        const map: Record<string, any> = {};
+        for (const p of [...(d?.homePlayers || []), ...(d?.awayPlayers || [])]) {
+          if (p?._id) map[p._id] = p;
+        }
+        setPlayersById(map);
+        playersByIdRef.current = map;
       })
       .catch(() => setError('Match not found or unavailable.'))
       .finally(() => setLoading(false));
@@ -342,13 +353,26 @@ export const BroadcastScreenPage: React.FC = () => {
           window.setTimeout(() => setScoreFlashSide(null), 1600);
         }
 
+        const resolveJersey = (pRef: any): number | null => {
+          if (pRef && typeof pRef === 'object' && pRef.jerseyNumber != null) {
+            return pRef.jerseyNumber;
+          }
+          const pid = typeof pRef === 'object' ? pRef?._id : pRef;
+          if (pid && playersByIdRef.current[pid]?.jerseyNumber != null) {
+            return playersByIdRef.current[pid].jerseyNumber;
+          }
+          return null;
+        };
+
         pushAlert({
           id: `${matchId}-${ev._id || Date.now()}`,
           type: ev.type,
           minute: ev.minute,
           extraMinute: ev.extraMinute,
           playerName: ev.playerName,
+          playerJersey: resolveJersey(ev.playerId),
           secondaryPlayerName: ev.secondaryPlayerName,
+          secondaryPlayerJersey: resolveJersey(ev.secondaryPlayerId),
           teamName: teamObj?.name || ev.teamId?.name || '',
           teamColor: teamObj?.primaryColor,
           homeShortName: home?.shortName,
@@ -778,6 +802,62 @@ export const BroadcastScreenPage: React.FC = () => {
             </div>
 
             {/* Center Takeover Content */}
+            {activeAlert.type === 'substitution' ? (
+              <div className="relative z-10 flex flex-col items-center text-center space-y-8 w-full max-w-6xl px-4">
+                <motion.div
+                  initial={{ y: -20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ duration: 0.4, ease: BRAND_EASE }}
+                  className="space-y-2"
+                >
+                  <h1
+                    className="font-display font-black uppercase tracking-tight leading-none text-white drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                    style={{ fontSize: 'clamp(2.4rem, 7vw, 5.5rem)' }}
+                  >
+                    SUBSTITUTION
+                  </h1>
+                  <div className="flex items-center justify-center gap-3">
+                    {activeAlert.teamName && (
+                      <span className="text-sm sm:text-xl font-bold uppercase tracking-[0.2em] text-ice-300">
+                        {activeAlert.teamName}
+                      </span>
+                    )}
+                    {activeAlert.minute != null && (
+                      <span className="px-3.5 py-0.5 rounded-full bg-black/40 border border-white/25 font-mono font-bold text-base sm:text-xl text-white">
+                        {activeAlert.minute}'{activeAlert.extraMinute ? `+${activeAlert.extraMinute}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </motion.div>
+
+                {/* Iconic Raised Electronic Referee Substitution Board (names outside board!) */}
+                <SubstitutionBoard
+                  size="hero"
+                  offName={activeAlert.playerName || 'Player Off'}
+                  onName={activeAlert.secondaryPlayerName || 'Player On'}
+                  offNumber={activeAlert.playerJersey}
+                  onNumber={activeAlert.secondaryPlayerJersey}
+                />
+
+                {activeAlert.homeShortName &&
+                  activeAlert.awayShortName &&
+                  activeAlert.homeScore != null &&
+                  activeAlert.awayScore != null && (
+                    <motion.div
+                      initial={{ scale: 0.85, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ duration: 0.35, delay: 0.45, ease: BRAND_EASE }}
+                      className="inline-flex items-center gap-4 px-7 py-2.5 rounded-2xl bg-black/55 border border-white/20 font-display font-black text-xl sm:text-3xl tabular-nums shadow-2xl"
+                    >
+                      <span className="text-slate-300 text-base sm:text-xl">{activeAlert.homeShortName}</span>
+                      <span className={theme.accent}>{activeAlert.homeScore}</span>
+                      <span className="text-slate-500">–</span>
+                      <span className={theme.accent}>{activeAlert.awayScore}</span>
+                      <span className="text-slate-300 text-base sm:text-xl">{activeAlert.awayShortName}</span>
+                    </motion.div>
+                  )}
+              </div>
+            ) : (
             <div className="relative z-10 flex flex-col items-center text-center space-y-6 max-w-5xl">
               {/* Giant Event Visual */}
               <motion.div
@@ -811,12 +891,6 @@ export const BroadcastScreenPage: React.FC = () => {
                   <div className="relative w-44 h-48 sm:w-56 sm:h-60 flex items-center justify-center">
                     <span className="absolute left-3 top-2 w-24 h-36 sm:w-32 sm:h-44 rounded-2xl bg-yellow-300 border-4 border-white -rotate-12 shadow-2xl" />
                     <span className="absolute right-3 bottom-2 w-24 h-36 sm:w-32 sm:h-44 rounded-2xl bg-red-500 border-4 border-white rotate-12 shadow-2xl" />
-                  </div>
-                )}
-                {activeAlert.type === 'substitution' && (
-                  <div className="flex items-center gap-6 bg-black/35 border-2 border-white/25 rounded-3xl px-8 py-6 shadow-2xl">
-                    <ArrowDownLeft className="w-16 h-16 sm:w-24 sm:h-24 text-ember-400" />
-                    <ArrowUpRight className="w-16 h-16 sm:w-24 sm:h-24 text-emerald-400" />
                   </div>
                 )}
                 {activeAlert.type === 'penalty_missed' && (
@@ -859,21 +933,7 @@ export const BroadcastScreenPage: React.FC = () => {
               >
                 {activeAlert.playerName && (
                   <p className={clsx('font-display font-bold text-2xl sm:text-5xl tracking-tight', theme.text)}>
-                    {activeAlert.type === 'substitution' ? (
-                      <>
-                        <span className="opacity-70 text-xl sm:text-3xl uppercase mr-2">OFF</span>
-                        {activeAlert.playerName}
-                        {activeAlert.secondaryPlayerName && (
-                          <>
-                            <span className="mx-4 opacity-50">|</span>
-                            <span className="text-emerald-300 text-xl sm:text-3xl uppercase mr-2">ON</span>
-                            {activeAlert.secondaryPlayerName}
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      activeAlert.playerName
-                    )}
+                    {activeAlert.playerName}
                   </p>
                 )}
 
@@ -916,6 +976,7 @@ export const BroadcastScreenPage: React.FC = () => {
                   </motion.div>
                 )}
             </div>
+            )}
 
             {/* Bottom Progress Bar */}
             <motion.div

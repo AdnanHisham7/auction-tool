@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X, ArrowUpRight, ArrowDownLeft, Target, Undo2, XCircle, Radio, Flag } from 'lucide-react';
 import { clsx } from 'clsx';
 import { FootballIcon, MATCH_EVENT_META } from './MatchEventIcon';
+import { SubstitutionBoard } from './SubstitutionBoard';
 import { playLiveEventSound } from '../../utils/broadcastSound';
 
 export interface LiveBroadcastAlert {
@@ -20,7 +21,9 @@ export interface LiveBroadcastAlert {
   minute?: number;
   extraMinute?: number;
   playerName?: string;
+  playerJersey?: number | null;
   secondaryPlayerName?: string;
+  secondaryPlayerJersey?: number | null;
   teamName?: string;
   homeShortName?: string;
   awayShortName?: string;
@@ -111,6 +114,41 @@ export const LiveEventOverlay: React.FC<{
           />
         </div>
 
+        {alert.type === 'substitution' ? (
+          <div className="relative z-10 px-4 py-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-white">
+              <div className="flex items-center gap-2">
+                <span className="font-display font-bold tracking-wider uppercase text-sm leading-none">
+                  {meta.headline}
+                </span>
+                {minuteLabel && (
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-black/25 text-white">
+                    {minuteLabel}
+                  </span>
+                )}
+                {alert.teamName && (
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-white/80 hidden sm:inline">
+                    · {alert.teamName}
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={onDismiss}
+                className="p-1 rounded-lg text-white/70 hover:text-white hover:bg-black/20 transition-colors"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <SubstitutionBoard
+              size="banner"
+              offName={alert.playerName || 'Player Off'}
+              onName={alert.secondaryPlayerName || 'Player On'}
+              offNumber={alert.playerJersey}
+              onNumber={alert.secondaryPlayerJersey}
+            />
+          </div>
+        ) : (
         <div className="relative z-10 flex items-center gap-4 px-5 py-4">
           {/* Animated Icon Visual */}
           <div className="relative flex-shrink-0 w-14 h-14 flex items-center justify-center">
@@ -166,13 +204,6 @@ export const LiveEventOverlay: React.FC<{
               </div>
             )}
 
-            {alert.type === 'substitution' && (
-              <div className="w-12 h-12 rounded-2xl bg-pitch-900/85 flex flex-col items-center justify-center gap-0.5 shadow-lg">
-                <ArrowUpRight className="w-5 h-5 text-field-400" />
-                <ArrowDownLeft className="w-5 h-5 text-ember-400 -mt-1.5" />
-              </div>
-            )}
-
             {alert.type === 'penalty_missed' && (
               <div className="w-12 h-12 rounded-2xl bg-pitch-900/85 text-rose-400 flex items-center justify-center shadow-lg">
                 <XCircle className="w-7 h-7" />
@@ -212,23 +243,9 @@ export const LiveEventOverlay: React.FC<{
 
             {alert.playerName && (
               <p className="text-sm font-bold truncate mt-1">
-                {alert.type === 'substitution' ? (
-                  <>
-                    <span className="opacity-80">OFF</span> {alert.playerName}
-                    {alert.secondaryPlayerName && (
-                      <>
-                        <span className="mx-1.5 opacity-60">·</span>
-                        <span className="opacity-80">ON</span> {alert.secondaryPlayerName}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {alert.playerName}
-                    {alert.secondaryPlayerName && (alert.type === 'goal' || alert.type === 'penalty_goal') && (
-                      <span className="font-medium opacity-80"> · Assist: {alert.secondaryPlayerName}</span>
-                    )}
-                  </>
+                {alert.playerName}
+                {alert.secondaryPlayerName && (alert.type === 'goal' || alert.type === 'penalty_goal') && (
+                  <span className="font-medium opacity-80"> · Assist: {alert.secondaryPlayerName}</span>
                 )}
               </p>
             )}
@@ -265,6 +282,7 @@ export const LiveEventOverlay: React.FC<{
             <X className="w-4 h-4" />
           </button>
         </div>
+        )}
 
         {/* Auto-dismiss progress bar */}
         <div className="h-1 bg-black/20 w-full">

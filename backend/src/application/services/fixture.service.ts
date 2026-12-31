@@ -786,6 +786,7 @@ export class FixtureService {
         .populate('homeTeamId', 'name shortName primaryColor logo groupId groupName managerId')
         .populate('awayTeamId', 'name shortName primaryColor logo groupId groupName managerId')
         .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+        .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
         .populate('events.teamId', 'name shortName')
         .sort({ scheduledAt: 1 })
         .skip(skip)
@@ -1167,6 +1168,7 @@ export class FixtureService {
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
 
     if (updated) {
@@ -1232,6 +1234,7 @@ export class FixtureService {
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
 
     if (!updated) throw new AppError('Live match or event not found', 404);
@@ -1272,6 +1275,7 @@ export class FixtureService {
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
 
     if (updated) {
@@ -1352,6 +1356,7 @@ export class FixtureService {
       .populate('homeTeamId', 'name shortName primaryColor logo')
       .populate('awayTeamId', 'name shortName primaryColor logo')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName');
 
     if (!updated) throw new AppError('Match already completed', 409);
@@ -1409,6 +1414,7 @@ export class FixtureService {
       .populate('tournamentId', 'name slug logo banner trophyImage format status venue')
       .populate('manOfMatch', 'firstName lastName jerseyNumber photo position')
       .populate('events.playerId', 'firstName lastName jerseyNumber photo position')
+      .populate('events.secondaryPlayerId', 'firstName lastName jerseyNumber photo position')
       .populate('events.teamId', 'name shortName primaryColor')
       .lean();
 
