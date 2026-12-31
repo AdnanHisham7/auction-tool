@@ -410,15 +410,16 @@ export const PublicTournamentDetailPage: React.FC = () => {
       <ScrollProgressBar />
       {/* Nav */}
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#080c12]/90 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button onClick={() => navigate('/')} className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <button onClick={() => navigate('/')} className="flex items-center gap-1.5 sm:gap-2 text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0">
             <ArrowLeft className="w-4 h-4" />
-            <span className="text-sm">All Tournaments</span>
+            <span className="text-xs sm:text-sm hidden sm:inline">All Tournaments</span>
+            <span className="text-xs sm:hidden">Back</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               to={`/t/${tournament.slug}`}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+              className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full border transition-colors whitespace-nowrap ${
                 tournament.status === 'ongoing'
                   ? 'bg-red-500/15 border-red-500/30 text-red-400 hover:bg-red-500/25'
                   : 'bg-[#c9f731]/10 border-[#c9f731]/25 text-[#c9f731] hover:bg-[#c9f731]/20'
@@ -431,10 +432,10 @@ export const PublicTournamentDetailPage: React.FC = () => {
               )}
               <span>Live Center</span>
             </Link>
-            <div className="w-7 h-7 bg-[#c9f731] rounded-lg flex items-center justify-center">
+            <div className="hidden sm:flex w-7 h-7 bg-[#c9f731] rounded-lg items-center justify-center">
               <span className="font-black text-[#0d1117] text-xs">FP</span>
             </div>
-            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors">Sign In</Link>
+            <Link to="/login" className="text-xs sm:text-sm text-slate-400 hover:text-white transition-colors whitespace-nowrap px-1">Sign In</Link>
           </div>
         </div>
       </header>

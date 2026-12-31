@@ -1132,18 +1132,19 @@ export const PublicTournamentPage: React.FC = () => {
         </div>
 
         {/* Back / Share */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
+        <div className="absolute top-3 sm:top-4 left-3 sm:left-4 right-3 sm:right-4 flex items-center justify-between gap-2 z-20">
           <button 
             onClick={() => navigate('/')} 
-            className="flex items-center gap-1.5 text-xs text-slate-400 bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full hover:text-white transition-colors"
+            className="flex items-center gap-1.5 text-xs text-slate-300 bg-black/50 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 rounded-full hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            <Home className="w-3.5 h-3.5" /> Home
+            <Home className="w-3.5 h-3.5" />
+            <span className="hidden xs:inline sm:inline">Home</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to={`/tournaments/${t.slug}`}
               className={clsx(
-                "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200 border",
+                "flex items-center gap-1.5 text-xs bg-black/50 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 rounded-full transition-all duration-200 border whitespace-nowrap",
                 t.status === 'registration_open'
                   ? "text-volt-400 border-volt-400/30 hover:bg-volt-400/10"
                   : "text-slate-300 border-white/10 hover:text-white hover:bg-white/10"

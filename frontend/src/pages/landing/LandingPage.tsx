@@ -287,15 +287,19 @@ export const LandingPage: React.FC = () => {
         transition={{ duration: 0.45, ease: BRAND_EASE }}
         className="fixed top-0 left-0 right-0 z-50 bg-pitch-900/90 backdrop-blur-md border-b border-white/5"
       >
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-shrink-0">
-            <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-pitch-800">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0"
+          >
+            <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-pitch-800 shrink-0">
               <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
             </div>
-            <span className="font-display font-black text-lg tracking-tight">NOXPHERE</span>
-          </div>
+            <span className="font-display font-black text-base sm:text-lg tracking-tight whitespace-nowrap">NOXPHERE</span>
+          </button>
 
-          {/* Quick Search Field in Header */}
+          {/* Quick Search Field in Header (tablet/desktop) */}
           <div className="relative flex-1 max-w-sm hidden sm:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
             <input
@@ -312,23 +316,24 @@ export const LandingPage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-3 flex-shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
             <button
               onClick={() => setShowFilters(v => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition-all ${showFilters || hasFilters ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm border transition-all whitespace-nowrap ${showFilters || hasFilters ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+              aria-label="Toggle filters"
             >
               <Filter className="w-3.5 h-3.5" />
               <span className="hidden md:block">Filter</span>
             </button>
             <button
               onClick={() => navigate('/login')}
-              className="text-sm text-slate-400 hover:text-white transition-colors px-3 py-2"
+              className="text-xs sm:text-sm text-slate-300 hover:text-white transition-colors px-2 sm:px-3 py-2 whitespace-nowrap"
             >
               Sign In
             </button>
             <button
               onClick={() => navigate('/get-started')}
-              className="text-sm bg-volt-400 hover:bg-volt-300 text-pitch-900 font-semibold px-4 py-2 rounded-xl transition-colors"
+              className="text-xs sm:text-sm bg-volt-400 hover:bg-volt-300 text-pitch-900 font-semibold px-3 sm:px-4 py-2 rounded-xl transition-colors whitespace-nowrap"
             >
               Get Started
             </button>
@@ -345,26 +350,26 @@ export const LandingPage: React.FC = () => {
               transition={{ duration: 0.25, ease: BRAND_EASE }}
               className="border-t border-white/5 bg-pitch-900/95 backdrop-blur-xl overflow-hidden"
             >
-              <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap gap-4 items-center">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 font-medium">Status:</span>
+              <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4 items-start sm:items-center">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs text-slate-500 font-medium mr-1">Status:</span>
                   {['', 'registration_open', 'ongoing', 'completed'].map(s => (
                     <button
                       key={s}
                       onClick={() => setStatusFilter(s)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${statusFilter === s ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium border transition-all whitespace-nowrap ${statusFilter === s ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
                     >
                       {s === '' ? 'All' : STATUS_CONFIG[s]?.label || s}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 font-medium">Format:</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs text-slate-500 font-medium mr-1">Format:</span>
                   {['', 'knockout', 'franchise_league', 'group_knockout', 'round_robin'].map(f => (
                     <button
                       key={f}
                       onClick={() => setFormatFilter(f)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${formatFilter === f ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium border transition-all whitespace-nowrap ${formatFilter === f ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
                     >
                       {f === '' ? 'All' : FORMAT_LABELS[f]}
                     </button>
@@ -377,39 +382,59 @@ export const LandingPage: React.FC = () => {
       </motion.nav>
 
       {/* Hero Accent Section */}
-      <section className="pt-32 pb-16 px-6 text-center relative overflow-hidden">
+      <section className="pt-28 sm:pt-32 pb-10 sm:pb-16 px-4 sm:px-6 text-center relative overflow-hidden">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[420px] bg-volt-400/[0.045] rounded-full blur-3xl hero-glow-breathe" />
         </div>
 
-        <div className="max-w-3xl mx-auto space-y-6 relative z-10">
+        <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6 relative z-10">
           <FadeIn direction="down" distance={10} delay={0.08}>
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-volt-400/10 border border-volt-400/20 rounded-full text-volt-400 text-xs font-medium">
+            <div className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 bg-volt-400/10 border border-volt-400/20 rounded-full text-volt-400 text-xs font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-volt-400 animate-pulse" />
               Live tournament platform
             </div>
           </FadeIn>
-          <h1 className="text-5xl md:text-6xl font-display font-black tracking-tight leading-[1.05]">
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-display font-black tracking-tight leading-[1.06]">
             <RevealText text="Find Your Next" mode="chars" delay={0.14} stagger={0.026} />
             <br />
             <RevealText text="Tournament" mode="chars" delay={0.44} stagger={0.032} className="text-volt-400" />
           </h1>
           <FadeIn delay={0.68} distance={14}>
-            <p className="text-lg text-slate-400 max-w-xl mx-auto leading-relaxed">
+            <p className="text-sm sm:text-lg text-slate-400 max-w-xl mx-auto leading-relaxed px-2">
               Browse open tournaments, register your team, and compete. Everything managed live in one place.
             </p>
           </FadeIn>
+
+          {/* Mobile Search Bar */}
+          <FadeIn delay={0.75} distance={10} className="sm:hidden max-w-sm mx-auto pt-1">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search tournaments..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="w-full pl-10 pr-9 py-2.5 bg-white/[0.06] border border-white/[0.1] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-volt-400/60 transition-all"
+              />
+              {search && (
+                <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </FadeIn>
+
           <FadeIn delay={0.82} distance={12}>
-            <div className="flex flex-wrap items-center justify-center gap-6 pt-2">
-              <div className="flex items-center gap-2 text-slate-400 text-sm">
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-2">
+              <div className="flex items-center gap-2 text-slate-400 text-xs sm:text-sm">
                 <Trophy className="w-4 h-4 text-volt-400/80" />
                 <span><CountUp value={total} className="text-white font-semibold tabular-nums" /> Active Tournaments</span>
               </div>
-              <div className="flex items-center gap-2 text-slate-400 text-sm">
+              <div className="flex items-center gap-2 text-slate-400 text-xs sm:text-sm">
                 <Globe className="w-4 h-4 text-slate-500" />
                 <span>Multiple formats</span>
               </div>
-              <div className="flex items-center gap-2 text-slate-400 text-sm">
+              <div className="flex items-center gap-2 text-slate-400 text-xs sm:text-sm">
                 <Users className="w-4 h-4 text-slate-500" />
                 <span>Instant team rosters</span>
               </div>
@@ -419,7 +444,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Primary Infrastructure Grid Segment */}
-      <main className="max-w-7xl mx-auto px-6 pb-24">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 sm:pb-24">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="font-bold text-white text-lg">

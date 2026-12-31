@@ -95,6 +95,7 @@ export const AppLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const mainScrollRef = React.useRef<HTMLElement>(null);
   const [managerTournaments, setManagerTournaments] = useState<any[]>([]);
   const { user, accessToken, subscriptionStatus } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
@@ -102,6 +103,12 @@ export const AppLayout: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const location = useLocation();
+
+  React.useEffect(() => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+  }, [location.pathname]);
 
   const isNonAdmin = user?.role !== 'super_admin';
   const isExpired = subscriptionStatus === 'expired' && isNonAdmin;
@@ -687,7 +694,7 @@ export const AppLayout: React.FC = () => {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 scrollbar-none">
+        <main ref={mainScrollRef} className="flex-1 overflow-y-auto p-4 md:p-6 scrollbar-none">
           <PageTransition routeKey={location.pathname}>
             <Outlet />
           </PageTransition>

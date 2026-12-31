@@ -292,14 +292,19 @@ export const ContactPricingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-pitch-900 text-white pb-20">
-      <header className="h-16 border-b border-white/5 flex items-center px-6 sticky top-0 bg-pitch-900/90 backdrop-blur-md z-50">
+      <header className="h-14 sm:h-16 border-b border-white/5 flex items-center justify-between px-4 sm:px-6 sticky top-0 bg-pitch-900/90 backdrop-blur-md z-50">
         <button 
           onClick={() => navigate('/')} 
-          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors"
+          className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-400 hover:text-white transition-colors whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Tournaments
+          <span className="hidden sm:inline">Back to Tournaments</span>
+          <span className="sm:hidden">Back</span>
         </button>
+        <div className="flex items-center gap-2">
+          <img src="/logo.png" alt="" className="w-6 h-6 object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+          <span className="font-display font-black text-sm tracking-tight text-white">NOXPHERE</span>
+        </div>
       </header>
 
       {/* Info About Portals */}
