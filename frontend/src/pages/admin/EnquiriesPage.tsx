@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { enquiryApi, subscriptionApi, pricingApi } from '../../services/api';
+import { BRAND_EASE } from '../../components/ui/Motion';
 import { Enquiry } from '../../types';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -324,9 +326,24 @@ export const EnquiriesPage: React.FC = () => {
         </div>
       )}
 
-      {showConvertModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div className="bg-pitch-800 border border-white/10 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+      <AnimatePresence>
+        {showConvertModal && (
+          <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              onClick={() => setShowConvertModal(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={{ duration: 0.24, ease: BRAND_EASE }}
+              className="relative bg-pitch-800 border border-white/10 rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+            >
             <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between">
               <h2 className="text-base font-semibold text-white">Convert Lead to Association</h2>
               <button onClick={() => setShowConvertModal(false)} className="text-slate-500 hover:text-white transition-colors">
@@ -451,9 +468,10 @@ export const EnquiriesPage: React.FC = () => {
                 {converting ? 'Converting...' : 'Confirm Convert'}
               </button>
             </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 };

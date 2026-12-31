@@ -10,17 +10,18 @@ import { clsx } from 'clsx';
 import { format } from 'date-fns';
 
 // ======================== Teams List Page ========================
-export const TeamsPage: React.FC = () => {
+export const TeamsPage: React.FC<{ embeddedTournamentId?: string }> = ({ embeddedTournamentId }) => {
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
   const { user } = useSelector((s: RootState) => s.auth);
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const navigate = useNavigate();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
 
-  const selectedTournament = activeTournament?._id || '';
+  const selectedTournament = embeddedTournamentId || activeTournament?._id || '';
 
   useEffect(() => {
     if (isAdmin) {
@@ -44,24 +45,53 @@ export const TeamsPage: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const unconfirmedCount = teams.filter((t: any) => !t.isConfirmed).length;
+
+  const handleConfirmAll = async () => {
+    if (!selectedTournament) return;
+    setConfirmingAll(true);
+    try {
+      await teamApi.confirmAll(selectedTournament);
+      toast.success('All teams confirmed');
+      load();
+    } catch { toast.error('Failed to confirm teams'); }
+    finally { setConfirmingAll(false); }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="section-title mb-1">Management</p>
-          <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Teams</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{teams.length} teams</p>
-        </div>
-        {(user?.role === 'manager' || isAdmin) && (
-          <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowCreate(true)}>Create Team</Button>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        {embeddedTournamentId ? (
+          <p className="text-sm text-slate-400 self-center">{teams.length} team{teams.length !== 1 ? 's' : ''}</p>
+        ) : (
+          <div>
+            <p className="section-title mb-1">Management</p>
+            <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Teams</h1>
+            <p className="text-sm text-slate-500 mt-0.5">{teams.length} teams</p>
+          </div>
+        )}
+        {(user?.role === 'manager' || isAdmin) && selectedTournament && (
+          <Button size={embeddedTournamentId ? 'sm' : 'md'} icon={<Plus className="w-4 h-4" />} onClick={() => setShowCreate(true)}>Create Team</Button>
         )}
       </div>
 
-      {/* Active Tournament Banner */}
-      {!activeTournament && (
+      {isAdmin && unconfirmedCount > 0 && (
+        <div className="flex items-center justify-between gap-3 flex-wrap bg-amber-400/10 border border-amber-400/30 rounded-xl p-3">
+          <div>
+            <p className="text-sm font-semibold text-amber-400">{unconfirmedCount} team(s) not confirmed for fixtures</p>
+            <p className="text-xs text-slate-400">Confirm teams so they appear in fixture generation.</p>
+          </div>
+          <Button size="sm" variant="secondary" isLoading={confirmingAll} onClick={handleConfirmAll}>
+            Confirm All
+          </Button>
+        </div>
+      )}
+
+      {/* Prompt when opened standalone with no tournament context */}
+      {!selectedTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> to view teams.</p>
+          <p className="text-sm text-amber-400">Open a tournament from <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> to view and manage its teams.</p>
         </div>
       )}
 
@@ -849,8 +879,8 @@ export const TeamDetailPage: React.FC = () => {
               <Button variant="secondary" size="sm" icon={<Crown className="w-4 h-4" />} onClick={() => setEditingCaptain(true)}>Set Captain</Button>
             )}
             {isOwner && (() => {
-              const tId = typeof team.tournamentId === 'object' ? team.tournamentId?._id : team.tournamentId;
-              const rosterLocked = isManager && activeTournament?._id === tId && activeTournament?.status === 'ongoing';
+              const tStatus = typeof team.tournamentId === 'object' ? team.tournamentId?.status : activeTournament?.status;
+              const rosterLocked = isManager && tStatus === 'ongoing';
               if (rosterLocked) {
                 return <Badge variant="gray" size="sm">Rosters Locked</Badge>;
               }

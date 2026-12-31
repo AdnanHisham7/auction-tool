@@ -22,12 +22,13 @@ import { AuctionQRRegisterPage } from './pages/auctions/AuctionQRRegisterPage';
 import { FixturesPage, PublicRegistrationPage } from './pages/fixtures/FixturesPage';
 import { PublicTournamentPage } from './pages/public/PublicTournamentPage';
 import { PublicMatchDetailPage } from './pages/public/PublicMatchDetailPage';
+import { BroadcastScreenPage } from './pages/public/BroadcastScreenPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
-import { Spinner } from './components/ui';
-import { Search, ArrowUp, ArrowDown, ArrowUpDown, CheckCircle2, XCircle, Mail, Building2 } from 'lucide-react';
-import { auctionApi, auctionPortalApi, teamApi, userApi } from './services/api';
+import { Spinner, Modal, Button } from './components/ui';
+import { Search, ArrowUp, ArrowDown, ArrowUpDown, CheckCircle2, XCircle, Mail, Building2, Plus } from 'lucide-react';
+import { auctionApi, auctionPortalApi, associationApi, teamApi, userApi } from './services/api';
 import { EnquiriesPage } from './pages/admin/EnquiriesPage';
 import { SubscriptionManagementPage } from './pages/admin/SubscriptionManagementPage';
 import { PricingConfigPage } from './pages/admin/PricingConfigPage';
@@ -178,10 +179,22 @@ const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+// ======================== Scroll To Top on Route Change ========================
+const ScrollToTop: React.FC = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname]);
+  return null;
+};
+
 // ======================== Router ========================
 const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AppInitializer>
         <Routes>
           {/* ─── Landing page (public, no auth) ─── */}
@@ -209,6 +222,7 @@ const AppRouter: React.FC = () => {
            */}
           <Route path="/t/:slug" element={<PublicTournamentPage />} />
           <Route path="/t/:slug/match/:matchId" element={<PublicMatchDetailPage />} />
+          <Route path="/broadcast/:matchId" element={<BroadcastScreenPage />} />
           <Route path="/auction-register/:roomCode" element={<AuctionQRRegisterPage />} />
 
           {/* ─── Protected app routes ─── */}
@@ -586,52 +600,216 @@ const AssociationsPage: React.FC = () => {
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState('');
   const [total, setTotal] = React.useState(0);
+  const [showAdd, setShowAdd] = React.useState(false);
+  const [creating, setCreating] = React.useState(false);
+  const [form, setForm] = React.useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    associationName: '',
+    country: 'India',
+    city: '',
+    contactPhone: '',
+    portalType: 'tournament_only' as 'tournament_only' | 'auction_only' | 'auction_tournament',
+    subscriptionCycle: 'monthly' as 'monthly' | 'yearly',
+    subscriptionStartDate: new Date().toISOString().split('T')[0],
+    subscriptionAmount: '',
+    registrationFee: '',
+    registrationPaymentRef: '',
+    markFirstPeriodPaid: true,
+  });
 
   const load = React.useCallback(() => {
     setLoading(true);
-    import('./services/api').then(({ associationApi }) => {
-      associationApi.list({ search, limit: 50 })
-        .then((r: any) => {
-          setAssociations(r.data.data || []);
-          setTotal(r.data.meta?.total || 0);
-        })
-        .finally(() => setLoading(false));
-    }).catch(() => setLoading(false));
+    associationApi.list({ search, limit: 50 })
+      .then((r: any) => {
+        setAssociations(r.data.data || []);
+        setTotal(r.data.meta?.total || 0);
+      })
+      .finally(() => setLoading(false));
   }, [search]);
 
   useEffect(() => { load(); }, [load]);
 
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.firstName.trim() || !form.email.trim() || !form.password || !form.associationName.trim() || !form.country.trim()) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+    if (form.password.length < 8) {
+      toast.error('Password must be at least 8 characters');
+      return;
+    }
+    setCreating(true);
+    try {
+      await associationApi.onboard({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim() || undefined,
+        email: form.email.trim(),
+        password: form.password,
+        associationName: form.associationName.trim(),
+        country: form.country.trim(),
+        city: form.city.trim() || undefined,
+        contactPhone: form.contactPhone.trim() || undefined,
+        portalType: form.portalType,
+        subscriptionCycle: form.subscriptionCycle,
+        subscriptionStartDate: form.subscriptionStartDate,
+        subscriptionAmount: form.subscriptionAmount ? Number(form.subscriptionAmount) : undefined,
+        registrationFee: form.registrationFee ? Number(form.registrationFee) : undefined,
+        registrationPaymentRef: form.registrationPaymentRef.trim() || undefined,
+        markFirstPeriodPaid: form.markFirstPeriodPaid,
+      });
+      toast.success('Association added and onboarded!');
+      setShowAdd(false);
+      setForm({
+        firstName: '', lastName: '', email: '', password: '',
+        associationName: '', country: 'India', city: '', contactPhone: '',
+        portalType: 'tournament_only', subscriptionCycle: 'monthly',
+        subscriptionStartDate: new Date().toISOString().split('T')[0],
+        subscriptionAmount: '', registrationFee: '', registrationPaymentRef: '',
+        markFirstPeriodPaid: true,
+      });
+      load();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to add association');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const portalLabel: Record<string, string> = {
+    tournament_only: 'Tournament',
+    auction_only: 'Auction',
+    auction_tournament: 'Auction + Tournament',
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
-      <div><p className="section-title mb-1">Platform</p><h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1>
-        <p className="text-sm text-slate-500 mt-0.5">{total} total</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="section-title mb-1">Platform</p>
+          <h1 className="font-display font-black text-white text-3xl uppercase">Associations</h1>
+          <p className="text-sm text-slate-500 mt-0.5">{total} total</p>
+        </div>
+        <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowAdd(true)}>
+          Add Association
+        </Button>
       </div>
       <div className="flex gap-3">
         <input className="input flex-1" placeholder="Search associations..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       {loading
-        ? <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /><div className="animate-pulse h-32 bg-pitch-700 rounded-2xl" /></div>
+        ? <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"><div className="skeleton-shimmer h-32 rounded-2xl" /><div className="skeleton-shimmer h-32 rounded-2xl" /><div className="skeleton-shimmer h-32 rounded-2xl" /></div>
         : associations.length === 0
           ? <div className="text-center py-12 text-slate-500">No associations found</div>
           : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {associations.map((a: any) => (
-              <div key={a._id} className="bg-pitch-800 border border-white/5 rounded-2xl p-5">
+              <div key={a._id} className="bg-pitch-800 border border-white/5 hover:border-white/10 rounded-2xl p-5 transition-colors">
                 <div className="flex items-center gap-3 mb-3">
                   {a.logo ? <img src={a.logo} className="w-12 h-12 rounded-xl object-contain bg-white/5 p-1" /> : <div className="w-12 h-12 rounded-xl bg-pitch-700 flex items-center justify-center"><Building2 className="w-6 h-6 text-volt-400" /></div>}
-                  <div>
-                    <p className="font-bold text-white">{a.name}</p>
-                    <p className="text-xs text-slate-500">{a.country} {a.city ? `· ${a.city}` : ''}</p>
-                    {a.ownerId && <p className="text-xs text-slate-600 mt-0.5">{a.ownerId.firstName} {a.ownerId.lastName}</p>}
+                  <div className="min-w-0">
+                    <p className="font-bold text-white truncate">{a.name}</p>
+                    <p className="text-xs text-slate-500">{a.country}{a.city ? ` · ${a.city}` : ''}</p>
+                    {a.ownerId && <p className="text-xs text-slate-600 mt-0.5 truncate">{a.ownerId.firstName} {a.ownerId.lastName}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {a.isVerified ? <span className="badge badge-green text-xs">✓ Verified</span> : <span className="badge badge-gray text-xs">Unverified</span>}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {a.portalType && <span className="badge badge-yellow text-xs">{portalLabel[a.portalType] || a.portalType}</span>}
+                  {a.isVerified ? <span className="badge badge-green text-xs">Verified</span> : <span className="badge badge-gray text-xs">Unverified</span>}
                   {a.isActive ? <span className="badge badge-blue text-xs">Active</span> : <span className="badge badge-red text-xs">Inactive</span>}
                 </div>
               </div>
             ))}
           </div>
       }
+
+      <Modal isOpen={showAdd} onClose={() => setShowAdd(false)} title="Add Association" size="lg">
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label">Owner First Name *</label>
+              <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} required />
+            </div>
+            <div>
+              <label className="label">Owner Last Name</label>
+              <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label">Owner Email *</label>
+              <input type="email" className="input" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} required />
+            </div>
+            <div>
+              <label className="label">Temporary Password *</label>
+              <input type="password" className="input" placeholder="Min 8 characters" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} required />
+            </div>
+          </div>
+          <div>
+            <label className="label">Association Name *</label>
+            <input className="input" value={form.associationName} onChange={(e) => setForm((f) => ({ ...f, associationName: e.target.value }))} required />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="label">Country *</label>
+              <input className="input" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} required />
+            </div>
+            <div>
+              <label className="label">City</label>
+              <input className="input" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
+            </div>
+            <div>
+              <label className="label">Phone</label>
+              <input className="input" value={form.contactPhone} onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))} />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="label">Portal Type *</label>
+              <select className="input" value={form.portalType} onChange={(e) => setForm((f) => ({ ...f, portalType: e.target.value as any }))}>
+                <option value="tournament_only">Tournament Only</option>
+                <option value="auction_only">Auction Only</option>
+                <option value="auction_tournament">Auction + Tournament</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Billing Cycle *</label>
+              <select className="input" value={form.subscriptionCycle} onChange={(e) => setForm((f) => ({ ...f, subscriptionCycle: e.target.value as any }))}>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Start Date *</label>
+              <input type="date" className="input" value={form.subscriptionStartDate} onChange={(e) => setForm((f) => ({ ...f, subscriptionStartDate: e.target.value }))} required />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="label">Sub Amount (₹)</label>
+              <input type="number" className="input" placeholder="Auto from pricing" value={form.subscriptionAmount} onChange={(e) => setForm((f) => ({ ...f, subscriptionAmount: e.target.value }))} />
+            </div>
+            <div>
+              <label className="label">Registration Fee (₹)</label>
+              <input type="number" className="input" placeholder="0" value={form.registrationFee} onChange={(e) => setForm((f) => ({ ...f, registrationFee: e.target.value }))} />
+            </div>
+            <div>
+              <label className="label">Payment Ref</label>
+              <input className="input" placeholder="Optional" value={form.registrationPaymentRef} onChange={(e) => setForm((f) => ({ ...f, registrationPaymentRef: e.target.value }))} />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" className="accent-volt-400" checked={form.markFirstPeriodPaid} onChange={(e) => setForm((f) => ({ ...f, markFirstPeriodPaid: e.target.checked }))} />
+            Mark first subscription period as paid
+          </label>
+          <div className="flex gap-3 pt-2">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowAdd(false)}>Cancel</Button>
+            <Button type="submit" className="flex-1" isLoading={creating}>Create Association</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

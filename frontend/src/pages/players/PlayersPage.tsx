@@ -307,7 +307,10 @@ const PlayerCard: React.FC<{ player: Player; onClick: () => void }> = ({ player,
   );
 };
 
-export const PlayersPage: React.FC = () => {
+export const PlayersPage: React.FC<{
+  embeddedTournamentId?: string;
+  embeddedTournamentSlug?: string;
+}> = ({ embeddedTournamentId, embeddedTournamentSlug }) => {
   const [players, setPlayers] = useState<Player[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -326,7 +329,8 @@ export const PlayersPage: React.FC = () => {
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
   const LIMIT = 24;
 
-  const selectedTournament = activeTournament?._id || '';
+  const selectedTournament = embeddedTournamentId || activeTournament?._id || '';
+  const selectedSlug = embeddedTournamentSlug || activeTournament?.slug || selectedTournament;
 
   useEffect(() => {
     if (isAdmin) {
@@ -377,7 +381,7 @@ export const PlayersPage: React.FC = () => {
       const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `players-${activeTournament?.slug || selectedTournament}.csv`;
+      a.download = `players-${selectedSlug}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success('Players exported');
@@ -391,25 +395,29 @@ export const PlayersPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="section-title mb-1">Management</p>
-          <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Players</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{total} players registered</p>
-        </div>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        {embeddedTournamentId ? (
+          <p className="text-sm text-slate-400 self-center">{total} player{total !== 1 ? 's' : ''} registered</p>
+        ) : (
+          <div>
+            <p className="section-title mb-1">Management</p>
+            <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Players</h1>
+            <p className="text-sm text-slate-500 mt-0.5">{total} players registered</p>
+          </div>
+        )}
         {isAdmin && (
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" icon={<Download className="w-4 h-4" />} onClick={handleExport}>Export</Button>
-            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowRegister(true)}>Register Player</Button>
+            <Button size={embeddedTournamentId ? 'sm' : 'md'} icon={<Plus className="w-4 h-4" />} onClick={() => setShowRegister(true)}>Register Player</Button>
           </div>
         )}
       </div>
 
-      {/* Active Tournament Banner */}
-      {!activeTournament && (
+      {/* Prompt when opened standalone with no tournament context */}
+      {!selectedTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
+          <p className="text-sm text-amber-400">Open a tournament from <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> to manage its players.</p>
         </div>
       )}
 
@@ -475,8 +483,8 @@ export const PlayersPage: React.FC = () => {
           ? <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"><Skeleton className="aspect-[2/3]" count={12} /></div>
           : <div className="space-y-2"><Skeleton className="h-16" count={8} /></div>
       ) : players.length === 0 ? (
-        <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No players found" description={activeTournament ? "Try adjusting your filters" : "Set an active tournament to view players"}
-          action={isAdmin && activeTournament ? <Button onClick={() => setShowRegister(true)}>Register Player</Button> : undefined}
+        <EmptyState icon={<UserIcon className="w-10 h-10 text-slate-500" />} title="No players found" description={selectedTournament ? "Try adjusting your filters" : "Open a tournament to view and manage its players"}
+          action={isAdmin && selectedTournament ? <Button onClick={() => setShowRegister(true)}>Register Player</Button> : undefined}
         />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">

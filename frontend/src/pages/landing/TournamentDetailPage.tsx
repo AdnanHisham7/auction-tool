@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BRAND_EASE,
   ScrollProgressBar,
@@ -134,8 +134,21 @@ const RegistrationModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-4xl bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <motion.div
+        initial={{ opacity: 0, y: 22, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 14, scale: 0.96 }}
+        transition={{ duration: 0.25, ease: BRAND_EASE }}
+        className="relative w-full max-w-4xl bg-[#0d1117] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+      >
         {/* Header */}
         <div className="bg-[#0d1117] border-b border-white/[0.06] px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div>
@@ -346,7 +359,7 @@ const RegistrationModal: React.FC<{
             </div>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
@@ -397,15 +410,16 @@ export const PublicTournamentDetailPage: React.FC = () => {
       <ScrollProgressBar />
       {/* Nav */}
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#080c12]/90 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button onClick={() => navigate('/')} className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <button onClick={() => navigate('/')} className="flex items-center gap-1.5 sm:gap-2 text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0">
             <ArrowLeft className="w-4 h-4" />
-            <span className="text-sm">All Tournaments</span>
+            <span className="text-xs sm:text-sm hidden sm:inline">All Tournaments</span>
+            <span className="text-xs sm:hidden">Back</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               to={`/t/${tournament.slug}`}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+              className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full border transition-colors whitespace-nowrap ${
                 tournament.status === 'ongoing'
                   ? 'bg-red-500/15 border-red-500/30 text-red-400 hover:bg-red-500/25'
                   : 'bg-[#c9f731]/10 border-[#c9f731]/25 text-[#c9f731] hover:bg-[#c9f731]/20'
@@ -418,10 +432,10 @@ export const PublicTournamentDetailPage: React.FC = () => {
               )}
               <span>Live Center</span>
             </Link>
-            <div className="w-7 h-7 bg-[#c9f731] rounded-lg flex items-center justify-center">
+            <div className="hidden sm:flex w-7 h-7 bg-[#c9f731] rounded-lg items-center justify-center">
               <span className="font-black text-[#0d1117] text-xs">FP</span>
             </div>
-            <Link to="/login" className="text-sm text-slate-400 hover:text-white transition-colors">Sign In</Link>
+            <Link to="/login" className="text-xs sm:text-sm text-slate-400 hover:text-white transition-colors whitespace-nowrap px-1">Sign In</Link>
           </div>
         </div>
       </header>
@@ -684,13 +698,15 @@ export const PublicTournamentDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {showRegistration && tournament && (
-        <RegistrationModal
-          tournament={tournament}
-          onClose={() => setShowRegistration(false)}
-          onSuccess={() => { setShowRegistration(false); setRegistered(true); }}
-        />
-      )}
+      <AnimatePresence>
+        {showRegistration && tournament && (
+          <RegistrationModal
+            tournament={tournament}
+            onClose={() => setShowRegistration(false)}
+            onSuccess={() => { setShowRegistration(false); setRegistered(true); }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

@@ -166,6 +166,7 @@ export const adminApi = {
 export const associationApi = {
   list: (params?: Record<string, unknown>) => api.get('/associations', { params }),
   create: (data: Record<string, unknown>) => api.post('/associations', data),
+  onboard: (data: Record<string, unknown>) => api.post('/associations/onboard', data),
   getManagers: () => api.get('/associations/managers/list'),
   listManagers: () => api.get('/associations/managers/list'), // Kept alias from new file
   getMine: () => api.get('/associations/mine'),

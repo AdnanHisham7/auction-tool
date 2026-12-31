@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { format } from 'date-fns';
 import { io } from 'socket.io-client';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { BRAND_EASE, ScrollProgressBar, FadeIn } from '../../components/ui/Motion';
 import {
   ArrowLeft,
@@ -169,7 +169,9 @@ export const PublicMatchDetailPage: React.FC = () => {
           minute: ev.minute,
           extraMinute: ev.extraMinute,
           playerName: ev.playerName,
+          playerJersey: typeof ev.playerId === 'object' ? ev.playerId?.jerseyNumber : null,
           secondaryPlayerName: ev.secondaryPlayerName,
+          secondaryPlayerJersey: typeof ev.secondaryPlayerId === 'object' ? ev.secondaryPlayerId?.jerseyNumber : null,
           teamName: teamObj?.name || ev.teamId?.name || '',
           homeShortName: home?.shortName,
           awayShortName: away?.shortName,
@@ -791,15 +793,24 @@ export const PublicMatchDetailPage: React.FC = () => {
       </main>
 
       {/* Player Quick Stats Popup */}
-      {inspectedPlayer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-          onClick={() => setInspectedPlayer(null)}
-        >
-          <div
-            className="w-full max-w-xs bg-[#121a22] border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {inspectedPlayer && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            onClick={() => setInspectedPlayer(null)}
           >
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.95 }}
+              transition={{ duration: 0.22, ease: BRAND_EASE }}
+              className="w-full max-w-xs bg-[#121a22] border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
                 {inspectedPlayer.player.photo ? (
@@ -868,9 +879,10 @@ export const PublicMatchDetailPage: React.FC = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Manager / Admin Lineup Editor Modal */}
       {editLineupSide && match && (

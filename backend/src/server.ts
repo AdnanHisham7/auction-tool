@@ -54,6 +54,9 @@ import {
 import { PlayerModel } from "./infrastructure/database/models/Player.model";
 import { AuctionPortalModel } from "./infrastructure/database/models/AuctionPortal.model";
 import { UserModel } from "./infrastructure/database/models/User.model";
+import { SubscriptionModel } from "./infrastructure/database/models/Subscription.model";
+import { PricingConfigModel } from "./infrastructure/database/models/PricingConfig.model";
+import { addUtcPeriodEnd, startOfUtcDay } from "./application/services/subscription.service";
 import {
   authenticate,
   authorize,
@@ -126,6 +129,142 @@ associationRouter.get(
       ]);
       sendPaginated(res, associations, total, page, limit);
     } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Super admin: directly onboard a new association (owner user + association + subscription)
+const onboardAssociationSchema = z
+  .object({
+    firstName: z.string().min(1).max(80).trim(),
+    lastName: z.string().max(80).trim().optional(),
+    email: z.string().email(),
+    password: z.string().min(8).max(128),
+    associationName: z.string().min(2).max(150).trim(),
+    country: z.string().min(2).max(80).trim(),
+    city: z.string().max(80).trim().optional(),
+    contactPhone: z.string().max(30).trim().optional(),
+    portalType: z.enum(["tournament_only", "auction_only", "auction_tournament"]),
+    subscriptionCycle: z.enum(["monthly", "yearly"]),
+    subscriptionStartDate: z.string().min(1),
+    subscriptionAmount: z.number().min(0).optional(),
+    registrationFee: z.number().min(0).optional(),
+    registrationPaymentRef: z.string().max(120).trim().optional(),
+    markFirstPeriodPaid: z.boolean().optional(),
+  })
+  .strict();
+
+associationRouter.post(
+  "/onboard",
+  authorize("super_admin"),
+  async (req: any, res, next) => {
+    let createdUser: any = null;
+    let createdAssoc: any = null;
+    let createdSub: any = null;
+    try {
+      const dto = onboardAssociationSchema.parse(req.body);
+      const startDateRaw = new Date(dto.subscriptionStartDate);
+      if (Number.isNaN(startDateRaw.getTime())) {
+        sendError(res, "Invalid subscriptionStartDate", 400);
+        return;
+      }
+      const emailLower = dto.email.toLowerCase().trim();
+      const existing = await UserModel.findOne({ email: emailLower }).lean();
+      if (existing) {
+        sendError(res, "Email already registered", 409);
+        return;
+      }
+
+      let subscriptionAmount = dto.subscriptionAmount;
+      if (subscriptionAmount === undefined || subscriptionAmount === null) {
+        const pricing = await PricingConfigModel.findOne({
+          portalType: dto.portalType,
+          cycle: dto.subscriptionCycle,
+          isActive: true,
+        }).lean();
+        subscriptionAmount = pricing ? pricing.amount : 0;
+      }
+
+      const passwordHash = await bcrypt.hash(dto.password, 12);
+      createdUser = await UserModel.create({
+        email: emailLower,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName || "",
+        role: "association",
+        phone: dto.contactPhone,
+        isActive: true,
+        isEmailVerified: true,
+        refreshTokens: [],
+      });
+
+      const slug = `${dto.associationName
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "-")
+        .replace(/-+/g, "-")}-${Date.now()}`;
+
+      createdAssoc = await AssociationModel.create({
+        ownerId: createdUser._id,
+        name: dto.associationName,
+        slug,
+        country: dto.country,
+        city: dto.city,
+        contactEmail: emailLower,
+        contactPhone: dto.contactPhone,
+        isVerified: true,
+        isActive: true,
+        portalType: dto.portalType,
+        registrationFee: dto.registrationFee,
+        registrationPaymentRef: dto.registrationPaymentRef,
+        onboardedBy: req.user.userId,
+      });
+
+      await UserModel.findByIdAndUpdate(createdUser._id, {
+        associationId: createdAssoc._id,
+      });
+
+      const periodStart = startOfUtcDay(startDateRaw);
+      const periodEnd = addUtcPeriodEnd(periodStart, dto.subscriptionCycle);
+      const isPaid = Boolean(dto.markFirstPeriodPaid || dto.registrationPaymentRef);
+
+      createdSub = await SubscriptionModel.create({
+        associationId: createdAssoc._id,
+        portalType: dto.portalType,
+        cycle: dto.subscriptionCycle,
+        status: "active",
+        startDate: periodStart,
+        periods: [
+          {
+            periodStart,
+            periodEnd,
+            amount: subscriptionAmount,
+            paymentStatus: isPaid ? "paid" : "unpaid",
+            ...(isPaid
+              ? {
+                  paymentDate: new Date(),
+                  paymentReference: dto.registrationPaymentRef,
+                  markedPaidBy: req.user.userId,
+                }
+              : {}),
+          },
+        ],
+        createdBy: req.user.userId,
+      });
+
+      await AssociationModel.findByIdAndUpdate(createdAssoc._id, {
+        subscriptionId: createdSub._id,
+      });
+
+      sendCreated(
+        res,
+        { association: createdAssoc, subscription: createdSub },
+        "Association onboarded successfully",
+      );
+    } catch (err) {
+      if (createdSub?._id) await SubscriptionModel.findByIdAndDelete(createdSub._id);
+      if (createdAssoc?._id) await AssociationModel.findByIdAndDelete(createdAssoc._id);
+      if (createdUser?._id) await UserModel.findByIdAndDelete(createdUser._id);
       next(err);
     }
   },
@@ -1081,10 +1220,24 @@ dashboardRouter.get(
 const app = express();
 const httpServer = http.createServer(app);
 
+// Trust Render / reverse proxy headers for accurate client IP & rate limiting
+app.set("trust proxy", 1);
+
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 app.use(helmet({ crossOriginEmbedderPolicy: false }));
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: (origin, callback) => {
+      // Allow server-to-server / health checks / curl without Origin header
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes(normalized)) return callback(null, true);
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
   }),
 );
@@ -1139,7 +1292,7 @@ const publicWriteLimiter = rateLimit({
   },
 });
 
-// app.use('/api/', globalLimiter);
+app.use("/api/", globalLimiter);
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
 app.use("/api/auth/forgot-password", authLimiter);
@@ -1189,7 +1342,7 @@ const bootstrap = async () => {
     await connectRedis();
     initSocketServer(httpServer);
 
-    httpServer.listen(PORT, () => {
+    httpServer.listen(PORT, "0.0.0.0", () => {
       logger.info(`Football System API running on port ${PORT}`);
       logger.info("Socket.IO ready");
       logger.info(`Environment: ${process.env.NODE_ENV}`);

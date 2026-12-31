@@ -10,6 +10,8 @@ import {
 } from '../../infrastructure/database/models/PricingConfig.model';
 import { AppError } from '../../utils/response';
 import { assertObjectId, clampPagination } from '../../utils/validation';
+import { logger } from '../../utils/logger';
+import { EmailService } from '../../infrastructure/email/email.service';
 import { addUtcPeriodEnd, startOfUtcDay } from './subscription.service';
 
 const ALLOWED_PORTAL_TYPES: PricingPortalType[] = [
@@ -32,7 +34,7 @@ export class EnquiryService {
     message: string;
   }) {
     // Allowlist strictly — prevent status/adminNotes mass assignment
-    return EnquiryModel.create({
+    const created = await EnquiryModel.create({
       name: data.name.trim(),
       email: data.email.toLowerCase().trim(),
       phone: data.phone?.trim(),
@@ -41,6 +43,18 @@ export class EnquiryService {
       message: data.message.trim(),
       status: 'new',
     });
+
+    // Notify SUPER_ADMIN_EMAIL asynchronously without delaying the user response
+    EmailService.sendNewEnquiryNotification({
+      name: created.name,
+      email: created.email,
+      phone: created.phone,
+      organisation: created.organisation,
+      portalType: created.portalType,
+      message: created.message,
+    }).catch((err) => logger.warn('Failed to send enquiry notification email:', err));
+
+    return created;
   }
 
   static async list(filter: { status?: string; portalType?: string; page?: number; limit?: number }) {

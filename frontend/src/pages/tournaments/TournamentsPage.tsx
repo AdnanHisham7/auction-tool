@@ -1,16 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import {
   Plus, Trophy, Calendar, Users, QrCode, Download, Edit, Globe, Lock, Shield,
   Share2, UserPlus, CheckCircle, XCircle, Clock, CreditCard, Info, X, ExternalLink,
-  Bookmark, Trash2, AlertTriangle, ClipboardList, Image as ImageIcon, Upload,
+  Trash2, AlertTriangle, ClipboardList, Image as ImageIcon, Upload, ArrowRight,
 } from 'lucide-react';
 import { tournamentApi, teamApi, api, tournamentStartApi } from '../../services/api';
 import { Tournament } from '../../types';
 import { RootState } from '../../store';
 import { AppDispatch } from '../../store';
-import { setActiveTournament, clearActiveTournament } from '../../store/slices/activeTournamentSlice';
+import { clearActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, Tabs } from '../../components/ui';
 import { StaggerGrid, StaggerItem } from '../../components/ui/Motion';
 import { useForm } from 'react-hook-form';
@@ -19,7 +19,11 @@ import { z } from 'zod';
 import { format, isFuture, isAfter } from 'date-fns';
 import { toast } from 'sonner';
 import QRCode from 'react-qr-code';
-import { PlayersTab, TeamsTab, FixturesTab, StandingsTab, AuctionTab } from './TabComponents';
+import { StandingsTab, AuctionTab } from './TabComponents';
+import { PlayersPage } from '../players/PlayersPage';
+import { TeamsPage } from '../teams/TeamsPage';
+import { FixturesPage } from '../fixtures/FixturesPage';
+import { StatsPage } from '../stats/StatsPage';
 import { SetupAuctionModal } from './SetupAuctionModal';
 
 const statusColor: Record<string, any> = {
@@ -582,8 +586,6 @@ export const TournamentsPage: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState('');
   const [filterFormat, setFilterFormat] = useState('');
   const { user } = useSelector((s: RootState) => s.auth);
-  const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
-  const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -681,20 +683,19 @@ export const TournamentsPage: React.FC = () => {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    dispatch(setActiveTournament({ _id: t._id, name: t.name, slug: t.slug, status: t.status, format: t.format, logo: t.logo }));
-                    toast.success(`"${t.name}" set as active tournament`);
+                    navigate(`/app/tournaments/${t._id}`);
                   }}
-                  className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg transition-all ${activeTournament?._id === t._id ? 'bg-volt-400/20 text-volt-400 border border-volt-400/30' : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5'}`}
+                  className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-volt-400/15 text-volt-400 hover:bg-volt-400/25 border border-volt-400/30 transition-all"
                 >
-                  <Bookmark className="w-3 h-3" />
-                  {activeTournament?._id === t._id ? 'Active' : 'Set Active'}
+                  <span>Manage</span>
+                  <ArrowRight className="w-3 h-3" />
                 </button>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     window.open(`/t/${t.slug}`, '_blank');
                   }}
-                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5 transition-all"
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/5 transition-all ml-auto"
                   title="Open Live Match Center (fixtures, scores, standings, lineups)"
                 >
                   <ExternalLink className="w-3 h-3" />
@@ -714,10 +715,17 @@ export const TournamentsPage: React.FC = () => {
 // ---- Tournament Detail Page ----
 export const TournamentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const activeTab = searchParams.get('tab') || 'overview';
+  const setActiveTab = (tab: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
   const [showQR, setShowQR] = useState(false);
   const [qrMode, setQrMode] = useState<'register' | 'live'>('register');
   const [showCloseRegModal, setShowCloseRegModal] = useState(false);
@@ -822,6 +830,7 @@ export const TournamentDetailPage: React.FC = () => {
     ...(tournament.auctionId ? [{ id: 'auction', label: 'Auction' }] : []),
     { id: 'fixtures', label: 'Fixtures' },
     { id: 'standings', label: 'Standings' },
+    { id: 'stats', label: 'Stats & Awards' },
     ...(isAdmin ? [{ id: 'settings', label: 'Settings' }] : []),
   ];
 
@@ -920,17 +929,7 @@ export const TournamentDetailPage: React.FC = () => {
                   <Button
                     size="sm"
                     className="w-full sm:w-auto"
-                    onClick={() => {
-                      dispatch(setActiveTournament({
-                        _id: tournament._id,
-                        name: tournament.name,
-                        slug: tournament.slug,
-                        status: tournament.status,
-                        format: tournament.format,
-                        logo: tournament.logo,
-                      }));
-                      navigate('/app/fixtures');
-                    }}
+                    onClick={() => setActiveTab('fixtures')}
                   >
                     Generate Fixtures
                   </Button>
@@ -1015,13 +1014,20 @@ export const TournamentDetailPage: React.FC = () => {
       {activeTab === 'registrations' && id && isAdmin && (
         <RegistrationsTab tournamentId={id} isAdmin={isAdmin} onRefresh={loadTournament} />
       )}
-      {activeTab === 'players' && id && <PlayersTab tournamentId={id} />}
-      {activeTab === 'teams' && id && <TeamsTab tournamentId={id} isAdmin={isAdmin} />}
+      {activeTab === 'players' && id && (
+        <PlayersPage embeddedTournamentId={id} embeddedTournamentSlug={tournament.slug} />
+      )}
+      {activeTab === 'teams' && id && (
+        <TeamsPage embeddedTournamentId={id} />
+      )}
       {activeTab === 'auction' && id && tournament.auctionId && (
         <AuctionTab auctionId={typeof tournament.auctionId === 'object' ? (tournament.auctionId as any)._id : tournament.auctionId} isAdmin={isAdmin} />
       )}
-      {activeTab === 'fixtures' && id && <FixturesTab tournamentId={id} isAdmin={isAdmin} />}
+      {activeTab === 'fixtures' && id && (
+        <FixturesPage embeddedTournamentId={id} embeddedTournamentSlug={tournament.slug} />
+      )}
       {activeTab === 'standings' && id && <StandingsTab tournamentId={id} />}
+      {activeTab === 'stats' && id && <StatsPage embeddedTournamentId={id} />}
       {activeTab === 'settings' && id && isAdmin && (
         <div className="space-y-4">
           <Card className="p-6 space-y-4">

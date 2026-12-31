@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BRAND_EASE,
   ScrollProgressBar,
@@ -852,7 +852,9 @@ export const PublicTournamentPage: React.FC = () => {
           minute: ev.minute,
           extraMinute: ev.extraMinute,
           playerName: ev.playerName,
+          playerJersey: typeof ev.playerId === 'object' ? ev.playerId?.jerseyNumber : null,
           secondaryPlayerName: ev.secondaryPlayerName,
+          secondaryPlayerJersey: typeof ev.secondaryPlayerId === 'object' ? ev.secondaryPlayerId?.jerseyNumber : null,
           teamName: teamObj?.name || ev.teamId?.name || '',
           homeShortName: home?.shortName,
           awayShortName: away?.shortName,
@@ -1037,9 +1039,22 @@ export const PublicTournamentPage: React.FC = () => {
       <LiveEventOverlay alert={activeAlert} onDismiss={dismissAlert} />
       
       {/* ── CHAMPIONS CELEBRATION OVERLAY MODAL ── */}
-      {showChampPopup && computedChampion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group">
+      <AnimatePresence>
+        {showChampPopup && computedChampion && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.95 }}
+              transition={{ duration: 0.28, ease: BRAND_EASE }}
+              className="relative w-full max-w-md p-8 text-center bg-gradient-to-b from-[#121b24] to-[#0b1015] border border-white/10 rounded-3xl shadow-2xl overflow-hidden group"
+            >
             
             <button 
               onClick={() => setShowChampPopup(false)}
@@ -1096,9 +1111,10 @@ export const PublicTournamentPage: React.FC = () => {
             >
               View Tournament Dashboard
             </button>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Header banner */}
       <div className="relative">
@@ -1118,18 +1134,19 @@ export const PublicTournamentPage: React.FC = () => {
         </div>
 
         {/* Back / Share */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
+        <div className="absolute top-3 sm:top-4 left-3 sm:left-4 right-3 sm:right-4 flex items-center justify-between gap-2 z-20">
           <button 
             onClick={() => navigate('/')} 
-            className="flex items-center gap-1.5 text-xs text-slate-400 bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full hover:text-white transition-colors"
+            className="flex items-center gap-1.5 text-xs text-slate-300 bg-black/50 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 rounded-full hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            <Home className="w-3.5 h-3.5" /> Home
+            <Home className="w-3.5 h-3.5" />
+            <span className="hidden xs:inline sm:inline">Home</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to={`/tournaments/${t.slug}`}
               className={clsx(
-                "flex items-center gap-1.5 text-xs bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full transition-all duration-200 border",
+                "flex items-center gap-1.5 text-xs bg-black/50 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 rounded-full transition-all duration-200 border whitespace-nowrap",
                 t.status === 'registration_open'
                   ? "text-volt-400 border-volt-400/30 hover:bg-volt-400/10"
                   : "text-slate-300 border-white/10 hover:text-white hover:bg-white/10"
