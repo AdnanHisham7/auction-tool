@@ -15,6 +15,7 @@ import { clearActiveTournament, setActiveTournament } from '../../store/slices/a
 import { clearAuction } from '../../store/slices/auctionSlice';
 import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
+import { SignOutConfirmModal } from './SignOutConfirmModal';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
 import { notificationApi, tournamentApi } from '../../services/api';
@@ -91,6 +92,8 @@ export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [managerTournaments, setManagerTournaments] = useState<any[]>([]);
   const { user, accessToken, subscriptionStatus } = useSelector((s: RootState) => s.auth);
   const { unreadCount } = useSelector((s: RootState) => s.notifications);
@@ -151,13 +154,25 @@ export const AppLayout: React.FC = () => {
   const navItems = buildNav(user?.role, portalType);
 
   const handleLogout = async () => {
-    await dispatch(logoutThunk());
-    dispatch(clearActiveTournament());
-    dispatch(clearAuction());
-    dispatch(clearNotifications());
-    dispatch(resetTournaments());
-    toast.success('Logged out successfully');
-    navigate('/login');
+    setSigningOut(true);
+    try {
+      await dispatch(logoutThunk());
+      dispatch(clearActiveTournament());
+      dispatch(clearAuction());
+      dispatch(clearNotifications());
+      dispatch(resetTournaments());
+      setShowSignOutModal(false);
+      toast.success('Logged out successfully');
+      navigate('/login');
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const requestSignOut = () => {
+    setMobileMenuOpen(false);
+    setSidebarOpen(false);
+    setShowSignOutModal(true);
   };
 
   const roleBadge: Record<string, { label: string; color: string }> = {
@@ -259,7 +274,7 @@ export const AppLayout: React.FC = () => {
               </button>
 
               <button
-                onClick={handleLogout}
+                onClick={requestSignOut}
                 className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-ember-400 hover:bg-ember-400/10 transition-colors"
                 title="Sign out"
               >
@@ -402,7 +417,7 @@ export const AppLayout: React.FC = () => {
 
               <div className="pt-2 border-t border-white/5">
                 <button
-                  onClick={handleLogout}
+                  onClick={requestSignOut}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-ember-400 hover:bg-ember-400/10 transition-all"
                 >
                   <LogOut className="w-4 h-4" />
@@ -416,6 +431,13 @@ export const AppLayout: React.FC = () => {
         <main className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6">
           <Outlet />
         </main>
+
+        <SignOutConfirmModal
+          isOpen={showSignOutModal}
+          onClose={() => setShowSignOutModal(false)}
+          onConfirm={handleLogout}
+          isLoading={signingOut}
+        />
       </div>
     );
   }
@@ -519,7 +541,7 @@ export const AppLayout: React.FC = () => {
               <Avatar name={`${user?.firstName} ${user?.lastName}`} src={user?.avatar} size="sm" />
             </div>
             <button
-              onClick={handleLogout}
+              onClick={requestSignOut}
               className="w-full flex items-center justify-center px-2 py-2.5 rounded-xl text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
               title="Sign out"
             >
@@ -539,7 +561,7 @@ export const AppLayout: React.FC = () => {
               <ChevronRight className="w-4 h-4 text-slate-600" />
             </div>
             <button
-              onClick={handleLogout}
+              onClick={requestSignOut}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-500 hover:text-ember-400 hover:bg-ember-400/5 transition-all mt-1"
             >
               <LogOut className="w-4 h-4" />
@@ -653,6 +675,13 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      <SignOutConfirmModal
+        isOpen={showSignOutModal}
+        onClose={() => setShowSignOutModal(false)}
+        onConfirm={handleLogout}
+        isLoading={signingOut}
+      />
     </div>
   );
 };
