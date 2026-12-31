@@ -1081,10 +1081,24 @@ dashboardRouter.get(
 const app = express();
 const httpServer = http.createServer(app);
 
+// Trust Render / reverse proxy headers for accurate client IP & rate limiting
+app.set("trust proxy", 1);
+
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 app.use(helmet({ crossOriginEmbedderPolicy: false }));
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: (origin, callback) => {
+      // Allow server-to-server / health checks / curl without Origin header
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes(normalized)) return callback(null, true);
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
   }),
 );
@@ -1139,7 +1153,7 @@ const publicWriteLimiter = rateLimit({
   },
 });
 
-// app.use('/api/', globalLimiter);
+app.use("/api/", globalLimiter);
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
 app.use("/api/auth/forgot-password", authLimiter);
@@ -1189,7 +1203,7 @@ const bootstrap = async () => {
     await connectRedis();
     initSocketServer(httpServer);
 
-    httpServer.listen(PORT, () => {
+    httpServer.listen(PORT, "0.0.0.0", () => {
       logger.info(`Football System API running on port ${PORT}`);
       logger.info("Socket.IO ready");
       logger.info(`Environment: ${process.env.NODE_ENV}`);
