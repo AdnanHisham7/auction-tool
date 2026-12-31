@@ -1,0 +1,196 @@
+import nodemailer from 'nodemailer';
+import { logger } from '../../utils/logger';
+
+const createTransporter = () => {
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+};
+
+const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+const fromAddress = process.env.SMTP_FROM || 'Noxphere <noreply@noxphere.com>';
+
+const baseTemplate = (content: string) => `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Noxphere</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #0a0a0f; color: #e2e8f0; margin: 0; padding: 0; }
+    .container { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
+    .header { background: linear-gradient(135deg, #00ff88 0%, #00b4d8 100%); padding: 30px; border-radius: 12px 12px 0 0; text-align: center; }
+    .header h1 { color: #0a0a0f; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -1px; }
+    .body { background: #111827; padding: 40px; border-radius: 0 0 12px 12px; }
+    .body p { line-height: 1.7; color: #94a3b8; }
+    .btn { display: inline-block; background: linear-gradient(135deg, #00ff88, #00b4d8); color: #0a0a0f; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-weight: 800; font-size: 14px; letter-spacing: 0.5px; margin: 20px 0; }
+    .footer { text-align: center; margin-top: 30px; color: #374151; font-size: 12px; }
+    .divider { border: none; border-top: 1px solid #1f2937; margin: 25px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>⚽ NOXSPHERE</h1>
+    </div>
+    <div class="body">
+      ${content}
+    </div>
+    <div class="footer">
+      <p>© ${new Date().getFullYear()} Noxphere. All rights reserved.</p>
+    </div>
+  </div>
+</body>
+</html>
+`;
+
+export class EmailService {
+  static async sendVerificationEmail(email: string, firstName: string, token: string): Promise<void> {
+    const verifyUrl = `${frontendUrl}/verify-email?token=${token}`;
+    const transporter = createTransporter();
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: 'Verify Your Noxphere Account',
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${firstName}! 👋</h2>
+        <p>You're almost ready to start managing tournaments and auctions on Noxphere. Please verify your email address to activate your account.</p>
+        <a href="${verifyUrl}" class="btn">VERIFY EMAIL ADDRESS</a>
+        <hr class="divider">
+        <p style="font-size: 13px;">If you didn't create this account, you can safely ignore this email.</p>
+        <p style="font-size: 13px;">Link expires in 24 hours.</p>
+      `),
+    });
+  }
+
+  static async sendPasswordResetEmail(email: string, firstName: string, token: string): Promise<void> {
+    const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
+    const transporter = createTransporter();
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: 'Reset Your Noxphere Password',
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Password Reset</h2>
+        <p>Hi ${firstName}, we received a request to reset your password. Click the button below to set a new password.</p>
+        <a href="${resetUrl}" class="btn">RESET PASSWORD</a>
+        <hr class="divider">
+        <p style="font-size: 13px;">This link expires in 1 hour. If you didn't request a password reset, please ignore this email.</p>
+      `),
+    });
+  }
+
+  static async sendAuctionInviteEmail(
+    email: string,
+    firstName: string,
+    auctionName: string,
+    roomCode: string,
+    startTime: Date
+  ): Promise<void> {
+    const auctionUrl = `${frontendUrl}/auctions/room/${roomCode}`;
+    const transporter = createTransporter();
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: `Auction Invitation: ${auctionName}`,
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">You're Invited to an Auction! 🏆</h2>
+        <p>Hi ${firstName}, you've been invited to participate in the <strong style="color: #00ff88;">${auctionName}</strong> player auction.</p>
+        <p><strong>Start Time:</strong> ${startTime.toLocaleString()}</p>
+        <p><strong>Room Code:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; font-size: 18px; color: #00ff88;">${roomCode}</span></p>
+        <a href="${auctionUrl}" class="btn">JOIN AUCTION ROOM</a>
+        <hr class="divider">
+        <p style="font-size: 13px;">Make sure to join on time. Late joiners may miss early rounds.</p>
+      `),
+    });
+  }
+
+  static async sendTournamentRegistrationEmail(
+    email: string,
+    firstName: string,
+    tournamentName: string,
+    registrationNumber: string
+  ): Promise<void> {
+    const transporter = createTransporter();
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: `Registration Confirmed: ${tournamentName}`,
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Registration Confirmed! ✅</h2>
+        <p>Hi ${firstName}, your registration for <strong style="color: #00ff88;">${tournamentName}</strong> has been confirmed.</p>
+        <p><strong>Registration Number:</strong> <span style="font-family: monospace; background: #1f2937; padding: 4px 10px; border-radius: 4px; color: #00ff88;">${registrationNumber}</span></p>
+        <p>Keep this number safe — you'll need it for check-ins and auction identification.</p>
+        <hr class="divider">
+        <p style="font-size: 13px;">Log in to Noxphere to manage your profile and track tournament updates.</p>
+      `),
+    });
+  }
+
+  static async sendWelcomeManagerEmail(
+    email: string,
+    firstName: string,
+    temporaryPassword: string
+  ): Promise<void> {
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: 'Welcome to FieldPulse — Your Manager Account',
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Welcome, ${firstName}!</h2>
+        <p>Your manager account has been created and approved by the association.</p>
+        <p>Here are your login credentials:</p>
+        <div style="background: #1f2937; border-radius: 12px; padding: 20px; margin: 20px 0;">
+          <p><strong>Email:</strong> ${email}</p>
+          <p><strong>Temporary Password:</strong> <span style="font-family: monospace; background: #111827; padding: 4px 10px; border-radius: 4px; color: #c9f731;">${temporaryPassword}</span></p>
+        </div>
+        <p style="color: #f59e0b; font-size: 13px;">Please change your password after logging in for the first time.</p>
+        <p>Log in to your account, add your players, and get ready to compete!</p>
+      `),
+    });
+  }
+
+  static async sendMatchResultNotification(
+    emails: string[],
+    matchInfo: {
+      homeTeam: string;
+      awayTeam: string;
+      homeScore: number;
+      awayScore: number;
+      tournamentName: string;
+    }
+  ): Promise<void> {
+    const transporter = createTransporter();
+    const subject = `Match Result: ${matchInfo.homeTeam} ${matchInfo.homeScore}-${matchInfo.awayScore} ${matchInfo.awayTeam}`;
+
+    await transporter.sendMail({
+      from: fromAddress,
+      bcc: emails,
+      subject,
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">Match Result 📊</h2>
+        <p><strong style="color: #94a3b8;">${matchInfo.tournamentName}</strong></p>
+        <div style="background: #1f2937; border-radius: 12px; padding: 30px; text-align: center; margin: 20px 0;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${matchInfo.homeTeam}</span>
+            <span style="font-size: 40px; font-weight: 900; color: #00ff88; font-family: monospace;">${matchInfo.homeScore} - ${matchInfo.awayScore}</span>
+            <span style="font-size: 16px; font-weight: 700; color: #f1f5f9;">${matchInfo.awayTeam}</span>
+          </div>
+        </div>
+        <p style="text-align: center;">Log in to Noxphere to view match details, events, and updated standings.</p>
+      `),
+    });
+  }
+}
