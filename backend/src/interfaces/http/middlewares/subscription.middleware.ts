@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from './auth.middleware';
 import { SubscriptionModel } from '../../../infrastructure/database/models/Subscription.model';
+import { AssociationModel } from '../../../infrastructure/database/models/Tournament.model';
 import { sendError } from '../../../utils/response';
 import { deriveSubscriptionStatus } from '../../../application/services/subscription.service';
 
@@ -60,6 +61,53 @@ export const checkSubscriptionActive = async (
       return;
     }
 
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Blocks `auction_only` association accounts from accessing tournament-scoped APIs
+ * (tournaments, teams, players, fixtures, tournament-linked auctions).
+ * Non-association roles (super_admin, manager, player, scorer) pass through.
+ */
+export const requireTournamentPortal = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  if (!req.user) {
+    sendError(res, 'Not authenticated', 401);
+    return;
+  }
+
+  if (req.user.role !== 'association') {
+    next();
+    return;
+  }
+
+  if (!req.user.associationId) {
+    sendError(res, 'Association account is not linked to an association', 403);
+    return;
+  }
+
+  try {
+    const assoc = await AssociationModel.findById(req.user.associationId)
+      .select('portalType')
+      .lean();
+    if (!assoc) {
+      sendError(res, 'Association not found', 404);
+      return;
+    }
+    if ((assoc as any).portalType === 'auction_only') {
+      res.status(403).json({
+        success: false,
+        message: 'Your account is configured for Auction Portal only. Upgrade to Tournament or Auction + Tournament to access tournament features.',
+        portalRestricted: true,
+      });
+      return;
+    }
     next();
   } catch (err) {
     next(err);

@@ -74,6 +74,21 @@ const ManagerMyTeamRedirect: React.FC = () => {
   return null;
 };
 
+// ======================== Portal Guard ========================
+// Blocks `auction_only` association accounts from tournament-scoped pages
+const TournamentPortalGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useSelector((s: RootState) => s.auth);
+  if (user?.role === 'association') {
+    const portalType = typeof user.associationId === 'object'
+      ? (user.associationId as any)?.portalType
+      : undefined;
+    if (portalType === 'auction_only') {
+      return <Navigate to="/app/dashboard" replace />;
+    }
+  }
+  return <>{children}</>;
+};
+
 // ======================== Protected Route ========================
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: string[] }> = ({ children, roles }) => {
   const { isAuthenticated, user } = useSelector((s: RootState) => s.auth);
@@ -184,19 +199,19 @@ const AppRouter: React.FC = () => {
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
 
-            <Route path="tournaments" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentsPage /></ProtectedRoute>} />
-            <Route path="tournaments/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentDetailPage /></ProtectedRoute>} />
-            <Route path="tournaments/:id/edit" element={<ProtectedRoute roles={['association', 'super_admin']}><TournamentEditPage /></ProtectedRoute>} />
+            <Route path="tournaments" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TournamentsPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="tournaments/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TournamentDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="tournaments/:id/edit" element={<ProtectedRoute roles={['association', 'super_admin']}><TournamentPortalGuard><TournamentEditPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="players" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><PlayersPage /></ProtectedRoute>} />
-            <Route path="players/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager', 'player']}><PlayerDetailPage /></ProtectedRoute>} />
+            <Route path="players" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><PlayersPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="players/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager', 'player']}><TournamentPortalGuard><PlayerDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="teams" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamsPage /></ProtectedRoute>} />
-            <Route path="teams/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamDetailPage /></ProtectedRoute>} />
+            <Route path="teams" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TeamsPage /></TournamentPortalGuard></ProtectedRoute>} />
+            <Route path="teams/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><TeamDetailPage /></TournamentPortalGuard></ProtectedRoute>} />
 
-            <Route path="auctions" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionsPage /></ProtectedRoute>} />
+            <Route path="auctions" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><AuctionsPage /></TournamentPortalGuard></ProtectedRoute>} />
             <Route path="auctions/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionRoomPage /></ProtectedRoute>} />
-            <Route path="auctions/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionResultsPage /></ProtectedRoute>} />
+            <Route path="auctions/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentPortalGuard><AuctionResultsPage /></TournamentPortalGuard></ProtectedRoute>} />
 
             {/* Standalone Auction Portals (no tournament required) */}
             <Route path="auction-portals" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalsPage /></ProtectedRoute>} />
@@ -208,9 +223,9 @@ const AppRouter: React.FC = () => {
             {/* Manager: My Team redirects to their team detail page */}
             <Route path="my-team" element={<ProtectedRoute roles={['manager']}><ManagerMyTeamRedirect /></ProtectedRoute>} />
 
-            <Route path="fixtures" element={<FixturesPage />} />
+            <Route path="fixtures" element={<TournamentPortalGuard><FixturesPage /></TournamentPortalGuard>} />
 
-            <Route path="stats" element={<StatsPage />} />
+            <Route path="stats" element={<TournamentPortalGuard><StatsPage /></TournamentPortalGuard>} />
 
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<SettingsPage />} />

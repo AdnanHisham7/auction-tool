@@ -805,7 +805,7 @@ export const AuctionRoomPage: React.FC = () => {
               <Trophy className="w-16 h-16 text-gold-400 mx-auto mb-4" />
               <h2 className="font-display font-black text-white text-3xl uppercase mb-2">Auction Complete!</h2>
               <p className="text-slate-400 mb-6">{soldCount} players sold · {auction.totalBids} total bids</p>
-              <Button onClick={() => navigate(`/app/auctions/${id}/results`)}>View Results</Button>
+              <Button onClick={() => navigate(isPortal ? `/app/auction-portals/${id}/results` : `/app/auctions/${id}/results`)}>View Results</Button>
             </div>
           ) : auction.status === 'pending' ? (
             <div className="text-center py-12">

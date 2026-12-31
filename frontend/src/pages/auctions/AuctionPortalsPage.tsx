@@ -86,7 +86,12 @@ const AddTeamModal: React.FC<{ isOpen: boolean; onClose: () => void; portalId: s
     e.preventDefault();
     setLoading(true);
     try {
-      await auctionPortalApi.addTeam(portalId, { ...form, managerId: '' });
+      await auctionPortalApi.addTeam(portalId, {
+        managerName: form.managerName.trim(),
+        managerEmail: form.managerEmail.trim(),
+        teamName: form.teamName.trim(),
+        budget: Number(form.budget),
+      });
       toast.success('Team added');
       onAdded(); onClose();
       setForm({ managerName: '', managerEmail: '', teamName: '', budget: 1000000 });
@@ -317,12 +322,34 @@ export const AuctionPortalDetailPage: React.FC = () => {
       </div>
 
       {portal.qrCodeUrl && portal.status === 'open' && (
-        <div className="bg-pitch-800 border border-volt-400/20 rounded-2xl p-5 flex items-center gap-5">
+        <div className="bg-pitch-800 border border-volt-400/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center gap-5">
           <img src={portal.qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-xl bg-white p-1 flex-shrink-0" />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-bold text-white mb-1">Player Self-Registration QR</p>
-            <p className="text-sm text-slate-400 mb-2">Players can scan this QR code to register themselves. Their entries will be marked as <strong className="text-ember-400">Pending</strong> and need your approval.</p>
-            <p className="text-xs font-mono text-slate-500">Room Code: {portal.roomCode}</p>
+            <p className="text-sm text-slate-400 mb-2">Players can scan this QR code or open the link below to register themselves. Entries arrive as <strong className="text-ember-400">Pending</strong> for your approval.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono text-slate-400 bg-pitch-900 border border-white/10 px-2.5 py-1 rounded-lg">
+                Room Code: {portal.roomCode}
+              </span>
+              <a
+                href={`/auction-register/${portal.roomCode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-volt-400 hover:underline font-medium break-all"
+              >
+                {`${window.location.origin}/auction-register/${portal.roomCode}`}
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(`${window.location.origin}/auction-register/${portal.roomCode}`);
+                  toast.success('Registration link copied');
+                }}
+                className="text-xs text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1 rounded-lg transition-colors"
+              >
+                Copy Link
+              </button>
+            </div>
           </div>
         </div>
       )}
