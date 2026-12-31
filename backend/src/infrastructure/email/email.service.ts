@@ -19,7 +19,11 @@ const getTransporter = (): Transporter => {
   return cachedTransporter;
 };
 
-const getFrontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:5173';
+const getFrontendUrl = () =>
+  (process.env.FRONTEND_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
 const getFromAddress = () => process.env.SMTP_FROM || 'Noxphere <noreply@noxphere.com>';
 
 const baseTemplate = (content: string) => `
@@ -171,6 +175,50 @@ export class EmailService {
   ): Promise<void> {
     // Redirects to safe password-setup link flow instead of emailing plaintext passwords
     await EmailService.sendPasswordSetupEmail(email, firstName, setupTokenOrTempPassword);
+  }
+
+  static async sendNewEnquiryNotification(enquiry: {
+    name: string;
+    email: string;
+    phone?: string;
+    organisation?: string;
+    portalType: string;
+    message: string;
+  }): Promise<void> {
+    const adminEmail = process.env.SUPER_ADMIN_EMAIL?.trim();
+    if (!adminEmail) return;
+
+    const portalLabels: Record<string, string> = {
+      tournament: 'Tournament Portal',
+      auction: 'Auction Portal',
+      auction_tournament: 'Auction + Tournament',
+    };
+    const adminUrl = `${getFrontendUrl()}/app/enquiries`;
+    const transporter = getTransporter();
+
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: adminEmail,
+      replyTo: enquiry.email,
+      subject: `New Enquiry: ${enquiry.organisation || enquiry.name} (${portalLabels[enquiry.portalType] || enquiry.portalType})`,
+      html: baseTemplate(`
+        <h2 style="color: #f1f5f9; margin-top: 0;">New Platform Enquiry</h2>
+        <p>A new enquiry has been submitted through the Get Started form.</p>
+        <div style="background: #1f2937; border-radius: 10px; padding: 20px; margin: 20px 0; line-height: 1.8; color: #e2e8f0; font-size: 14px;">
+          <div><strong style="color: #94a3b8;">Name:</strong> ${escapeHtml(enquiry.name)}</div>
+          <div><strong style="color: #94a3b8;">Email:</strong> ${escapeHtml(enquiry.email)}</div>
+          ${enquiry.phone ? `<div><strong style="color: #94a3b8;">Phone:</strong> ${escapeHtml(enquiry.phone)}</div>` : ''}
+          ${enquiry.organisation ? `<div><strong style="color: #94a3b8;">Organisation:</strong> ${escapeHtml(enquiry.organisation)}</div>` : ''}
+          <div><strong style="color: #94a3b8;">Portal Interest:</strong> <span style="color: #00ff88; font-weight: 700;">${escapeHtml(portalLabels[enquiry.portalType] || enquiry.portalType)}</span></div>
+        </div>
+        <div style="background: #0f172a; border-left: 3px solid #00ff88; padding: 14px 16px; border-radius: 6px; margin: 16px 0;">
+          <p style="margin: 0; color: #e2e8f0; white-space: pre-wrap;">${escapeHtml(enquiry.message)}</p>
+        </div>
+        <a href="${adminUrl}" class="btn">VIEW IN ADMIN PORTAL</a>
+        <hr class="divider">
+        <p style="font-size: 12px;">Reply directly to this email to respond to ${escapeHtml(enquiry.name)}.</p>
+      `),
+    });
   }
 
   static async sendMatchResultNotification(

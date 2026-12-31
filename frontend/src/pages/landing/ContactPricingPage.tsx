@@ -4,7 +4,9 @@ import { enquiryApi, pricingApi } from '../../services/api';
 import { PricingConfig } from '../../types';
 import { toast } from 'sonner';
 import { Trophy, Zap, Layers, ChevronRight, Check, ArrowLeft } from 'lucide-react';
+import { motion } from 'framer-motion';
 import {
+  BRAND_EASE,
   ScrollProgressBar,
   RevealText,
   FadeIn,
@@ -131,17 +133,72 @@ const EnquiryFormSection: React.FC = () => {
     }
   };
 
+  const navigate = useNavigate();
+
   if (submitted) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
-        <div className="w-16 h-16 rounded-full bg-field-400/20 border border-field-400/30 flex items-center justify-center">
-          <Check className="w-8 h-8 text-field-400" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 16 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: BRAND_EASE }}
+        className="flex flex-col items-center justify-center py-12 px-6 text-center space-y-5 bg-pitch-800/50 border border-field-400/20 rounded-3xl max-w-lg mx-auto relative overflow-hidden"
+      >
+        {/* Subtle ambient emerald burst */}
+        <motion.div
+          initial={{ scale: 0.4, opacity: 0.5 }}
+          animate={{ scale: 2.1, opacity: 0 }}
+          transition={{ duration: 1.1, ease: 'easeOut' }}
+          className="absolute top-12 w-24 h-24 rounded-full bg-field-400/25 pointer-events-none"
+        />
+
+        {/* Animated check circle with SVG path draw */}
+        <motion.div
+          initial={{ scale: 0.5, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.08 }}
+          className="relative w-20 h-20 rounded-full bg-field-400/15 border-2 border-field-400/40 flex items-center justify-center shadow-lg shadow-field-400/15"
+        >
+          <svg viewBox="0 0 24 24" className="w-10 h-10 text-field-400" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <motion.path
+              d="M5 13l4 4L19 7"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 1 }}
+              transition={{ duration: 0.55, delay: 0.25, ease: BRAND_EASE }}
+            />
+          </svg>
+        </motion.div>
+
+        <div className="space-y-2 relative z-10">
+          <h3 className="text-2xl sm:text-3xl font-display font-black text-white">
+            <RevealText text="Thank you!" mode="chars" delay={0.3} stagger={0.03} />
+          </h3>
+          <FadeIn delay={0.55} distance={10}>
+            <p className="text-slate-300 text-sm max-w-sm mx-auto leading-relaxed">
+              Your enquiry for <span className="text-volt-400 font-semibold">{form.organisation || form.name}</span> has been received. Our team will reach out to <span className="text-white font-medium">{form.email}</span> within 24 hours.
+            </p>
+          </FadeIn>
         </div>
-        <h3 className="text-xl font-display font-bold text-white">Thank you!</h3>
-        <p className="text-slate-400 max-w-sm">
-          We will get in touch within 24 hours.
-        </p>
-      </div>
+
+        <FadeIn delay={0.72} distance={10} className="flex flex-wrap items-center justify-center gap-3 pt-2 relative z-10">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="px-5 py-2.5 rounded-xl bg-volt-400 hover:bg-volt-300 text-pitch-900 font-bold text-xs transition-colors"
+          >
+            Explore Tournaments
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSubmitted(false);
+              setForm({ name: '', email: '', phone: '', organisation: '', portalType: 'tournament', message: '' });
+            }}
+            className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-semibold text-xs transition-colors"
+          >
+            Send Another Enquiry
+          </button>
+        </FadeIn>
+      </motion.div>
     );
   }
 
