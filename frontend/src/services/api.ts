@@ -126,7 +126,7 @@ export const enquiryApi = {
     email: string;
     phone?: string;
     organisation?: string;
-    portalType: 'tournament' | 'auction';
+    portalType: 'tournament' | 'auction' | 'auction_tournament';
     message: string;
   }) => api.post('/enquiries', data),
   list: (params?: { status?: string; portalType?: string; page?: number; limit?: number }) =>
@@ -394,7 +394,7 @@ export const auctionPortalApi = {
   openRegistration: (id: string) => api.post(`/auction-portals/${id}/open-registration`),
 
   // Teams
-  addTeam: (id: string, data: { managerId?: string; managerName: string; managerEmail: string; teamName: string; budget: number }) =>
+  addTeam: (id: string, data: { managerName: string; managerEmail: string; teamName: string; budget: number }) =>
     api.post(`/auction-portals/${id}/teams`, data),
   removeTeam: (id: string, teamId: string) => api.delete(`/auction-portals/${id}/teams/${teamId}`),
 

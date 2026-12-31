@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { enquiryApi, pricingApi } from '../../services/api';
 import { PricingConfig } from '../../types';
 import { toast } from 'sonner';
-import { Trophy, Zap, ChevronRight, Check, ArrowLeft } from 'lucide-react';
+import { Trophy, Zap, Layers, ChevronRight, Check, ArrowLeft } from 'lucide-react';
 
 const PORTAL_TYPE_MAP: Record<string, string> = {
   tournament_only: 'Tournament Portal',
@@ -78,7 +78,7 @@ interface EnquiryForm {
   email: string;
   phone: string;
   organisation: string;
-  portalType: 'tournament' | 'auction';
+  portalType: 'tournament' | 'auction' | 'auction_tournament';
   message: string;
 }
 
@@ -162,11 +162,15 @@ const EnquiryFormSection: React.FC = () => {
         <label className="block text-sm text-slate-400 mb-1.5">
           Portal Interest<span className="text-amber-400 ml-1">*</span>
         </label>
-        <div className="grid grid-cols-2 gap-3">
-          {([['tournament', 'Tournament Portal', Trophy], ['auction', 'Auction Portal', Zap]] as const).map(([val, label, Icon]) => (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {([
+            ['tournament', 'Tournament Portal', Trophy],
+            ['auction', 'Auction Portal', Zap],
+            ['auction_tournament', 'Auction + Tournament', Layers],
+          ] as const).map(([val, label, Icon]) => (
             <label
               key={val}
-              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+              className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
                 form.portalType === val
                   ? 'border-volt-400/60 bg-volt-400/10 text-white'
                   : 'border-white/10 bg-pitch-800 text-slate-400 hover:border-white/20'
@@ -180,8 +184,8 @@ const EnquiryFormSection: React.FC = () => {
                 onChange={() => setForm((f) => ({ ...f, portalType: val }))}
                 className="sr-only"
               />
-              <Icon className="w-4 h-4" />
-              <span className="text-sm font-medium">{label}</span>
+              <Icon className="w-4 h-4 flex-shrink-0" />
+              <span className="text-sm font-medium leading-tight">{label}</span>
             </label>
           ))}
         </div>
@@ -235,7 +239,7 @@ export const ContactPricingPage: React.FC = () => {
           <p className="text-slate-400 text-sm">Explore our specialized management solutions designed for clubs and associations.</p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid md:grid-cols-3 gap-6">
           <div className="bg-pitch-800/40 border border-white/10 rounded-2xl p-6 space-y-3">
             <div className="w-10 h-10 rounded-xl bg-field-400/10 border border-field-400/20 flex items-center justify-center">
               <Trophy className="w-5 h-5 text-field-400" />
@@ -252,6 +256,18 @@ export const ContactPricingPage: React.FC = () => {
             <h3 className="text-base font-semibold text-white">Auction Portal</h3>
             <p className="text-sm text-slate-400 leading-relaxed">
               Set up a real-time player auction room with live bidding, manager wallets, category limits, QR player registration, and optional post-auction tournament conversion.
+            </p>
+          </div>
+          <div className="bg-pitch-800/40 border border-volt-400/30 rounded-2xl p-6 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-ice-400/10 border border-ice-400/20 flex items-center justify-center">
+              <Layers className="w-5 h-5 text-ice-400" />
+            </div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-semibold text-white">Auction + Tournament</h3>
+              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-volt-400/15 text-volt-400 border border-volt-400/30">Full Suite</span>
+            </div>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Get the complete end-to-end platform: run standalone or tournament-linked live player auctions, automatically build team squads, then manage fixtures, live scoring, and stats.
             </p>
           </div>
         </div>

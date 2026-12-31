@@ -52,7 +52,7 @@ export interface Enquiry {
   email: string;
   phone?: string;
   organisation?: string;
-  portalType: 'tournament' | 'auction';
+  portalType: 'tournament' | 'auction' | 'auction_tournament';
   message: string;
   status: 'new' | 'reviewed' | 'converted' | 'rejected';
   convertedAssociationId?: string;

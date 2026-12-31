@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff, Trophy } from 'lucide-react';
+import { Eye, EyeOff, Trophy, ArrowLeft } from 'lucide-react';
 import { loginThunk, registerThunk } from '../../store/slices/authSlice';
 import { RootState, AppDispatch } from '../../store';
 import { Button, Input, Select } from '../../components/ui';
@@ -42,12 +42,19 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4 relative">
+      <Link
+        to="/"
+        className="absolute top-5 left-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-volt-400 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Home
+      </Link>
       <div className="w-full max-w-md">
         {/* Logo */}
-        <div className="text-center mb-8 flex flex-col items-center">
+        <Link to="/" className="text-center mb-8 flex flex-col items-center group">
           {/* Premium Brand Logo Wrapper */}
-          <div className="w-16 h-16 md:w-20 md:h-20 mb-3 flex items-center justify-center select-none pointer-events-none">
+          <div className="w-16 h-16 md:w-20 md:h-20 mb-3 flex items-center justify-center select-none transition-transform group-hover:scale-105">
             <img 
               src="/logo.png" 
               alt="Noxphere Logo" 
@@ -64,7 +71,7 @@ export const LoginPage: React.FC = () => {
           <p className="text-slate-500 font-medium text-xs tracking-wider uppercase mt-2">
             Tournament & Auction Management
           </p>
-        </div>
+        </Link>
 
         <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           <h2 className="text-xl font-bold text-white mb-6">Sign in to your account</h2>
@@ -168,15 +175,22 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-pitch-900 p-4 relative">
+      <Link
+        to="/"
+        className="absolute top-5 left-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-volt-400 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Home
+      </Link>
       <div className="w-full max-w-lg">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4">
+        <Link to="/" className="block text-center mb-8 group">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-volt-400 rounded-2xl mb-4 transition-transform group-hover:scale-105">
             <Trophy className="w-8 h-8 text-pitch-900" />
           </div>
           <h1 className="font-display text-4xl font-black text-white uppercase tracking-tight">Noxphere</h1>
           <p className="text-slate-500 mt-1 text-sm">Create your account</p>
-        </div>
+        </Link>
 
         <div className="bg-pitch-800 border border-white/5 rounded-2xl p-8">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
