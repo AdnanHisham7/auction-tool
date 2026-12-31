@@ -517,8 +517,9 @@ export const PlayersPage: React.FC = () => {
                   <td className="table-cell"><Badge variant={eligibilityColor[p.auctionEligibility] || 'gray'} size="sm">{p.auctionEligibility}</Badge></td>
                   <td className="table-cell">
                     <div className="flex items-center gap-1">
-                      <button onClick={(e) => { e.stopPropagation(); navigate(`/app/players/${p._id}`); }} className="p-1.5 rounded-lg hover:bg-white/5 text-slate-500 hover:text-white transition-colors"><Eye className="w-4 h-4" /></button>
-                      {isAdmin && <button onClick={(e) => handleDelete(p._id, e)} className="p-1.5 rounded-lg hover:bg-ember-400/10 text-slate-500 hover:text-ember-400 transition-colors"><Trash2 className="w-4 h-4" /></button>}
+                      <button onClick={(e) => { e.stopPropagation(); navigate(`/app/players/${p._id}`); }} className="p-1.5 rounded-lg hover:bg-white/5 text-slate-500 hover:text-white transition-colors" title="View / Edit"><Eye className="w-4 h-4" /></button>
+                      {isAdmin && <button onClick={(e) => { e.stopPropagation(); navigate(`/app/players/${p._id}?edit=1`); }} className="p-1.5 rounded-lg hover:bg-volt-400/10 text-slate-500 hover:text-volt-400 transition-colors" title="Edit player"><Edit className="w-4 h-4" /></button>}
+                      {isAdmin && <button onClick={(e) => handleDelete(p._id, e)} className="p-1.5 rounded-lg hover:bg-ember-400/10 text-slate-500 hover:text-ember-400 transition-colors" title="Delete player"><Trash2 className="w-4 h-4" /></button>}
                     </div>
                   </td>
                 </tr>
@@ -542,6 +543,262 @@ export const PlayersPage: React.FC = () => {
   );
 };
 
+// ======================== Edit Player Modal ========================
+const EDIT_POSITIONS = [
+  { value: 'GK', label: 'GK - Goalkeeper' },
+  { value: 'CB', label: 'CB - Centre Back' },
+  { value: 'RB', label: 'RB - Right Back' },
+  { value: 'LB', label: 'LB - Left Back' },
+  { value: 'RWB', label: 'RWB - Right Wing Back' },
+  { value: 'LWB', label: 'LWB - Left Wing Back' },
+  { value: 'DMF', label: 'DMF - Defensive Mid' },
+  { value: 'CMF', label: 'CMF - Central Mid' },
+  { value: 'AMF', label: 'AMF - Attacking Mid' },
+  { value: 'RMF', label: 'RMF - Right Mid' },
+  { value: 'LMF', label: 'LMF - Left Mid' },
+  { value: 'RWF', label: 'RWF - Right Wing' },
+  { value: 'LWF', label: 'LWF - Left Wing' },
+  { value: 'CF', label: 'CF - Centre Forward' },
+  { value: 'SS', label: 'SS - Second Striker' },
+  { value: 'goalkeeper', label: 'Goalkeeper' },
+  { value: 'defender', label: 'Defender' },
+  { value: 'midfielder', label: 'Midfielder' },
+  { value: 'forward', label: 'Forward' },
+  { value: 'all_rounder', label: 'All Rounder' },
+];
+
+const EditPlayerModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  player: Player;
+  onSaved: (updated: Player) => void;
+}> = ({ isOpen, onClose, player, onSaved }) => {
+  const isSold = player.auctionEligibility === 'sold';
+  const [saving, setSaving] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const photoInputRef = React.useRef<HTMLInputElement>(null);
+
+  const [form, setForm] = useState({
+    firstName: player.firstName || '',
+    lastName: player.lastName || '',
+    dateOfBirth: player.dateOfBirth ? String(player.dateOfBirth).slice(0, 10) : '',
+    position: player.position || 'CMF',
+    category: player.category || 'C',
+    nationality: player.nationality || '',
+    jerseyNumber: player.jerseyNumber != null ? String(player.jerseyNumber) : '',
+    basePrice: player.basePrice ?? 0,
+    bio: player.bio || '',
+    overall: player.skills?.overall ?? 70,
+    pace: player.skills?.pace ?? '',
+    shooting: player.skills?.shooting ?? '',
+    passing: player.skills?.passing ?? '',
+    dribbling: player.skills?.dribbling ?? '',
+    defending: player.skills?.defending ?? '',
+    physical: player.skills?.physical ?? '',
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setForm({
+      firstName: player.firstName || '',
+      lastName: player.lastName || '',
+      dateOfBirth: player.dateOfBirth ? String(player.dateOfBirth).slice(0, 10) : '',
+      position: player.position || 'CMF',
+      category: player.category || 'C',
+      nationality: player.nationality || '',
+      jerseyNumber: player.jerseyNumber != null ? String(player.jerseyNumber) : '',
+      basePrice: player.basePrice ?? 0,
+      bio: player.bio || '',
+      overall: player.skills?.overall ?? 70,
+      pace: player.skills?.pace ?? '',
+      shooting: player.skills?.shooting ?? '',
+      passing: player.skills?.passing ?? '',
+      dribbling: player.skills?.dribbling ?? '',
+      defending: player.skills?.defending ?? '',
+      physical: player.skills?.physical ?? '',
+    });
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, player]);
+
+  const f = (k: keyof typeof form, v: any) => setForm((p) => ({ ...p, [k]: v }));
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSold && !form.firstName.trim()) {
+      toast.error('First name is required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = isSold
+        ? {
+            jerseyNumber: form.jerseyNumber !== '' ? Number(form.jerseyNumber) : undefined,
+            bio: form.bio.trim(),
+          }
+        : {
+            firstName: form.firstName.trim(),
+            lastName: form.lastName.trim(),
+            dateOfBirth: form.dateOfBirth || undefined,
+            position: form.position,
+            category: form.category,
+            nationality: form.nationality.trim() || undefined,
+            jerseyNumber: form.jerseyNumber !== '' ? Number(form.jerseyNumber) : undefined,
+            basePrice: Number(form.basePrice) || 0,
+            bio: form.bio.trim(),
+            skills: {
+              overall: Number(form.overall) || 70,
+              ...(form.pace !== '' ? { pace: Number(form.pace) } : {}),
+              ...(form.shooting !== '' ? { shooting: Number(form.shooting) } : {}),
+              ...(form.passing !== '' ? { passing: Number(form.passing) } : {}),
+              ...(form.dribbling !== '' ? { dribbling: Number(form.dribbling) } : {}),
+              ...(form.defending !== '' ? { defending: Number(form.defending) } : {}),
+              ...(form.physical !== '' ? { physical: Number(form.physical) } : {}),
+            },
+          };
+
+      const res = await playerApi.update(player._id, payload);
+      let updated: Player = res.data?.data || { ...player, ...payload };
+
+      if (photoFile) {
+        try {
+          const pRes = await playerApi.uploadPhoto(player._id, photoFile);
+          updated = { ...updated, photo: pRes.data.data.url };
+        } catch {
+          toast.warning('Details saved, but photo upload failed');
+        }
+      }
+
+      toast.success('Player updated!');
+      onSaved(updated);
+      onClose();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update player');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Edit Player" size="lg">
+      <form onSubmit={handleSave} className="space-y-4">
+        {isSold && (
+          <div className="bg-amber-400/10 border border-amber-400/30 rounded-xl px-3 py-2 text-xs text-amber-300">
+            This player has already been sold in an auction. Only <strong>Jersey Number</strong>, <strong>Bio</strong>, and <strong>Photo</strong> can be edited.
+          </div>
+        )}
+
+        {/* Photo upload */}
+        <div className="flex items-center gap-4 bg-pitch-900/60 border border-white/10 rounded-xl p-3">
+          <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-pitch-700 border border-white/10 flex items-center justify-center flex-shrink-0">
+            {photoPreview || player.photo ? (
+              <img src={photoPreview || player.photo} alt="Preview" className="w-full h-full object-cover object-top" />
+            ) : (
+              <Camera className="w-6 h-6 text-slate-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white">Player Photo</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">JPG, PNG, or WebP · Max 5 MB</p>
+            <div className="flex items-center gap-2 mt-2">
+              <Button type="button" variant="secondary" size="xs" onClick={() => photoInputRef.current?.click()} icon={<Upload className="w-3 h-3" />}>
+                {photoFile || player.photo ? 'Change Photo' : 'Upload Photo'}
+              </Button>
+              {photoFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (photoPreview) URL.revokeObjectURL(photoPreview);
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                  }}
+                  className="text-xs text-ember-400 hover:underline flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" /> Undo
+                </button>
+              )}
+            </div>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) { toast.error('Photo must be under 5 MB'); return; }
+                if (photoPreview) URL.revokeObjectURL(photoPreview);
+                setPhotoFile(file);
+                setPhotoPreview(URL.createObjectURL(file));
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="First Name *" value={form.firstName} onChange={(e) => f('firstName', e.target.value)} disabled={isSold} required={!isSold} />
+          <Input label="Last Name" value={form.lastName} onChange={(e) => f('lastName', e.target.value)} disabled={isSold} />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Input label="Date of Birth" type="date" value={form.dateOfBirth} onChange={(e) => f('dateOfBirth', e.target.value)} disabled={isSold} />
+          <Input label="Nationality" value={form.nationality} onChange={(e) => f('nationality', e.target.value)} disabled={isSold} />
+          <Input label="Jersey No." type="number" min={0} max={999} value={form.jerseyNumber} onChange={(e) => f('jerseyNumber', e.target.value)} />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Select label="Position" value={form.position} onChange={(e) => f('position', e.target.value)} options={EDIT_POSITIONS} disabled={isSold} />
+          <Select
+            label="Category"
+            value={form.category}
+            onChange={(e) => f('category', e.target.value)}
+            disabled={isSold}
+            options={['icon', 'A', 'B', 'C', 'D', 'emerging', 'uncategorized'].map((c) => ({ value: c, label: c.toUpperCase() }))}
+          />
+          <Input label="Base Price (₹)" type="number" min={0} value={form.basePrice} onChange={(e) => f('basePrice', Number(e.target.value))} disabled={isSold} />
+        </div>
+
+        {!isSold && (
+          <div className="border-t border-white/10 pt-3">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5">Skills (1–100)</p>
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+              {([
+                ['OVR', 'overall'],
+                ['PAC', 'pace'],
+                ['SHO', 'shooting'],
+                ['PAS', 'passing'],
+                ['DRI', 'dribbling'],
+                ['DEF', 'defending'],
+                ['PHY', 'physical'],
+              ] as const).map(([label, key]) => (
+                <Input
+                  key={key}
+                  label={label}
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form[key] as any}
+                  onChange={(e) => f(key, e.target.value)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <Input label="Bio" value={form.bio} onChange={(e) => f('bio', e.target.value)} placeholder="Player description..." />
+
+        <div className="flex gap-3 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">Cancel</Button>
+          <Button type="submit" variant="primary" isLoading={saving} className="flex-1">Save Changes</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
 // ======================== Player Detail Page ========================
 export const PlayerDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -549,18 +806,29 @@ export const PlayerDetailPage: React.FC = () => {
   const [playerStats, setPlayerStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const { user } = useSelector((s: RootState) => s.auth);
   const navigate = useNavigate();
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin' || user?.role === 'manager';
 
+  const autoOpenedEdit = React.useRef(false);
+  useEffect(() => {
+    if (!autoOpenedEdit.current && window.location.search.includes('edit=1') && isAdmin && player) {
+      autoOpenedEdit.current = true;
+      setShowEditModal(true);
+    }
+  }, [isAdmin, player]);
+
   useEffect(() => {
     if (!id) return;
     playerApi.getById(id).then(r => {
-      setPlayer(r.data.data);
-      
-      return statsApi.getPlayerStats(id, r.data.data.tournamentId);
-    }).then(r => setPlayerStats(r.data.data)).catch(() => {}).finally(() => setLoading(false));
+      const pData = r.data.data;
+      setPlayer(pData);
+      const tId = typeof pData.tournamentId === 'object' ? pData.tournamentId?._id : pData.tournamentId;
+      if (tId) return statsApi.getPlayerStats(id, tId);
+      return null;
+    }).then(r => { if (r) setPlayerStats(r.data.data); }).catch(() => {}).finally(() => setLoading(false));
   }, [id]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -661,14 +929,21 @@ export const PlayerDetailPage: React.FC = () => {
 
         {/* Right: Details */}
         <div className="lg:col-span-2 space-y-4">
-          <div>
-            <h1 className="font-display font-black text-white text-3xl uppercase">{player.firstName} {player.lastName}</h1>
-            <div className="flex items-center gap-3 mt-1 flex-wrap">
-              <Badge variant={(positionColor[player.position] as any) || 'gray'}>{player.position}</Badge>
-              <Badge variant={player.category === 'icon' ? 'gold' : 'blue'}>{player.category?.toUpperCase()} Category</Badge>
-              <span className="text-xs text-slate-500">#{player.jerseyNumber}</span>
-              {player.nationality && <span className="text-xs text-slate-500">🌍 {player.nationality}</span>}
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="font-display font-black text-white text-3xl uppercase">{player.firstName} {player.lastName}</h1>
+              <div className="flex items-center gap-3 mt-1 flex-wrap">
+                <Badge variant={(positionColor[player.position] as any) || 'gray'}>{player.position}</Badge>
+                <Badge variant={player.category === 'icon' ? 'gold' : 'blue'}>{player.category?.toUpperCase()} Category</Badge>
+                <span className="text-xs text-slate-500">#{player.jerseyNumber ?? '—'}</span>
+                {player.nationality && <span className="text-xs text-slate-500">🌍 {player.nationality}</span>}
+              </div>
             </div>
+            {isAdmin && (
+              <Button variant="secondary" size="sm" icon={<Edit className="w-4 h-4" />} onClick={() => setShowEditModal(true)}>
+                Edit Player
+              </Button>
+            )}
           </div>
 
           {/* Profile details */}
@@ -741,6 +1016,15 @@ export const PlayerDetailPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {isAdmin && player && (
+        <EditPlayerModal
+          isOpen={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          player={player}
+          onSaved={(updated) => setPlayer(updated)}
+        />
+      )}
     </div>
   );
 };
