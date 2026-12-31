@@ -56,6 +56,7 @@ const tournamentSlice = createSlice({
       if (idx >= 0) state.tournaments[idx] = action.payload;
     },
     clearError: (state) => { state.error = null; },
+    resetTournaments: () => initialState,
   },
   extraReducers: (builder) => {
     builder
@@ -81,5 +82,5 @@ const tournamentSlice = createSlice({
   },
 });
 
-export const { setCurrentTournament, updateTournamentInList, clearError: clearTournamentError } = tournamentSlice.actions;
+export const { setCurrentTournament, updateTournamentInList, clearError: clearTournamentError, resetTournaments } = tournamentSlice.actions;
 export default tournamentSlice.reducer;

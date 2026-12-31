@@ -26,6 +26,16 @@ export const SettingsPage: React.FC = () => {
     phone: user?.phone || '',
   });
 
+  useEffect(() => {
+    if (user) {
+      setProfile({
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        phone: user.phone || '',
+      });
+    }
+  }, [user]);
+
   const [passwords, setPasswords] = useState({
     currentPassword: '',
     newPassword: '',
@@ -81,7 +91,7 @@ export const SettingsPage: React.FC = () => {
       await dispatch(fetchMeThunk());
       toast.success('Avatar updated!');
     } catch (err: any) {
-      toast.error('Image is too large to upload.');
+      toast.error(err.response?.data?.message || 'Failed to upload avatar.');
     } finally {
       setUploadingAvatar(false);
     }

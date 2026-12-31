@@ -3,9 +3,19 @@ import { io, Socket } from 'socket.io-client';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState, AppDispatch } from '../store';
 import {
-  setConnected, updateBid, setCountdownEnds, playerSold,
-  playerActivated, playerSkipped, setSecondRound, updateAuctionStatus,
-  incrementParticipants, decrementParticipants, setParticipantCount, setAuction,
+  setConnected,
+  updateBid,
+  setCountdownEnds,
+  playerSold,
+  playerUnsold,
+  playerActivated,
+  playerSkipped,
+  setSecondRound,
+  updateAuctionStatus,
+  auctionRestarted,
+  incrementParticipants,
+  decrementParticipants,
+  setParticipantCount,
 } from '../store/slices/auctionSlice';
 import { addNotification } from '../store/slices/notificationSlice';
 import { toast } from 'sonner';
@@ -14,12 +24,13 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
 
 let globalSocket: Socket | null = null;
 
-export const useSocket = () => {
+export const useSocket = (enabled = true) => {
+  const dispatch = useDispatch<AppDispatch>();
   const accessToken = useSelector((s: RootState) => s.auth.accessToken);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!accessToken || !enabled) return;
 
     const socket = io(SOCKET_URL, {
       auth: { token: accessToken },
@@ -32,40 +43,52 @@ export const useSocket = () => {
     globalSocket = socket;
     socketRef.current = socket;
 
+    socket.on('connect', () => {
+      socket.emit('notifications:subscribe');
+    });
+
+    socket.on('reconnect', () => {
+      socket.emit('notifications:subscribe');
+    });
+
+    socket.on('notification:new', (data: any) => {
+      dispatch(addNotification(data));
+      toast.info(data.title, { description: data.message });
+    });
+
     return () => {
       socket.disconnect();
       globalSocket = null;
+      socketRef.current = null;
     };
-  }, [accessToken]);
+  }, [accessToken, enabled, dispatch]);
 
   return socketRef.current;
 };
 
 export const getSocket = () => globalSocket;
 
-export const useAuctionSocket = (auctionId: string | undefined) => {
+export const useAuctionSocket = (
+  auctionId: string | undefined,
+  onSyncNeeded?: () => void
+) => {
   const dispatch = useDispatch<AppDispatch>();
-  const { user } = useSelector((s: RootState) => s.auth);
-  const userRole = user?.role;
-
+  const userRole = useSelector((s: RootState) => s.auth.user?.role);
   const accessToken = useSelector((s: RootState) => s.auth.accessToken);
   const socketRef = useRef<Socket | null>(null);
-
-  const playSoldSound = () => {
-    const audio = new Audio('/sounds/sold.mp3');
-    audio.play().catch(err => console.log("Audio playback blocked or failed:", err));
-  };
-
-  const playBidSound = () => {
-    const audio = new Audio('/sounds/bid-alert.mp3');
-    audio.play().catch(err => console.log("Audio playback blocked or failed:", err));
-  };
+  const onSyncRef = useRef(onSyncNeeded);
+  onSyncRef.current = onSyncNeeded;
 
   useEffect(() => {
-    if (!auctionId) return;
+    if (!auctionId || !accessToken) return;
+
+    const playSound = (path: string) => {
+      const audio = new Audio(path);
+      audio.play().catch(() => {});
+    };
 
     const socket = io(SOCKET_URL, {
-      auth: { token: accessToken || '' },
+      auth: { token: accessToken },
       transports: ['websocket'],
       reconnection: true,
       reconnectionAttempts: 10,
@@ -90,21 +113,23 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
     });
 
     socket.on('auction:state', (data: any) => {
-      // Full state sync on join or reconnect
-      if (data?.auction) {
-        dispatch(setAuction(data.auction));
-      }
       if (data?.participantCount !== undefined) {
         dispatch(setParticipantCount(data.participantCount));
       }
-      if (data?.auction?.countdownEndsAt) {
-        dispatch(setCountdownEnds(data.auction.countdownEndsAt));
+      if (data?.status) {
+        dispatch(updateAuctionStatus({ status: data.status }));
       }
+      if (data?.countdownEndsAt) {
+        dispatch(setCountdownEnds(data.countdownEndsAt));
+      }
+      // Pull full normalised auction/portal state over HTTP to avoid raw portal schema overwrites
+      if (onSyncRef.current) onSyncRef.current();
     });
 
-    socket.on('auction:start', (data: any) => {
+    socket.on('auction:start', () => {
       dispatch(updateAuctionStatus({ status: 'active' }));
       toast.success('Auction has started!', { duration: 4000 });
+      if (onSyncRef.current) onSyncRef.current();
     });
 
     socket.on('auction:pause', () => {
@@ -117,25 +142,36 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
       toast.success('Auction resumed');
     });
 
+    socket.on('auction:restarted', () => {
+      dispatch(auctionRestarted());
+      toast.info('Auction has been restarted');
+      if (onSyncRef.current) onSyncRef.current();
+    });
+
     socket.on('auction:completed', () => {
       dispatch(updateAuctionStatus({ status: 'completed' }));
-      toast.success('🏆 Auction completed!', { duration: 6000 });
+      toast.success('Auction completed!', { duration: 6000 });
     });
 
     socket.on('auction:bid', (data: any) => {
       if (userRole === 'association' || userRole === 'super_admin') {
-        playBidSound();
+        playSound('/sounds/bid-alert.mp3');
       }
-      
-      dispatch(updateBid({
-        managerId: data.managerId,
-        managerName: data.managerName,
-        teamName: data.teamName || '',
-        amount: data.amount,
-        nextMinBid: data.nextMinBid,
-        timestamp: data.timestamp,
-        playerId: data.playerId,
-      }));
+      dispatch(
+        updateBid({
+          managerId: data.managerId,
+          managerName: data.managerName,
+          teamName: data.teamName || '',
+          amount: data.amount,
+          nextMinBid: data.nextMinBid,
+          timestamp: data.timestamp,
+          playerId: data.playerId,
+        })
+      );
+    });
+
+    socket.on('auction:bidError', (data: any) => {
+      toast.error(data?.message || 'Bid rejected');
     });
 
     socket.on('auction:countdown', (data: any) => {
@@ -144,47 +180,61 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
 
     socket.on('auction:playerSold', (data: any) => {
       if (userRole === 'association' || userRole === 'super_admin') {
-        playSoldSound();
+        playSound('/sounds/sold.mp3');
       }
-
-      dispatch(playerSold({
-        playerId: data.playerId,
-        soldPrice: data.soldPrice,
-        soldToManagerId: data.soldToManagerId,
-        soldToManagerName: data.soldToManagerName,
-      }));
-      toast.success(`⚡ SOLD! ${data.soldToManagerName} wins for ₹${data.soldPrice.toLocaleString()}`, { duration: 5000 });
+      dispatch(
+        playerSold({
+          playerId: data.playerId,
+          soldPrice: data.soldPrice,
+          soldToManagerId: data.soldToManagerId,
+          soldToManagerName: data.soldToManagerName,
+        })
+      );
+      toast.success(
+        `SOLD! ${data.soldToManagerName} wins for ₹${Number(data.soldPrice || 0).toLocaleString()}`,
+        { duration: 5000 }
+      );
     });
 
     socket.on('auction:playerUnsold', (data: any) => {
-      toast.warning(`Player passed - ${data.reason}`, { duration: 3000 });
+      dispatch(playerUnsold({ playerId: data.playerId, reason: data.reason }));
+      toast.warning(`Player unsold — ${data.reason}`, { duration: 3000 });
     });
 
     socket.on('auction:playerActivated', (data: any) => {
-      dispatch(playerActivated({ playerIndex: data.playerIndex, basePrice: data.basePrice, isSecondRound: data.isSecondRound }));
+      dispatch(
+        playerActivated({
+          playerIndex: data.playerIndex,
+          basePrice: data.basePrice,
+          isSecondRound: data.isSecondRound,
+        })
+      );
     });
 
     socket.on('auction:playerSkipped', (data: any) => {
       dispatch(playerSkipped({ playerId: data.playerId, reason: data.reason }));
-      toast.info(`⏭ Player skipped — will return for second round`, { duration: 3000 });
+      toast.info('Player skipped — will return for second round', { duration: 3000 });
     });
 
     socket.on('auction:secondRound', (data: any) => {
       dispatch(setSecondRound(true));
-      toast.success(`🔄 ${data.message}`, { duration: 5000 });
+      toast.success(data.message, { duration: 5000 });
     });
 
-    socket.on('room:participantJoined', () => {
-      dispatch(incrementParticipants());
+    socket.on('room:participantJoined', (data: any) => {
+      if (data?.participantCount !== undefined) {
+        dispatch(setParticipantCount(data.participantCount));
+      } else {
+        dispatch(incrementParticipants());
+      }
     });
 
-    socket.on('room:participantLeft', () => {
-      dispatch(decrementParticipants());
-    });
-
-    socket.on('notification:new', (data: any) => {
-      dispatch(addNotification(data));
-      toast.info(data.title, { description: data.message });
+    socket.on('room:participantLeft', (data: any) => {
+      if (data?.participantCount !== undefined) {
+        dispatch(setParticipantCount(data.participantCount));
+      } else {
+        dispatch(decrementParticipants());
+      }
     });
 
     socket.on('error', (data: any) => {
@@ -196,18 +246,26 @@ export const useAuctionSocket = (auctionId: string | undefined) => {
       socket.disconnect();
       dispatch(setConnected(false));
     };
-  }, [auctionId, accessToken, dispatch]);
+  }, [auctionId, accessToken, userRole, dispatch]);
 
-  const placeBid = useCallback((amount: number) => {
-    socketRef.current?.emit('auction:bid', { auctionId, amount });
-  }, [auctionId]);
+  const placeBid = useCallback(
+    (amount: number) => {
+      socketRef.current?.emit('auction:bid', { auctionId, amount });
+    },
+    [auctionId]
+  );
 
   return { socket: socketRef.current, placeBid };
 };
 
-export const useMatchSocket = (matchId: string | undefined) => {
+export const useMatchSocket = (
+  matchId: string | undefined,
+  onState?: (data: any) => void
+) => {
   const socketRef = useRef<Socket | null>(null);
   const accessToken = useSelector((s: RootState) => s.auth.accessToken);
+  const onStateRef = useRef(onState);
+  onStateRef.current = onState;
 
   useEffect(() => {
     if (!matchId) return;
@@ -221,6 +279,10 @@ export const useMatchSocket = (matchId: string | undefined) => {
 
     socket.on('connect', () => {
       socket.emit('match:join', { matchId });
+    });
+
+    socket.on('match:state', (data: any) => {
+      if (onStateRef.current) onStateRef.current(data);
     });
 
     return () => {

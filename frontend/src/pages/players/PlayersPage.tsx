@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Plus, Search, Filter, Upload, Download, Edit, Trash2, Eye } from 'lucide-react';
 import { playerApi, tournamentApi, statsApi } from '../../services/api';
@@ -306,7 +306,26 @@ export const PlayersPage: React.FC = () => {
     }
   };
 
-  const positions = ['GK','CB','RB','LB','DMF','CMF','AMF','RWF','LWF','CF','SS'];
+  const handleExport = async () => {
+    if (!selectedTournament) {
+      toast.error('Select an active tournament first');
+      return;
+    }
+    try {
+      const res = await playerApi.exportCsv(selectedTournament);
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `players-${activeTournament?.slug || selectedTournament}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Players exported');
+    } catch {
+      toast.error('Failed to export players');
+    }
+  };
+
+  const positions = ['goalkeeper','defender','midfielder','forward','all_rounder','GK','CB','RB','LB','DMF','CMF','AMF','RWF','LWF','CF','SS'];
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -319,7 +338,7 @@ export const PlayersPage: React.FC = () => {
         </div>
         {isAdmin && (
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" icon={<Download className="w-4 h-4" />}>Export</Button>
+            <Button variant="secondary" size="sm" icon={<Download className="w-4 h-4" />} onClick={handleExport}>Export</Button>
             <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowRegister(true)}>Register Player</Button>
           </div>
         )}
@@ -329,7 +348,7 @@ export const PlayersPage: React.FC = () => {
       {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="text-amber-400 text-sm">⚠️</span>
-          <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
+          <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> on a tournament to view its players.</p>
         </div>
       )}
 
@@ -349,7 +368,6 @@ export const PlayersPage: React.FC = () => {
           value={filterPosition} 
           onChange={(e) => { setFilterPosition(e.target.value); setPage(1); }}
         >
-          <option value="">All Positions</option>
           <option value="">All Positions</option>
           {positions.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
@@ -563,7 +581,7 @@ export const PlayerDetailPage: React.FC = () => {
           )}
 
           {/* Eligibility control */}
-          {user?.role === 'association' || user?.role === 'super_admin' && (
+          {(user?.role === 'association' || user?.role === 'super_admin') && (
             <Card className="p-4">
               <p className="section-title mb-3">Auction Eligibility</p>
               <div className="flex flex-col gap-2">
@@ -668,6 +686,3 @@ export const PlayerDetailPage: React.FC = () => {
     </div>
   );
 };
-
-// Need to import useParams
-import { useParams } from 'react-router-dom';

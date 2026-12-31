@@ -74,7 +74,7 @@ export const EnquiriesPage: React.FC = () => {
     try {
       const res = await enquiryApi.list({ status: statusFilter || undefined, portalType: portalFilter || undefined });
       setEnquiries(res.data.data);
-      setTotal(res.data.pagination?.total || res.data.data.length);
+      setTotal(res.data.meta?.total ?? res.data.data.length);
     } catch {
       toast.error('Failed to load enquiries');
     } finally {

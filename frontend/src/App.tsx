@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { Toaster } from 'sonner';
@@ -26,7 +26,7 @@ import { SettingsPage, NotificationsPage } from './pages/settings/SettingsPage';
 import { TeamsPage, TeamDetailPage } from './pages/teams/TeamsPage';
 import { Spinner } from './components/ui';
 import { Search, ArrowUp, ArrowDown } from 'lucide-react';
-import { auctionApi, teamApi } from './services/api';
+import { auctionApi, auctionPortalApi, teamApi, userApi } from './services/api';
 import { EnquiriesPage } from './pages/admin/EnquiriesPage';
 import { SubscriptionManagementPage } from './pages/admin/SubscriptionManagementPage';
 import { PricingConfigPage } from './pages/admin/PricingConfigPage';
@@ -115,7 +115,7 @@ const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) =
           // Auto-set activeTournament for managers (managers are tied to a single tournament)
           if (user?.role === 'manager') {
             try {
-              const res = await tournamentApi.getPublic({ limit: 1 });
+              const res = await tournamentApi.list();
               const tournaments = res.data?.data || [];
               if (tournaments.length > 0) {
                 const t = tournaments[0];
@@ -162,6 +162,7 @@ const AppRouter: React.FC = () => {
 
           {/* ─── Fully public routes (no auth required) ─── */}
           <Route path="/login" element={<AuthGuard><LoginPage /></AuthGuard>} />
+          <Route path="/register" element={<AuthGuard><RegisterPage /></AuthGuard>} />
           <Route path="/register/:slug" element={<PublicRegistrationPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -183,28 +184,29 @@ const AppRouter: React.FC = () => {
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
 
-            <Route path="tournaments" element={<TournamentsPage />} />
-            <Route path="tournaments/:id" element={<TournamentDetailPage />} />
-            <Route path="tournaments/:id/edit" element={<TournamentEditPage />} />
+            <Route path="tournaments" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentsPage /></ProtectedRoute>} />
+            <Route path="tournaments/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TournamentDetailPage /></ProtectedRoute>} />
+            <Route path="tournaments/:id/edit" element={<ProtectedRoute roles={['association', 'super_admin']}><TournamentEditPage /></ProtectedRoute>} />
 
-            <Route path="players" element={<PlayersPage />} />
-            <Route path="players/:id" element={<PlayerDetailPage />} />
+            <Route path="players" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><PlayersPage /></ProtectedRoute>} />
+            <Route path="players/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager', 'player']}><PlayerDetailPage /></ProtectedRoute>} />
 
-            <Route path="teams" element={<TeamsPage />} />
-            <Route path="teams/:id" element={<TeamDetailPage />} />
+            <Route path="teams" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamsPage /></ProtectedRoute>} />
+            <Route path="teams/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><TeamDetailPage /></ProtectedRoute>} />
 
-            <Route path="auctions" element={<AuctionsPage />} />
-            <Route path="auctions/:id" element={<AuctionRoomPage />} />
-            <Route path="auctions/:id/results" element={<AuctionResultsPage />} />
+            <Route path="auctions" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionsPage /></ProtectedRoute>} />
+            <Route path="auctions/:id" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionRoomPage /></ProtectedRoute>} />
+            <Route path="auctions/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionResultsPage /></ProtectedRoute>} />
 
             {/* Standalone Auction Portals (no tournament required) */}
-            <Route path="auction-portals" element={<AuctionPortalsPage />} />
-            <Route path="auction-portals/:id" element={<AuctionPortalDetailPage />} />
+            <Route path="auction-portals" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalsPage /></ProtectedRoute>} />
+            <Route path="auction-portals/:id" element={<ProtectedRoute roles={['association', 'super_admin']}><AuctionPortalDetailPage /></ProtectedRoute>} />
+            <Route path="auction-portals/:id/results" element={<ProtectedRoute roles={['association', 'super_admin', 'manager']}><AuctionPortalResultsPage /></ProtectedRoute>} />
 
             {/* Manager: manage players in their own team */}
-            <Route path="my-players" element={<ManagerPlayersPage />} />
+            <Route path="my-players" element={<ProtectedRoute roles={['manager']}><ManagerPlayersPage /></ProtectedRoute>} />
             {/* Manager: My Team redirects to their team detail page */}
-            <Route path="my-team" element={<ManagerMyTeamRedirect />} />
+            <Route path="my-team" element={<ProtectedRoute roles={['manager']}><ManagerMyTeamRedirect /></ProtectedRoute>} />
 
             <Route path="fixtures" element={<FixturesPage />} />
 
@@ -251,7 +253,7 @@ const VerifyEmailPage: React.FC = () => {
             <div className="text-5xl mb-4">✅</div>
             <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Email Verified!</h1>
             <p className="text-slate-400 mb-6">Your account is now active.</p>
-            <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold">Sign In</a>
+            <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Sign In</Link>
           </>
         )}
         {status === 'error' && (
@@ -259,7 +261,7 @@ const VerifyEmailPage: React.FC = () => {
             <div className="text-5xl mb-4">❌</div>
             <h1 className="font-display font-black text-white text-2xl uppercase mb-2">Invalid Link</h1>
             <p className="text-slate-400 mb-6">The verification link is invalid or expired.</p>
-            <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold">Back to Login</a>
+            <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Back to Login</Link>
           </>
         )}
       </div>
@@ -301,7 +303,7 @@ const ForgotPasswordPage: React.FC = () => {
               <div className="text-4xl mb-3">📧</div>
               <p className="text-white font-bold mb-2">Check your email</p>
               <p className="text-slate-400 text-sm">If that email exists, we've sent reset instructions.</p>
-              <a href="/login" className="text-volt-400 text-sm hover:underline mt-4 block">Back to login</a>
+              <Link to="/login" className="text-volt-400 text-sm hover:underline mt-4 block">Back to login</Link>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -310,7 +312,7 @@ const ForgotPasswordPage: React.FC = () => {
               <button type="submit" className="btn-primary w-full py-3 rounded-xl text-sm" disabled={loading}>
                 {loading ? 'Sending...' : 'Send Reset Link'}
               </button>
-              <a href="/login" className="text-slate-500 text-sm hover:text-white text-center block transition-colors">← Back to login</a>
+              <Link to="/login" className="text-slate-500 text-sm hover:text-white text-center block transition-colors">← Back to login</Link>
             </form>
           )}
         </div>
@@ -357,7 +359,7 @@ const ResetPasswordPage: React.FC = () => {
             <div className="text-center">
               <div className="text-4xl mb-3">✅</div>
               <p className="text-white font-bold mb-2">Password Reset!</p>
-              <a href="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block mt-4">Sign In</a>
+              <Link to="/login" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block mt-4">Sign In</Link>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -609,6 +611,16 @@ const UsersPage: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const handleToggleUser = async (userId: string) => {
+    try {
+      const res = await userApi.toggleActive(userId);
+      toast.success(res.data?.message || 'User status updated');
+      load();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update user');
+    }
+  };
+
   const roleColor: Record<string, string> = { super_admin: 'badge-gold', association: 'badge-yellow', manager: 'badge-blue', player: 'badge-green', scorer: 'badge-gray' };
 
   return (
@@ -625,7 +637,7 @@ const UsersPage: React.FC = () => {
         ? <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-14 bg-pitch-700 animate-pulse rounded-xl" />)}</div>
         : <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
           <table className="w-full">
-            <thead><tr className="border-b border-white/5">{['User', 'Role', 'Email', 'Status', 'Joined'].map(h => <th key={h} className="table-head">{h}</th>)}</tr></thead>
+            <thead><tr className="border-b border-white/5">{['User', 'Role', 'Email', 'Status', 'Joined', 'Actions'].map(h => <th key={h} className="table-head">{h}</th>)}</tr></thead>
             <tbody>
               {users.map((u: any) => (
                 <tr key={u._id} className="table-row">
@@ -639,6 +651,14 @@ const UsersPage: React.FC = () => {
                   <td className="table-cell text-slate-400 text-sm">{u.email}</td>
                   <td className="table-cell"><span className={`badge text-xs ${u.isActive ? 'badge-green' : 'badge-red'}`}>{u.isActive ? 'Active' : 'Inactive'}</span></td>
                   <td className="table-cell text-slate-500 text-xs">{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '-'}</td>
+                  <td className="table-cell">
+                    <button
+                      onClick={() => handleToggleUser(u._id)}
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-colors ${u.isActive ? 'border-ember-400/30 text-ember-400 hover:bg-ember-400/10' : 'border-field-400/30 text-field-400 hover:bg-field-400/10'}`}
+                    >
+                      {u.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -694,13 +714,79 @@ const PublicTournamentsListPage: React.FC = () => {
   );
 };
 
+const AuctionPortalResultsPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [results, setResults] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!id) return;
+    auctionPortalApi.getResults(id)
+      .then((r: any) => setResults(r.data.data))
+      .catch(() => toast.error('Failed to load auction portal results'))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
+  if (!results) return <div className="text-slate-400">Results not found</div>;
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex items-center gap-4">
+        <button onClick={() => navigate(-1)} className="text-slate-500 hover:text-white text-sm transition-colors">← Back</button>
+        <h1 className="font-display font-black text-white text-2xl uppercase">
+          {results.portal?.name || 'Auction Portal'} Results
+        </h1>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          ['Total Players', results.summary?.totalPlayers ?? 0, 'text-ice-400'],
+          ['Sold', results.summary?.soldPlayers ?? 0, 'text-field-400'],
+          ['Unsold', results.summary?.unsoldPlayers ?? 0, 'text-ember-400'],
+          ['Revenue', `₹${((results.summary?.totalRevenue || 0) / 1000).toFixed(0)}K`, 'text-volt-400'],
+        ].map(([l, v, c]) => (
+          <div key={l as string} className="bg-pitch-800 border border-white/5 rounded-2xl p-4 text-center">
+            <p className={`font-display font-black text-3xl leading-none ${c}`}>{v}</p>
+            <p className="text-xs text-slate-500 uppercase mt-1">{l}</p>
+          </div>
+        ))}
+      </div>
+      <div className="bg-pitch-800 border border-white/5 rounded-2xl overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-white/5">
+              {['Player', 'Position', 'Category', 'Sold Price', 'Team'].map((h) => (
+                <th key={h} className="table-head text-left px-4 py-3 text-xs">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(results.soldPlayers || []).length === 0 ? (
+              <tr><td colSpan={5} className="text-center py-8 text-xs text-slate-500">No players sold yet.</td></tr>
+            ) : (results.soldPlayers || []).map((p: any, i: number) => (
+              <tr key={i} className="table-row">
+                <td className="table-cell font-semibold text-white">{p.firstName} {p.lastName}</td>
+                <td className="table-cell text-xs text-slate-400">{p.position}</td>
+                <td className="table-cell text-xs text-ice-400">{p.category?.toUpperCase()}</td>
+                <td className="table-cell font-mono font-bold text-volt-400">₹{Number(p.soldPrice || 0).toLocaleString()}</td>
+                <td className="table-cell text-slate-300 text-sm">{p.soldToTeamName || p.soldToManagerName || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
 const NotFoundPage: React.FC = () => (
   <div className="min-h-screen bg-pitch-900 flex items-center justify-center p-4">
     <div className="text-center">
       <p className="font-display font-black text-volt-400 text-8xl">404</p>
       <h1 className="font-display font-black text-white text-3xl uppercase mt-2 mb-3">Page Not Found</h1>
       <p className="text-slate-500 mb-6">The page you're looking for doesn't exist.</p>
-      <a href="/app/dashboard" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Go to Dashboard</a>
+      <Link to="/app/dashboard" className="btn-primary px-6 py-3 rounded-xl text-sm font-bold inline-block">Go to Dashboard</Link>
     </div>
   </div>
 );

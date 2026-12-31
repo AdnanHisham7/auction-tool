@@ -2,13 +2,12 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus } from 'lucide-react';
-import { teamApi, tournamentApi, statsApi } from '../../services/api';
+import { teamApi, tournamentApi, statsApi, associationApi } from '../../services/api';
 import { RootState } from '../../store';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, ColorPicker } from '../../components/ui';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { format } from 'date-fns';
-import { associationApi } from '@/services/api';
 
 // ======================== Teams List Page ========================
 export const TeamsPage: React.FC = () => {
@@ -330,7 +329,7 @@ const CreateTeamModal: React.FC<{
                   onChange={(e) => setForm(f => ({ ...f, newManager: { ...f.newManager, email: e.target.value } }))}
                 />
                 <p className="text-[11px] text-slate-500 italic">
-                  * System will auto-assign password credentials to default value: <strong className="text-volt-400 font-mono">manager@123</strong>
+                  * Manager will receive a secure one-time password setup link by email.
                 </p>
               </div>
             )}

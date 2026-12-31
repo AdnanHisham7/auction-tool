@@ -44,7 +44,7 @@ export const PlayersTab: React.FC<{ tournamentId: string }> = ({ tournamentId })
         </thead>
         <tbody>
           {players.map((p: any) => (
-            <tr key={p._id} className="table-row cursor-pointer" onClick={() => navigate(`/players/${p._id}`)}>
+            <tr key={p._id} className="table-row cursor-pointer" onClick={() => navigate(`/app/players/${p._id}`)}>
               <td className="table-cell">
                 <div className="flex items-center gap-3">
                   {p.photo
@@ -150,8 +150,11 @@ export const FixturesTab: React.FC<{ tournamentId: string; isAdmin: boolean }> =
 
   useEffect(() => {
     fixtureApi.listByTournament(tournamentId, { limit: 30 })
-      .then((r: any) => setMatches(r.data.data))
-      .catch(() => {})
+      .then((r: any) => {
+        const d = r.data?.data;
+        setMatches(Array.isArray(d) ? d : (d?.matches || []));
+      })
+      .catch(() => setMatches([]))
       .finally(() => setLoading(false));
   }, [tournamentId]);
 
@@ -353,11 +356,11 @@ export const AuctionTab: React.FC<{ auctionId: string; isAdmin: boolean }> = ({ 
         {/* Action Button */}
         <div className="flex gap-3">
           {auction.status === 'completed' ? (
-            <Button className="flex-1" onClick={() => navigate(`/auctions/${auctionId}/results`)}>
+            <Button className="flex-1" onClick={() => navigate(`/app/auctions/${auctionId}/results`)}>
               View Auction Results
             </Button>
           ) : (
-            <Button className="flex-1" onClick={() => navigate(`/auctions/${auctionId}`)}>
+            <Button className="flex-1" onClick={() => navigate(`/app/auctions/${auctionId}`)}>
               {auction.status === 'active' ? '⚡ Join Live Auction Room' : auction.status === 'paused' ? 'Rejoin Auction Room' : 'Open Auction Room'}
             </Button>
           )}

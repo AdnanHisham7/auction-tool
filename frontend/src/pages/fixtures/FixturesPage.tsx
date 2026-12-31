@@ -1010,6 +1010,7 @@ export const FixturesPage: React.FC = () => {
   const { user } = useSelector((s: RootState) => s.auth);
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
+  const canScore = isAdmin || user?.role === 'scorer';
   const [resolvingStage, setResolvingStage] = useState<string | null>(null);
 
   const selectedTournament = activeTournament?._id || '';
@@ -1071,8 +1072,6 @@ export const FixturesPage: React.FC = () => {
       stage: filterStage || undefined,
       page, limit: 40,
     }).then((r: any) => {
-      console.log("metahces", r.data.data);
-      
       // Extract the matches array from the object wrapper safely
       const matchData = r.data.data?.matches || [];
       setMatches(Array.isArray(matchData) ? matchData : []);
@@ -1207,7 +1206,7 @@ export const FixturesPage: React.FC = () => {
                 <span className="text-xs text-slate-600">{dayMatches.length} match{dayMatches.length !== 1 ? 'es' : ''}</span>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {dayMatches.map(m => <MatchCard key={m._id} match={m} isAdmin={isAdmin} onUpdate={load} />)}
+                {dayMatches.map(m => <MatchCard key={m._id} match={m} isAdmin={canScore} onUpdate={() => { load(); loadAll(); }} />)}
               </div>
             </div>
           ))}
@@ -1226,7 +1225,7 @@ export const FixturesPage: React.FC = () => {
         isOpen={showGenModal}
         onClose={() => setShowGenModal(false)}
         selectedTournamentId={selectedTournament}
-        onGenerated={load}
+        onGenerated={() => { load(); loadAll(); }}
       />
     </div>
   );
@@ -1564,7 +1563,7 @@ export const PublicRegistrationPage: React.FC = () => {
     firstName: z.string().min(2),
     lastName: z.string().min(2),
     dateOfBirth: z.string().min(1),
-    position: z.enum(['GK', 'CB', 'RB', 'LB', 'RWB', 'LWB', 'DMF', 'CMF', 'AMF', 'RMF', 'LMF', 'CF', 'SS', 'RWF', 'LWF']),
+    position: z.enum(['goalkeeper', 'defender', 'midfielder', 'forward', 'all_rounder', 'GK', 'CB', 'RB', 'LB', 'RWB', 'LWB', 'DMF', 'CMF', 'AMF', 'RMF', 'LMF', 'CF', 'SS', 'RWF', 'LWF']),
     category: z.enum(['A', 'B', 'C', 'D', 'icon', 'emerging']).default('C'),
     basePrice: z.number().min(0),
     nationality: z.string().optional(),
@@ -1623,6 +1622,11 @@ export const PublicRegistrationPage: React.FC = () => {
               <Input label="Date of Birth" type="date" error={errors.dateOfBirth?.message} {...register('dateOfBirth')} />
               <div className="grid grid-cols-2 gap-4">
                 <Select label="Position" options={[
+                  { value: 'goalkeeper', label: 'Goalkeeper' },
+                  { value: 'defender', label: 'Defender' },
+                  { value: 'midfielder', label: 'Midfielder' },
+                  { value: 'forward', label: 'Forward' },
+                  { value: 'all_rounder', label: 'All Rounder' },
                   { value: 'GK', label: 'Goalkeeper (GK)' }, { value: 'CB', label: 'Centre Back (CB)' },
                   { value: 'RB', label: 'Right Back (RB)' }, { value: 'LB', label: 'Left Back (LB)' },
                   { value: 'DMF', label: 'Def. Mid (DMF)' }, { value: 'CMF', label: 'Central Mid (CMF)' },

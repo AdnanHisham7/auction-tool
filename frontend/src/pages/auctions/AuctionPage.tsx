@@ -371,39 +371,39 @@ export const AuctionRoomPage: React.FC = () => {
   const isAdmin = user?.role === 'association' || user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
 
-  useAuctionSocket(id);
-
-  useEffect(() => {
+  const loadAuction = useCallback(() => {
     if (!id) return;
-    // Try tournament-linked auction first; fall back to standalone AuctionPortal
     auctionApi.getById(id)
       .then((r) => {
         dispatch(setAuction(r.data.data));
         if (r.data.data.isSecondRound) dispatch(setSecondRound(true));
       })
       .catch(() => {
-        // Fallback: load as AuctionPortal and normalise to auction shape
         auctionPortalApi.getById(id)
           .then((r: any) => {
             const portal = r.data.data;
-            // Normalise AuctionPortal to Auction shape for the existing room UI
             const normalised: any = {
               _id: portal._id,
-              status: portal.status === 'active' ? 'active' : portal.status,
+              name: portal.name,
+              status: portal.status,
               isPortal: true,
               roomCode: portal.roomCode,
               config: {
                 baseBidIncrement: portal.config?.baseBidIncrement || 1000,
                 countdownDuration: portal.config?.countdownDuration || 30,
                 maxPlayersPerManager: portal.config?.maxPlayersPerManager || 15,
+                minPlayersPerManager: portal.config?.minPlayersPerManager || 11,
+                autoAdvance: portal.config?.autoAdvance ?? true,
               },
               currentPlayerIndex: portal.currentPlayerIndex || 0,
               currentHighestBid: portal.currentHighestBid,
+              currentHighestBidderId: portal.currentHighestBidderId,
               currentBidderName: portal.currentBidderName,
+              currentBidderTeamName: portal.currentBidderTeamName,
+              currentPlayerBasePrice: portal.currentPlayerBasePrice,
               countdownEndsAt: portal.countdownEndsAt,
               totalBids: portal.totalBids || 0,
               activeRoom: portal.activeRoom,
-              // Normalise players to playerSlots shape
               playerSlots: (portal.players || [])
                 .filter((p: any) => p.registrationStatus === 'approved')
                 .map((p: any) => ({
@@ -412,31 +412,38 @@ export const AuctionRoomPage: React.FC = () => {
                   status: p.auctionStatus || 'queued',
                   soldPrice: p.soldPrice,
                   soldToManagerId: p.soldToManagerId,
+                  soldToTeamId: p.soldToTeamId,
                   order: p.order,
                 })),
-              // Normalise teams to managerWallets shape
               managerWallets: (portal.teams || []).map((t: any) => ({
-                managerId: t.managerId,
-                managerName: t.managerName,
-                teamName: t.teamName,
-                budget: t.budget,
-                spent: 0,
-                remaining: t.budget,
-                players: [],
+                managerId: { _id: t.managerId, firstName: t.managerName, lastName: '' },
+                teamId: { _id: t._id, name: t.teamName, shortName: t.shortName || t.teamName?.slice(0, 3).toUpperCase(), primaryColor: t.primaryColor || '#3b82f6' },
+                initialBudget: t.initialBudget ?? t.budget ?? 0,
+                remainingBudget: t.remainingBudget ?? t.budget ?? 0,
+                amountSpent: t.amountSpent ?? 0,
+                playersAcquired: t.playersAcquired ?? 0,
               })),
-              isSecondRound: false,
+              isSecondRound: Boolean(portal.isSecondRound),
             };
             dispatch(setAuction(normalised));
+            if (portal.isSecondRound) dispatch(setSecondRound(true));
           })
           .catch(() => toast.error('Failed to load auction room'));
       });
-    return () => { dispatch(clearAuction()); };
   }, [id, dispatch]);
 
+  useAuctionSocket(id, loadAuction);
+
   useEffect(() => {
+    loadAuction();
+    return () => { dispatch(clearAuction()); };
+  }, [loadAuction, dispatch]);
+
+  useEffect(() => {
+    if (auction?.status !== 'active') return;
     countdownRef.current = setInterval(() => { dispatch(tickCountdown()); }, 1000);
     return () => clearInterval(countdownRef.current);
-  }, [dispatch]);
+  }, [auction?.status, dispatch]);
 
   const currentSlot = auction?.playerSlots?.[auction.currentPlayerIndex];
   const currentPlayer = currentSlot?.playerId as Player;
@@ -481,28 +488,36 @@ export const AuctionRoomPage: React.FC = () => {
     (myWallet?.remainingBudget || 0) >= nextMinBid &&
     !budgetTooLow;
 
+  const isPortal = Boolean((auction as any)?.isPortal);
+
   const handleBid = useCallback(async () => {
     const amount = Number(bidAmount);
     if (!amount || !id) return;
     setIsLoadingBid(true);
     try {
-      await auctionApi.placeBid(id, amount);
+      if (isPortal) {
+        await auctionPortalApi.placeBid(id, amount);
+      } else {
+        await auctionApi.placeBid(id, amount);
+      }
       setBidAmount(String(amount + (auction?.config?.baseBidIncrement || 1000)));
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Bid failed');
     } finally {
       setIsLoadingBid(false);
     }
-  }, [bidAmount, id, auction?.config?.baseBidIncrement]);
+  }, [bidAmount, id, isPortal, auction?.config?.baseBidIncrement]);
 
   const handleControl = async (action: string) => {
     if (!id) return;
     setIsControlLoading(true);
     try {
-      if (action === 'start') await auctionApi.start(id);
-      else if (action === 'pause') await auctionApi.pause(id);
-      else if (action === 'resume') await auctionApi.resume(id);
-      else if (action === 'skip') await auctionApi.skip(id);
+      const apiClient = isPortal ? auctionPortalApi : auctionApi;
+      if (action === 'start') await apiClient.start(id);
+      else if (action === 'pause') await apiClient.pause(id);
+      else if (action === 'resume') await apiClient.resume(id);
+      else if (action === 'skip') await apiClient.skip(id);
+      else if (action === 'advance') await apiClient.advance(id);
     } catch (err: any) {
       toast.error(err.response?.data?.message || `Failed to ${action}`);
     } finally {
@@ -514,7 +529,8 @@ export const AuctionRoomPage: React.FC = () => {
     if (!id) return;
     setIsEndLoading(true);
     try {
-      await auctionApi.end(id);
+      if (isPortal) await auctionPortalApi.end(id);
+      else await auctionApi.end(id);
       toast.success('Auction ended');
       setShowEndModal(false);
     } catch (err: any) {
@@ -528,8 +544,13 @@ export const AuctionRoomPage: React.FC = () => {
     if (!id) return;
     setIsRestartLoading(true);
     try {
-      const r = await auctionApi.restart(id);
-      dispatch(setAuction(r.data.data));
+      if (isPortal) {
+        await auctionPortalApi.restart(id);
+        loadAuction();
+      } else {
+        const r = await auctionApi.restart(id);
+        dispatch(setAuction(r.data.data));
+      }
       dispatch(setSecondRound(false));
       toast.success('Auction restarted!');
       setShowRestartModal(false);
@@ -633,6 +654,11 @@ export const AuctionRoomPage: React.FC = () => {
           )}
           {auction.status === 'paused' && (
             <Button size="sm" icon={<Play className="w-4 h-4" />} isLoading={isControlLoading} onClick={() => handleControl('resume')}>Resume</Button>
+          )}
+          {auction.status === 'active' && !auction.config?.autoAdvance && (
+            <Button size="sm" variant="secondary" icon={<Play className="w-4 h-4" />} isLoading={isControlLoading} onClick={() => handleControl('advance')}>
+              Next Player
+            </Button>
           )}
           {['active', 'paused'].includes(auction.status) && (
             <Button size="sm" variant="ghost" icon={<SkipForward className="w-4 h-4" />} isLoading={isControlLoading} onClick={() => handleControl('skip')}>

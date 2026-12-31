@@ -169,7 +169,9 @@ const TournamentCard: React.FC<{ tournament: PublicTournament }> = ({ tournament
             )}
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-500">{tournament.registrationConstraints.minPlayersPerTeam}–{tournament.registrationConstraints.maxPlayersPerTeam} players</span>
+            <span className="text-xs text-slate-500">
+              {tournament.registrationConstraints?.minPlayersPerTeam ?? 11}–{tournament.registrationConstraints?.maxPlayersPerTeam ?? 25} players
+            </span>
             <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
           </div>
         </div>
@@ -216,7 +218,7 @@ export const LandingPage: React.FC = () => {
         },
       });
       setTournaments(res.data.data || []);
-      setTotal(res.data.pagination?.total || 0);
+      setTotal(res.data.meta?.total ?? res.data.pagination?.total ?? 0);
     } catch {
       // silent catch
     } finally {

@@ -235,7 +235,7 @@ const ManagerDashboard: React.FC = () => {
           icon="⚽"
           title="No teams yet"
           description="Register for a tournament to get started"
-          action={<Button onClick={() => navigate('/app/tournaments')}>Browse Tournaments</Button>}
+          action={<Button onClick={() => navigate('/')}>Browse Tournaments</Button>}
         />
       )}
     </div>
@@ -307,6 +307,55 @@ const PlayerDashboard: React.FC = () => {
   );
 };
 
+// ======================== Scorer Dashboard ========================
+const ScorerDashboard: React.FC = () => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    dashboardApi.getScorer()
+      .then((r) => setData(r.data.data))
+      .catch(() => toast.error('Failed to load scorer dashboard'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <Skeleton className="h-40" count={2} />;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-3 gap-4">
+        <StatCard label="Live Matches" value={data?.liveMatches?.length ?? 0} icon={<Activity className="w-5 h-5" />} color="ember" />
+        <StatCard label="Upcoming" value={data?.upcomingMatches?.length ?? 0} icon={<Trophy className="w-5 h-5" />} color="ice" />
+        <StatCard label="Completed" value={data?.completedCount ?? 0} icon={<Shield className="w-5 h-5" />} color="field" />
+      </div>
+      <Card className="p-0 overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+          <h3 className="font-bold text-white">Matches to Score</h3>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/app/fixtures')}>Open Fixtures →</Button>
+        </div>
+        {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].length === 0 ? (
+          <EmptyState icon="📋" title="No matches assigned yet" description="Live and scheduled matches for your association will appear here." />
+        ) : (
+          <div className="divide-y divide-white/5">
+            {[...(data?.liveMatches || []), ...(data?.upcomingMatches || [])].map((m: any) => (
+              <div key={m._id} className="px-5 py-3 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    {m.homeTeamId?.name || 'TBD'} vs {m.awayTeamId?.name || 'TBD'}
+                  </p>
+                  <p className="text-xs text-slate-500">{m.tournamentId?.name || ''} · {format(new Date(m.scheduledAt), 'MMM d, HH:mm')}</p>
+                </div>
+                <Badge variant={m.status === 'live' ? 'red' : 'blue'}>{m.status}</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+};
+
 // ======================== Main Dashboard ========================
 export const DashboardPage: React.FC = () => {
   const { user } = useSelector((s: RootState) => s.auth);
@@ -335,6 +384,7 @@ export const DashboardPage: React.FC = () => {
       {user?.role === 'association' && <AssociationDashboard />}
       {user?.role === 'manager' && <ManagerDashboard />}
       {user?.role === 'player' && <PlayerDashboard />}
+      {user?.role === 'scorer' && <ScorerDashboard />}
     </div>
   );
 };
