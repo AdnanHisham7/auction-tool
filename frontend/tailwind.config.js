@@ -38,7 +38,7 @@ export default {
         },
       },
       fontFamily: {
-        display: ['Bebas Neue', 'Impact', 'sans-serif'],
+        display: ['Space Grotesk', 'Inter', 'system-ui', 'sans-serif'],
         body: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
