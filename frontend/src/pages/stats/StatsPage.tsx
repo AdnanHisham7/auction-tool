@@ -95,7 +95,7 @@ const TopScorerRow: React.FC<{ stat: any; rank: number }> = ({ stat, rank }) => 
   );
 };
 
-export const StatsPage: React.FC = () => {
+export const StatsPage: React.FC<{ embeddedTournamentId?: string }> = ({ embeddedTournamentId }) => {
   const [topScorers, setTopScorers] = useState<any[]>([]);
   const [topAssists, setTopAssists] = useState<any[]>([]);
   const [awards, setAwards] = useState<any>(null);
@@ -104,7 +104,7 @@ export const StatsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState('awards');
   const { tournament: activeTournament } = useSelector((s: RootState) => s.activeTournament);
 
-  const selectedTournament = activeTournament?._id || '';
+  const selectedTournament = embeddedTournamentId || activeTournament?._id || '';
 
   useEffect(() => {
     if (!selectedTournament) return;
@@ -149,24 +149,26 @@ export const StatsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div>
-        <p className="section-title mb-1">Performance</p>
-        <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Stats & Awards</h1>
-      </div>
+      {!embeddedTournamentId && (
+        <div>
+          <p className="section-title mb-1">Performance</p>
+          <h1 className="font-display font-black text-white text-3xl uppercase tracking-tight">Stats & Awards</h1>
+        </div>
+      )}
 
-      {!activeTournament && (
+      {!selectedTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
           <p className="text-sm text-amber-400">
-            No tournament selected. Go to{' '}
+            Open a tournament from{' '}
             <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link>{' '}
-            and click <strong>"Set Active"</strong> to view stats.
+            to view its stats and awards.
           </p>
         </div>
       )}
 
       {!selectedTournament ? (
-        <EmptyState icon={<BarChart3 className="w-10 h-10 text-slate-500" />} title="Set an active tournament" description="Go to Tournaments and click 'Set Active' to view statistics and awards" />
+        <EmptyState icon={<BarChart3 className="w-10 h-10 text-slate-500" />} title="No tournament selected" description="Open a tournament from Tournaments to view statistics and awards" />
       ) : loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Skeleton className="h-40" count={4} /></div>
       ) : (

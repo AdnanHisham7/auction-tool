@@ -192,12 +192,8 @@ export const AppLayout: React.FC = () => {
   };
 
   // ==================== Association Topbar-only Layout ====================
+  // No redundant "Set Active" secondary bar — every tournament feature lives cleanly inside /app/tournaments/:id?tab=...
   if (isAssociation) {
-    const showTournamentBar = canUseTournaments && Boolean(activeTournament);
-    const hasAuctionAccess = portalType === 'auction_tournament';
-    const visibleSubNav = TOURNAMENT_SUB_NAV.filter(
-      (item) => item.path !== '/app/auctions' || hasAuctionAccess
-    );
     const portalBadgeLabel =
       portalType === 'auction_only'
         ? 'Auction Portal'
@@ -300,73 +296,6 @@ export const AppLayout: React.FC = () => {
             </div>
           </div>
 
-          {/* Contextual Secondary Sub-bar — ONLY when a tournament is active (never for auction_only) */}
-          {showTournamentBar && activeTournament && (
-            <div className="border-t border-white/5 bg-pitch-900/80">
-              <div className="max-w-7xl mx-auto px-4 md:px-6 py-2 flex items-center gap-3 overflow-x-auto scrollbar-none">
-                <div className="flex items-center gap-2 bg-volt-400/10 border border-volt-400/20 rounded-lg px-2.5 py-1 flex-shrink-0">
-                  <Trophy className="w-3.5 h-3.5 text-volt-400 flex-shrink-0" />
-                  <span className="text-xs font-bold text-volt-400 max-w-[160px] truncate">{activeTournament.name}</span>
-                  <span className="hidden sm:inline text-[10px] text-volt-400/60 capitalize">
-                    · {activeTournament.status?.replace(/_/g, ' ')}
-                  </span>
-                </div>
-
-                <div className="h-4 w-px bg-white/10 flex-shrink-0" />
-
-                <nav className="flex items-center gap-1 flex-shrink-0">
-                  {visibleSubNav.map((item) => {
-                    const isActive =
-                      location.pathname === item.path ||
-                      location.pathname.startsWith(item.path + '/');
-                    return (
-                      <NavLink
-                        key={item.path}
-                        to={item.path}
-                        className={clsx(
-                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap',
-                          isActive
-                            ? 'bg-white/10 text-volt-400 font-semibold border border-volt-400/30'
-                            : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
-                        )}
-                      >
-                        {item.icon}
-                        <span>{item.label}</span>
-                      </NavLink>
-                    );
-                  })}
-                </nav>
-
-                <div className="flex-1 min-w-2" />
-
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  {activeTournament.slug && (
-                    <button
-                      onClick={() => window.open(`/t/${activeTournament.slug}`, '_blank')}
-                      className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-volt-400 px-2 py-1 rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap"
-                      title="Open Live Match Center"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span className="hidden sm:inline">Live Center</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      dispatch(clearActiveTournament());
-                      toast.success('Tournament context cleared');
-                      if (['/app/teams', '/app/players', '/app/auctions', '/app/fixtures', '/app/stats'].some((p) => location.pathname === p)) {
-                        navigate('/app/tournaments');
-                      }
-                    }}
-                    className="text-[11px] text-ember-400 hover:text-ember-300 px-2 py-1 rounded-lg hover:bg-ember-400/10 transition-colors whitespace-nowrap"
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Mobile Menu Drawer */}
           {mobileMenuOpen && (
             <div className="md:hidden border-t border-white/5 bg-pitch-800 px-4 py-3 space-y-2">
@@ -393,35 +322,6 @@ export const AppLayout: React.FC = () => {
                   );
                 })}
               </div>
-
-              {showTournamentBar && activeTournament && (
-                <div className="pt-2 border-t border-white/5 space-y-1">
-                  <p className="text-[10px] font-bold text-volt-400/80 uppercase tracking-widest px-3 py-1">
-                    {activeTournament.name}
-                  </p>
-                  {visibleSubNav.map((item) => {
-                    const isActive =
-                      location.pathname === item.path ||
-                      location.pathname.startsWith(item.path + '/');
-                    return (
-                      <NavLink
-                        key={item.path}
-                        to={item.path}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={clsx(
-                          'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all',
-                          isActive
-                            ? 'bg-white/10 text-volt-400'
-                            : 'text-slate-400 hover:text-white hover:bg-white/5'
-                        )}
-                      >
-                        {item.icon}
-                        {item.label}
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              )}
 
               <div className="pt-2 border-t border-white/5">
                 <button
@@ -485,27 +385,7 @@ export const AppLayout: React.FC = () => {
         )}
       </div>
 
-      {user?.role !== 'manager' && activeTournament && (!collapsed || forMobile) && (
-        <div className="mx-3 mt-3 bg-volt-400/10 border border-volt-400/20 rounded-xl px-3 py-2.5">
-          <p className="text-[10px] text-volt-400/70 uppercase tracking-widest font-bold mb-0.5">Active Tournament</p>
-          <p className="text-sm font-bold text-volt-400 truncate">{activeTournament.name}</p>
-          <div className="flex items-center gap-2 mt-1.5">
-            <span className="text-[10px] text-slate-500 capitalize">{activeTournament.status?.replace(/_/g, ' ')}</span>
-              <button
-                onClick={() => { dispatch(clearActiveTournament()); toast.success('Tournament context cleared'); }}
-                className="text-[10px] text-ember-400 hover:underline ml-auto"
-              >
-                Clear
-              </button>
-          </div>
-        </div>
-      )}
-
-      {activeTournament && collapsed && !forMobile && (
-        <div className="mx-2 mt-3 w-9 h-9 rounded-xl bg-volt-400/20 border border-volt-400/30 flex items-center justify-center" title={activeTournament.name}>
-          <Trophy className="w-4 h-4 text-volt-400" />
-        </div>
-      )}
+      {/* Active Tournament widget removed for non-managers — all controls live inside /app/tournaments/:id */}
 
       <nav className={clsx('flex-1 py-4 space-y-0.5 overflow-y-auto scrollbar-none', collapsed && !forMobile ? 'px-2' : 'px-3')}>
         {(!collapsed || forMobile) && <p className="section-title px-3 mb-3">Navigation</p>}

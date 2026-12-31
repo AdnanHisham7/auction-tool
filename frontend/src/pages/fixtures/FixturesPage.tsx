@@ -1271,7 +1271,10 @@ const EnterResultModal: React.FC<{
 
 // ─── Fixtures Page ────────────────────────────────────────────────────────────
 
-export const FixturesPage: React.FC = () => {
+export const FixturesPage: React.FC<{
+  embeddedTournamentId?: string;
+  embeddedTournamentSlug?: string;
+}> = ({ embeddedTournamentId, embeddedTournamentSlug }) => {
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState('');
@@ -1287,7 +1290,8 @@ export const FixturesPage: React.FC = () => {
   const canScore = isAdmin || user?.role === 'scorer';
   const [resolvingStage, setResolvingStage] = useState<string | null>(null);
 
-  const selectedTournament = activeTournament?._id || '';
+  const selectedTournament = embeddedTournamentId || activeTournament?._id || '';
+  const selectedSlug = embeddedTournamentSlug || activeTournament?.slug;
 
   const stageOrder = ['group_stage', 'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final'];
 
@@ -1383,10 +1387,14 @@ export const FixturesPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="section-title mb-1">Competition</p>
-          <h1 className="font-display font-black text-white text-3xl uppercase">Fixtures</h1>
-        </div>
+        {embeddedTournamentId ? (
+          <p className="text-sm text-slate-400">{total} fixture{total !== 1 ? 's' : ''}</p>
+        ) : (
+          <div>
+            <p className="section-title mb-1">Competition</p>
+            <h1 className="font-display font-black text-white text-3xl uppercase">Fixtures</h1>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {isAdmin && selectedTournament && resolveButtons.map(btn => (
             <Button
@@ -1400,8 +1408,8 @@ export const FixturesPage: React.FC = () => {
               {btn.label}
             </Button>
           ))}
-          {isAdmin && (
-            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)} className="w-full sm:w-auto text-xs">
+          {isAdmin && selectedTournament && (
+            <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setShowGenModal(true)} className="w-full sm:w-auto text-xs">
               Generate Fixtures
             </Button>
           )}
@@ -1409,10 +1417,10 @@ export const FixturesPage: React.FC = () => {
       </div>
 
       <Card className="p-3 flex flex-col gap-3">
-        {!activeTournament && (
+        {!selectedTournament && (
           <div className="w-full bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
             <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> to manage fixtures.</p>
+            <p className="text-sm text-amber-400">Open a tournament from <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> to manage its fixtures.</p>
           </div>
         )}
         
@@ -1492,7 +1500,7 @@ export const FixturesPage: React.FC = () => {
                       isAdmin={canScore}
                       canEditHomeLineup={canHome}
                       canEditAwayLineup={canAway}
-                      tournamentSlug={activeTournament?.slug}
+                      tournamentSlug={selectedSlug}
                       onUpdate={() => { load(); loadAll(); }}
                     />
                   );
