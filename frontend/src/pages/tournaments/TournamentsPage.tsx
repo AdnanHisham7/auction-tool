@@ -12,6 +12,7 @@ import { RootState } from '../../store';
 import { AppDispatch } from '../../store';
 import { setActiveTournament, clearActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { Button, Badge, Card, Skeleton, EmptyState, Modal, Input, Select, StatCard, Tabs } from '../../components/ui';
+import { StaggerGrid, StaggerItem } from '../../components/ui/Motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -629,9 +630,14 @@ export const TournamentsPage: React.FC = () => {
           action={(user?.role === 'association') ? <Button onClick={() => setShowCreate(true)}>Create Tournament</Button> : undefined}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <StaggerGrid
+          key={`${search}-${filterStatus}-${filterFormat}`}
+          stagger={0.05}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+        >
           {tournaments.map((t) => (
-            <Card key={t._id} className="overflow-hidden group" hover glow>
+            <StaggerItem key={t._id}>
+            <Card className="overflow-hidden group" hover glow>
               <div className="h-28 bg-gradient-to-br from-pitch-600 to-pitch-800 relative overflow-hidden cursor-pointer" onClick={() => navigate(`/app/tournaments/${t._id}`)}>
                 {t.banner
                   ? <img src={t.banner} alt={t.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
@@ -696,8 +702,9 @@ export const TournamentsPage: React.FC = () => {
                 </button>
               </div>
             </Card>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
       )}
       <CreateTournamentModal isOpen={showCreate} onClose={() => setShowCreate(false)} onCreated={load} />
     </div>

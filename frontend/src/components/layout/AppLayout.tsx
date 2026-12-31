@@ -16,6 +16,7 @@ import { clearAuction } from '../../store/slices/auctionSlice';
 import { resetTournaments } from '../../store/slices/tournamentSlice';
 import { Avatar } from '../ui';
 import { SignOutConfirmModal } from './SignOutConfirmModal';
+import { PageTransition } from '../ui/Motion';
 import { toast } from 'sonner';
 import { useSocket } from '../../sockets';
 import { notificationApi, tournamentApi } from '../../services/api';
@@ -671,7 +672,9 @@ export const AppLayout: React.FC = () => {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 scrollbar-none">
-          <Outlet />
+          <PageTransition routeKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
 

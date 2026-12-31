@@ -1,9 +1,19 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
+import { motion, AnimatePresence } from 'framer-motion';
 import { RootState } from '../../store';
 import { api } from '../../services/api';
 import { format, isPast, differenceInDays } from 'date-fns';
+import {
+  BRAND_EASE,
+  ScrollProgressBar,
+  RevealText,
+  FadeIn,
+  StaggerGrid,
+  StaggerItem,
+  CountUp,
+} from '../../components/ui/Motion';
 import { 
   Search, 
   Trophy, 
@@ -269,8 +279,14 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-pitch-900 text-white">
+      <ScrollProgressBar />
       {/* Fixed Sticky Header Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-pitch-900/90 backdrop-blur-md border-b border-white/5">
+      <motion.nav
+        initial={{ y: -14, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.45, ease: BRAND_EASE }}
+        className="fixed top-0 left-0 right-0 z-50 bg-pitch-900/90 backdrop-blur-md border-b border-white/5"
+      >
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-shrink-0">
             <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-pitch-800">
@@ -320,68 +336,85 @@ export const LandingPage: React.FC = () => {
         </div>
 
         {/* Slidedown Filters Toolbar Block */}
-        {showFilters && (
-          <div className="border-t border-white/5 bg-pitch-900/95 backdrop-blur-xl">
-            <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap gap-4 items-center">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 font-medium">Status:</span>
-                {['', 'registration_open', 'ongoing', 'completed'].map(s => (
-                  <button
-                    key={s}
-                    onClick={() => setStatusFilter(s)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${statusFilter === s ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
-                  >
-                    {s === '' ? 'All' : STATUS_CONFIG[s]?.label || s}
-                  </button>
-                ))}
+        <AnimatePresence initial={false}>
+          {showFilters && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25, ease: BRAND_EASE }}
+              className="border-t border-white/5 bg-pitch-900/95 backdrop-blur-xl overflow-hidden"
+            >
+              <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap gap-4 items-center">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-medium">Status:</span>
+                  {['', 'registration_open', 'ongoing', 'completed'].map(s => (
+                    <button
+                      key={s}
+                      onClick={() => setStatusFilter(s)}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${statusFilter === s ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+                    >
+                      {s === '' ? 'All' : STATUS_CONFIG[s]?.label || s}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-medium">Format:</span>
+                  {['', 'knockout', 'franchise_league', 'group_knockout', 'round_robin'].map(f => (
+                    <button
+                      key={f}
+                      onClick={() => setFormatFilter(f)}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${formatFilter === f ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
+                    >
+                      {f === '' ? 'All' : FORMAT_LABELS[f]}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 font-medium">Format:</span>
-                {['', 'knockout', 'franchise_league', 'group_knockout', 'round_robin'].map(f => (
-                  <button
-                    key={f}
-                    onClick={() => setFormatFilter(f)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${formatFilter === f ? 'border-volt-400/40 text-volt-400 bg-volt-400/5' : 'border-white/10 text-slate-400 hover:text-white'}`}
-                  >
-                    {f === '' ? 'All' : FORMAT_LABELS[f]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </nav>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.nav>
 
       {/* Hero Accent Section */}
       <section className="pt-32 pb-16 px-6 text-center relative overflow-hidden">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-volt-400/[0.03] rounded-full blur-3xl" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[420px] bg-volt-400/[0.045] rounded-full blur-3xl hero-glow-breathe" />
         </div>
 
         <div className="max-w-3xl mx-auto space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-volt-400/10 border border-volt-400/20 rounded-full text-volt-400 text-xs font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-volt-400 animate-pulse" />
-            Live tournament platform
-          </div>
-          <h1 className="text-5xl md:text-6xl font-display font-black tracking-tight leading-none">
-            Find Your Next<br />
-            <span className="text-volt-400">Tournament</span>
+          <FadeIn direction="down" distance={10} delay={0.08}>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-volt-400/10 border border-volt-400/20 rounded-full text-volt-400 text-xs font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-volt-400 animate-pulse" />
+              Live tournament platform
+            </div>
+          </FadeIn>
+          <h1 className="text-5xl md:text-6xl font-display font-black tracking-tight leading-[1.05]">
+            <RevealText text="Find Your Next" mode="chars" delay={0.14} stagger={0.026} />
+            <br />
+            <RevealText text="Tournament" mode="chars" delay={0.44} stagger={0.032} className="text-volt-400" />
           </h1>
-          <p className="text-lg text-slate-400 max-w-xl mx-auto leading-relaxed">
-            Browse open tournaments, register your team, and compete. Everything managed live in one place.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-6 pt-2">
-            {[
-              { icon: Trophy, label: `${total} Active Tournaments` },
-              { icon: Globe, label: 'Multiple formats' },
-              { icon: Users, label: 'Instant team rosters' },
-            ].map(({ icon: Icon, label }) => (
-              <div key={label} className="flex items-center gap-2 text-slate-400 text-sm">
-                <Icon className="w-4 h-4 text-slate-600" />
-                {label}
+          <FadeIn delay={0.68} distance={14}>
+            <p className="text-lg text-slate-400 max-w-xl mx-auto leading-relaxed">
+              Browse open tournaments, register your team, and compete. Everything managed live in one place.
+            </p>
+          </FadeIn>
+          <FadeIn delay={0.82} distance={12}>
+            <div className="flex flex-wrap items-center justify-center gap-6 pt-2">
+              <div className="flex items-center gap-2 text-slate-400 text-sm">
+                <Trophy className="w-4 h-4 text-volt-400/80" />
+                <span><CountUp value={total} className="text-white font-semibold tabular-nums" /> Active Tournaments</span>
               </div>
-            ))}
-          </div>
+              <div className="flex items-center gap-2 text-slate-400 text-sm">
+                <Globe className="w-4 h-4 text-slate-500" />
+                <span>Multiple formats</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400 text-sm">
+                <Users className="w-4 h-4 text-slate-500" />
+                <span>Instant team rosters</span>
+              </div>
+            </div>
+          </FadeIn>
         </div>
       </section>
 
@@ -411,30 +444,49 @@ export const LandingPage: React.FC = () => {
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="bg-[#0d1117] border border-white/[0.06] rounded-2xl overflow-hidden animate-pulse">
-                <div className="h-36 bg-white/[0.03]" />
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: i * 0.04, ease: BRAND_EASE }}
+                className="bg-[#0d1117] border border-white/[0.06] rounded-2xl overflow-hidden"
+              >
+                <div className="h-36 skeleton-shimmer" />
                 <div className="p-4 space-y-3">
-                  <div className="h-3 bg-white/[0.04] rounded w-1/3" />
-                  <div className="h-4 bg-white/[0.06] rounded w-3/4" />
-                  <div className="h-3 bg-white/[0.03] rounded w-full" />
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="h-3 bg-white/[0.03] rounded" />
-                    <div className="h-3 bg-white/[0.03] rounded" />
+                  <div className="h-3 skeleton-shimmer rounded w-1/3" />
+                  <div className="h-4 skeleton-shimmer rounded w-3/4" />
+                  <div className="h-3 skeleton-shimmer rounded w-full" />
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="h-3 skeleton-shimmer rounded" />
+                    <div className="h-3 skeleton-shimmer rounded" />
+                  </div>
+                  <div className="pt-2 border-t border-white/[0.05] flex justify-between">
+                    <div className="h-4 skeleton-shimmer rounded w-16" />
+                    <div className="h-4 skeleton-shimmer rounded w-20" />
                   </div>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         ) : tournaments.length === 0 ? (
-          <div className="text-center py-24 space-y-4">
+          <FadeIn className="text-center py-24 space-y-4">
             <Trophy className="w-12 h-12 text-slate-700 mx-auto" />
             <p className="text-slate-400 font-medium">No tournaments found</p>
             <p className="text-slate-600 text-sm">Try adjusting your structural filters or parameters</p>
-          </div>
+          </FadeIn>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {tournaments.map(t => <TournamentCard key={t._id} tournament={t} />)}
-          </div>
+          <StaggerGrid
+            key={`${page}-${debouncedSearch}-${statusFilter}-${formatFilter}`}
+            stagger={0.055}
+            delay={0.06}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+          >
+            {tournaments.map((t) => (
+              <StaggerItem key={t._id}>
+                <TournamentCard tournament={t} />
+              </StaggerItem>
+            ))}
+          </StaggerGrid>
         )}
 
         {/* Dynamic Navigational Pagination Controls bar */}

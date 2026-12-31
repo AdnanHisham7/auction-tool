@@ -3,6 +3,8 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { format } from 'date-fns';
 import { io } from 'socket.io-client';
+import { motion } from 'framer-motion';
+import { BRAND_EASE, ScrollProgressBar, FadeIn } from '../../components/ui/Motion';
 import {
   ArrowLeft,
   Calendar,
@@ -314,10 +316,16 @@ export const PublicMatchDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="w-12 h-12 border-2 border-volt-400/30 border-t-volt-400 rounded-full animate-spin mx-auto" />
-          <p className="text-slate-500 text-sm">Loading match center…</p>
+      <div className="min-h-screen bg-[#0a0f14] text-white">
+        <div className="h-14 border-b border-white/5 bg-[#0a0f14]" />
+        <div className="max-w-5xl mx-auto px-4 pt-6 space-y-6">
+          <div className="h-56 skeleton-shimmer rounded-3xl border border-white/10" />
+          <div className="flex gap-2">
+            <div className="h-10 w-32 skeleton-shimmer rounded-xl" />
+            <div className="h-10 w-32 skeleton-shimmer rounded-xl" />
+            <div className="h-10 w-28 skeleton-shimmer rounded-xl" />
+          </div>
+          <div className="h-[460px] max-w-[680px] mx-auto skeleton-shimmer rounded-3xl border border-white/10" />
         </div>
       </div>
     );
@@ -345,6 +353,7 @@ export const PublicMatchDetailPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0a0f14] text-white pb-20">
+      <ScrollProgressBar />
       <LiveEventOverlay alert={liveAlertQueue[0] || null} onDismiss={dismissAlert} />
 
       {/* Top Nav */}
@@ -390,7 +399,12 @@ export const PublicMatchDetailPage: React.FC = () => {
 
       <main className="max-w-5xl mx-auto px-4 pt-6 space-y-6">
         {/* Broadcast Scoreboard Hero */}
-        <section className="relative rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#131d27] to-[#0c1218] shadow-2xl">
+        <motion.section
+          initial={{ opacity: 0, y: 16, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.48, ease: BRAND_EASE }}
+          className="relative rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#131d27] to-[#0c1218] shadow-2xl"
+        >
           <img
             src={tournament?.banner || '/default-banner.jpg'}
             alt=""
@@ -551,7 +565,7 @@ export const PublicMatchDetailPage: React.FC = () => {
               </div>
             )}
           </div>
-        </section>
+        </motion.section>
 
         {/* Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -578,7 +592,7 @@ export const PublicMatchDetailPage: React.FC = () => {
 
         {/* TAB: Pitch Lineups */}
         {activeTab === 'lineups' && (
-          <div className="space-y-6">
+          <FadeIn key="lineups" duration={0.32} distance={10} className="space-y-6">
             <FullMatchPitch
               homeTeam={home}
               awayTeam={away}
@@ -650,12 +664,12 @@ export const PublicMatchDetailPage: React.FC = () => {
                 ))}
               </div>
             )}
-          </div>
+          </FadeIn>
         )}
 
         {/* TAB: Timeline */}
         {activeTab === 'timeline' && (
-          <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5">
+          <FadeIn key="timeline" duration={0.32} distance={10} className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5">
             {events.length === 0 ? (
               <div className="text-center py-12 text-slate-500 text-sm">
                 <FootballIcon className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -704,12 +718,12 @@ export const PublicMatchDetailPage: React.FC = () => {
                   })}
               </div>
             )}
-          </div>
+          </FadeIn>
         )}
 
         {/* TAB: Info */}
         {activeTab === 'info' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <FadeIn key="info" duration={0.32} distance={10} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
                 <Shield className="w-4 h-4 text-volt-400" /> Match Details
@@ -772,7 +786,7 @@ export const PublicMatchDetailPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
+          </FadeIn>
         )}
       </main>
 

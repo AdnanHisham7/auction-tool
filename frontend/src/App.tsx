@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Provider, useSelector, useDispatch } from 'react-redux';
+import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'sonner';
 import { store, RootState, AppDispatch } from './store';
 import { fetchMeThunk, logout } from './store/slices/authSlice';
@@ -833,7 +834,9 @@ const NotFoundPage: React.FC = () => (
 const App: React.FC = () => {
   return (
     <Provider store={store}>
-      <AppRouter />
+      <MotionConfig reducedMotion="user">
+        <AppRouter />
+      </MotionConfig>
       <Toaster
         position="top-right"
         toastOptions={{

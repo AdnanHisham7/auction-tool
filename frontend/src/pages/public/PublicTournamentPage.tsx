@@ -1,12 +1,20 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  BRAND_EASE,
+  ScrollProgressBar,
+  RevealText,
+  FadeIn,
+  StaggerGrid,
+  StaggerItem,
+} from '../../components/ui/Motion';
 import { format } from 'date-fns';
 import { 
   MapPin, Clock, ClipboardList, CalendarDays, BarChart3, Trophy, 
   Activity, Target, Star, ChevronDown, ChevronUp, Share2, Home, 
   RefreshCw, X, Building2, Volume2, VolumeX, ArrowRight, Info,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
@@ -764,10 +772,28 @@ export const PublicTournamentPage: React.FC = () => {
   ];
 
   if (loading) return (
-    <div className="min-h-screen bg-[#0a0f14] flex items-center justify-center">
-      <div className="text-center space-y-4">
-        <div className="w-14 h-14 border-2 border-volt-400/30 border-t-volt-400 rounded-full animate-spin mx-auto" />
-        <p className="text-slate-500 text-sm">Loading tournament…</p>
+    <div className="min-h-screen bg-[#0a0f14] text-white">
+      <div className="h-48 md:h-64 skeleton-shimmer" />
+      <div className="max-w-5xl mx-auto px-4 -mt-12 relative z-10 space-y-6 pb-16">
+        <div className="flex flex-col md:flex-row items-center md:items-end gap-4">
+          <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl skeleton-shimmer border border-white/10" />
+          <div className="space-y-2.5 flex-1 w-full">
+            <div className="h-4 w-32 skeleton-shimmer rounded-full mx-auto md:mx-0" />
+            <div className="h-9 w-64 max-w-full skeleton-shimmer rounded-xl mx-auto md:mx-0" />
+            <div className="h-3.5 w-48 skeleton-shimmer rounded mx-auto md:mx-0" />
+          </div>
+        </div>
+        <div className="h-2 skeleton-shimmer rounded-full" />
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-16 skeleton-shimmer rounded-xl border border-white/5" />
+          ))}
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-36 skeleton-shimmer rounded-2xl border border-white/5" />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -787,6 +813,7 @@ export const PublicTournamentPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0a0f14] text-white overflow-x-hidden relative">
+      <ScrollProgressBar />
       {/* Live Broadcast Animated Event Banner */}
       <LiveEventOverlay alert={activeAlert} onDismiss={dismissAlert} />
       
@@ -857,9 +884,12 @@ export const PublicTournamentPage: React.FC = () => {
       {/* Header banner */}
       <div className="relative">
         <div className="h-48 md:h-64 overflow-hidden bg-[#111827]">
-          <img 
+          <motion.img 
+            initial={{ scale: 1.05, opacity: 0.18 }}
+            animate={{ scale: 1, opacity: 0.4 }}
+            transition={{ duration: 1.0, ease: BRAND_EASE }}
             src={t.banner || '/default-banner.jpg'} 
-            className="w-full h-full object-cover opacity-40 transition-opacity duration-300" 
+            className="w-full h-full object-cover" 
             alt={`${t.name} Banner`}
             onError={(e) => {
               (e.target as HTMLImageElement).src = '/default-banner.jpg';
@@ -940,7 +970,12 @@ export const PublicTournamentPage: React.FC = () => {
 
         {/* Identity row */}
         <div className="relative z-10 mb-6 flex flex-col items-center text-center gap-4 w-full pr-0 md:flex-row md:items-end md:text-left md:gap-5 md:pr-48">
-          <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md">
+          <motion.div
+            initial={{ scale: 0.85, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: BRAND_EASE }}
+            className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-[#0e161d] border p-1 border-white/10 shrink-0 shadow-2xl flex items-center justify-center backdrop-blur-md"
+          >
             <img 
               src={t.logo || '/default-logo.jpg'} 
               className="w-full h-full object-contain rounded-xl" 
@@ -953,10 +988,10 @@ export const PublicTournamentPage: React.FC = () => {
                 }
               }}
             />
-          </div>
+          </motion.div>
 
           <div className="min-w-0 flex-1 w-full">
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-2 md:justify-start">
+            <FadeIn delay={0.1} distance={10} className="flex flex-wrap items-center justify-center gap-2 mb-2 md:justify-start">
               <span className="text-[10px] text-volt-400 font-semibold uppercase tracking-widest bg-volt-400/10 px-2.5 py-0.5 rounded-full border border-volt-400/20 whitespace-nowrap">
                 {FORMAT_LABEL[t.format] || t.format}
               </span>
@@ -968,13 +1003,13 @@ export const PublicTournamentPage: React.FC = () => {
               })}>
                 {t.status?.replace(/_/g, ' ')}
               </span>
-            </div>
+            </FadeIn>
 
             <h1 className="font-black text-2xl md:text-4xl text-white uppercase leading-tight tracking-tight break-words max-w-full">
-              {t.name}
+              <RevealText text={t.name} mode="words" delay={0.16} stagger={0.055} />
             </h1>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-2 text-xs text-slate-400 md:justify-start">
+            <FadeIn delay={0.34} distance={8} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-2 text-xs text-slate-400 md:justify-start">
               {t.venue && (
                 <span className="flex items-center gap-1.5 min-w-0 max-w-full">
                   <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -986,24 +1021,28 @@ export const PublicTournamentPage: React.FC = () => {
                   {format(new Date(t.startDate), 'MMM d')} – {t.endDate ? format(new Date(t.endDate), 'MMM d, yyyy') : '?'}
                 </span>
               )}
-            </div>
+            </FadeIn>
           </div>
         </div>
 
         {/* Progress bar */}
-        <div className="mb-6 relative z-10">
+        <FadeIn delay={0.28} distance={8} className="mb-6 relative z-10">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
             <span>{data?.completedMatches} / {data?.totalMatches} matches played</span>
             <span className="font-semibold">{progressPct}%</span>
           </div>
           <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
-            <div className={clsx('h-full rounded-full transition-all duration-700', progressColor(progressPct))}
-              style={{ width: `${progressPct}%` }} />
+            <motion.div
+              className={clsx('h-full rounded-full', progressColor(progressPct))}
+              initial={{ width: 0 }}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.9, delay: 0.35, ease: BRAND_EASE }}
+            />
           </div>
-        </div>
+        </FadeIn>
 
         {/* Quick stats row */}
-        <div className="grid grid-cols-3 md:grid-cols-6 gap-3 mb-6 relative z-10">
+        <StaggerGrid stagger={0.045} delay={0.2} className="grid grid-cols-3 md:grid-cols-6 gap-3 mb-6 relative z-10">
           {[
             { label: 'Teams', value: t.registeredTeams || t.maxTeams },
             { label: 'Matches', value: data?.totalMatches || 0 },
@@ -1012,12 +1051,14 @@ export const PublicTournamentPage: React.FC = () => {
             { label: 'Goals', value: allMatches.reduce((s: number, m: any) => s + (m.result?.homeScore || 0) + (m.result?.awayScore || 0), 0) },
             { label: 'Groups', value: groupIds.length || '—' },
           ].map(({ label, value }) => (
-            <div key={label} className="bg-white/[0.03] border border-white/[0.07] rounded-xl p-3 text-center backdrop-blur-sm">
-              <p className="font-black text-xl text-white leading-tight">{value}</p>
-              <p className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">{label}</p>
-            </div>
+            <StaggerItem key={label}>
+              <div className="bg-white/[0.03] border border-white/[0.07] rounded-xl p-3 text-center backdrop-blur-sm">
+                <p className="font-black text-xl text-white leading-tight">{value}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">{label}</p>
+              </div>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
 
         {/* ── UPDATED TABS WRAPPER WITH PEEK HINT ANIMATION ── */}
         <div className="relative z-10 mb-6">

@@ -9,6 +9,7 @@ import { setActiveTournament } from '../../store/slices/activeTournamentSlice';
 import { tournamentApi, dashboardApi } from '../../services/api'; 
 import { Tournament } from '../../types';
 import { StatCard, Card, Badge, Skeleton, EmptyState, Button } from '../../components/ui';
+import { StaggerGrid, StaggerItem, FadeIn } from '../../components/ui/Motion';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { AdminDashboardStats } from '../admin/AdminDashboardStats';
@@ -51,7 +52,12 @@ const AssociationDashboard: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="grid grid-cols-2 md:grid-cols-4 gap-4"><Skeleton className="h-28" count={4} /></div>;
+  if (loading) return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4"><Skeleton className="h-28" count={4} /></div>
+      <Skeleton className="h-64" />
+    </div>
+  );
 
   const portalType = stats?.portalType || 'tournament_only';
   const isTournament = portalType === 'tournament_only' || portalType === 'auction_tournament';
@@ -60,25 +66,26 @@ const AssociationDashboard: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Stats grid — adapts to portal type */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <StaggerGrid stagger={0.055} className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {isTournament && (
           <>
-            <StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" />
-            <StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" />
+            <StaggerItem><StatCard label="Tournaments" value={stats?.tournamentsTotal ?? '-'} icon={<Trophy className="w-5 h-5" />} color="volt" /></StaggerItem>
+            <StaggerItem><StatCard label="Active" value={stats?.activeTournaments ?? '-'} icon={<Activity className="w-5 h-5" />} color="field" /></StaggerItem>
           </>
         )}
         {isAuction && (
           <>
-            <StatCard label="Auction Portals" value={stats?.auctionPortalsTotal ?? '-'} icon={<Activity className="w-5 h-5" />} color="volt" />
-            <StatCard label="Live Auctions" value={stats?.activeAuctionPortals ?? '-'} icon={<Activity className="w-5 h-5" />} color="ember" />
+            <StaggerItem><StatCard label="Auction Portals" value={stats?.auctionPortalsTotal ?? '-'} icon={<Activity className="w-5 h-5" />} color="volt" /></StaggerItem>
+            <StaggerItem><StatCard label="Live Auctions" value={stats?.activeAuctionPortals ?? '-'} icon={<Activity className="w-5 h-5" />} color="ember" /></StaggerItem>
           </>
         )}
-        <StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" />
-        <StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="ember" />
-      </div>
+        <StaggerItem><StatCard label="Players" value={stats?.totalPlayers ?? '-'} icon={<Users className="w-5 h-5" />} color="ice" /></StaggerItem>
+        <StaggerItem><StatCard label="Teams" value={stats?.totalTeams ?? '-'} icon={<Shield className="w-5 h-5" />} color="ember" /></StaggerItem>
+      </StaggerGrid>
 
       {/* Recent Tournaments — only for tournament portals */}
       {isTournament && (
+        <FadeIn delay={0.18} distance={14}>
         <Card className="p-0 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
             <h3 className="font-bold text-white">Recent Tournaments</h3>
@@ -108,6 +115,7 @@ const AssociationDashboard: React.FC = () => {
             <EmptyState icon={<Trophy className="w-10 h-10 text-volt-400/60" />} title="No tournaments yet" description="Create your first tournament" />
           )}
         </Card>
+        </FadeIn>
       )}
 
       {/* Recent Auction Portals — for auction portals */}

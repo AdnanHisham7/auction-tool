@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  BRAND_EASE,
+  ScrollProgressBar,
+  RevealText,
+  FadeIn,
+} from '../../components/ui/Motion';
 import {
   Trophy, Calendar, MapPin, Users, Shield, Globe, Phone, Mail, ArrowLeft, Clock,
   CheckCircle, AlertCircle, Info, ChevronDown, ChevronUp, X, Eye, EyeOff, Activity, ArrowRight,
@@ -363,8 +370,17 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#080c12] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[#c9f731]/30 border-t-[#c9f731] rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#080c12] text-white">
+        <div className="h-16 border-b border-white/[0.06] bg-[#080c12]" />
+        <div className="h-48 sm:h-64 skeleton-shimmer" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 -mt-16 relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 pb-20">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="h-56 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+            <div className="h-44 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+            <div className="h-32 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+          </div>
+          <div className="h-80 skeleton-shimmer rounded-2xl border border-white/[0.06]" />
+        </div>
       </div>
     );
   }
@@ -378,6 +394,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#080c12] text-white">
+      <ScrollProgressBar />
       {/* Nav */}
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#080c12]/90 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -411,7 +428,10 @@ export const PublicTournamentDetailPage: React.FC = () => {
 
       {/* Banner */}
       <div className="relative h-48 sm:h-64 bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] overflow-hidden">
-        <img
+        <motion.img
+          initial={{ scale: 1.05, opacity: 0.25 }}
+          animate={{ scale: 1, opacity: 0.45 }}
+          transition={{ duration: 0.9, ease: BRAND_EASE }}
           src={tournament.banner || '/default-banner.jpg'}
           alt=""
           onError={(e) => {
@@ -421,7 +441,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
               img.src = '/default-banner.jpg';
             }
           }}
-          className="w-full h-full object-cover opacity-45"
+          className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#080c12] via-[#080c12]/30 to-transparent" />
       </div>
@@ -431,7 +451,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
           {/* Main info */}
           <div className="lg:col-span-2 space-y-6">
             {/* Title card */}
-            <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+            <FadeIn delay={0.08} distance={18} className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4">
               <div className="flex items-start gap-4">
                 <div className="w-14 h-14 rounded-xl bg-[#0e161d] border border-white/10 overflow-hidden flex-shrink-0">
                   <img
@@ -453,7 +473,9 @@ export const PublicTournamentDetailPage: React.FC = () => {
                     <span className="text-slate-700">·</span>
                     <span className="text-xs text-slate-500">{FORMAT_LABELS[tournament.format]}</span>
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">{tournament.name}</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                    <RevealText text={tournament.name} mode="words" delay={0.14} stagger={0.055} />
+                  </h1>
                 </div>
               </div>
               {tournament.description && (
@@ -475,7 +497,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-            </div>
+            </FadeIn>
 
             {/* Registration constraints */}
             <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl overflow-hidden">
@@ -558,7 +580,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-4">
+          <FadeIn delay={0.22} direction="left" distance={16} className="space-y-4">
             {/* Register card */}
             <div className="bg-[#0d1117] border border-white/[0.08] rounded-2xl p-5 space-y-4 sticky top-20">
               <div className="text-center">
@@ -658,7 +680,7 @@ export const PublicTournamentDetailPage: React.FC = () => {
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-          </div>
+          </FadeIn>
         </div>
       </div>
 
