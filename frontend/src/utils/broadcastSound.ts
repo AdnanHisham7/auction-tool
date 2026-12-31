@@ -103,70 +103,75 @@ const playWhistle = (
   lfo.stop(now + duration + 0.02);
 };
 
-export const playLiveEventSound = (type: string): void => {
+export const playLiveEventSound = async (type: string): Promise<void> => {
   if (isLiveSoundMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
   try {
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    if (ctx.state !== 'running') return;
+
     switch (type) {
       case 'goal':
       case 'penalty_goal':
         // Bright ascending stadium fanfare chord (C5 -> E5 -> G5 -> C6)
-        playTone(ctx, 523.25, 0.0, 0.45, { type: 'triangle', volume: 0.14 });
-        playTone(ctx, 659.25, 0.09, 0.45, { type: 'triangle', volume: 0.14 });
-        playTone(ctx, 783.99, 0.18, 0.55, { type: 'triangle', volume: 0.15 });
-        playTone(ctx, 1046.5, 0.27, 0.75, { type: 'sine', volume: 0.13 });
+        playTone(ctx, 523.25, 0.0, 0.45, { type: 'triangle', volume: 0.28 });
+        playTone(ctx, 659.25, 0.09, 0.45, { type: 'triangle', volume: 0.28 });
+        playTone(ctx, 783.99, 0.18, 0.55, { type: 'triangle', volume: 0.3 });
+        playTone(ctx, 1046.5, 0.27, 0.8, { type: 'sine', volume: 0.26 });
         // Warm sub-bass hit
-        playTone(ctx, 130.81, 0.0, 0.5, { type: 'sine', volume: 0.16, freqEnd: 98 });
+        playTone(ctx, 130.81, 0.0, 0.55, { type: 'sine', volume: 0.32, freqEnd: 98 });
         break;
 
       case 'own_goal':
         // Descending two-note alert
-        playTone(ctx, 392.0, 0.0, 0.28, { type: 'triangle', volume: 0.13, freqEnd: 330 });
-        playTone(ctx, 293.66, 0.22, 0.42, { type: 'triangle', volume: 0.12, freqEnd: 246 });
+        playTone(ctx, 392.0, 0.0, 0.28, { type: 'triangle', volume: 0.26, freqEnd: 330 });
+        playTone(ctx, 293.66, 0.22, 0.45, { type: 'triangle', volume: 0.24, freqEnd: 246 });
         break;
 
       case 'yellow_card':
         // Crisp single short whistle blip + tap
-        playWhistle(ctx, 0.0, 0.2, 0.075);
-        playTone(ctx, 880, 0.02, 0.12, { type: 'sine', volume: 0.06 });
+        playWhistle(ctx, 0.0, 0.22, 0.16);
+        playTone(ctx, 880, 0.02, 0.14, { type: 'sine', volume: 0.14 });
         break;
 
       case 'red_card':
       case 'yellow_red_card':
         // Dramatic double whistle + low impact thud
-        playWhistle(ctx, 0.0, 0.18, 0.085);
-        playWhistle(ctx, 0.24, 0.34, 0.095);
-        playTone(ctx, 146.83, 0.0, 0.55, { type: 'sawtooth', volume: 0.06, freqEnd: 73.42 });
+        playWhistle(ctx, 0.0, 0.18, 0.18);
+        playWhistle(ctx, 0.24, 0.36, 0.2);
+        playTone(ctx, 146.83, 0.0, 0.55, { type: 'sawtooth', volume: 0.12, freqEnd: 73.42 });
         break;
 
       case 'substitution':
         // Clean modern two-note broadcast chime
-        playTone(ctx, 587.33, 0.0, 0.22, { type: 'sine', volume: 0.11 });
-        playTone(ctx, 880.0, 0.14, 0.32, { type: 'sine', volume: 0.1 });
+        playTone(ctx, 587.33, 0.0, 0.24, { type: 'sine', volume: 0.24 });
+        playTone(ctx, 880.0, 0.14, 0.36, { type: 'sine', volume: 0.22 });
         break;
 
       case 'penalty_missed':
         // Muted soft descending tone
-        playTone(ctx, 330.0, 0.0, 0.24, { type: 'sine', volume: 0.1, freqEnd: 261.63 });
-        playTone(ctx, 220.0, 0.2, 0.38, { type: 'sine', volume: 0.09, freqEnd: 174.61 });
+        playTone(ctx, 330.0, 0.0, 0.26, { type: 'sine', volume: 0.22, freqEnd: 261.63 });
+        playTone(ctx, 220.0, 0.2, 0.42, { type: 'sine', volume: 0.2, freqEnd: 174.61 });
         break;
 
       case 'match_live':
         // Classic kickoff whistle
-        playWhistle(ctx, 0.0, 0.48, 0.085);
+        playWhistle(ctx, 0.0, 0.5, 0.18);
         break;
 
       case 'match_completed':
         // Classic three-burst full-time whistle
-        playWhistle(ctx, 0.0, 0.2, 0.08);
-        playWhistle(ctx, 0.26, 0.2, 0.08);
-        playWhistle(ctx, 0.52, 0.62, 0.095);
+        playWhistle(ctx, 0.0, 0.2, 0.17);
+        playWhistle(ctx, 0.26, 0.2, 0.17);
+        playWhistle(ctx, 0.52, 0.65, 0.2);
         break;
 
       default:
-        playTone(ctx, 659.25, 0.0, 0.2, { type: 'sine', volume: 0.09 });
+        playTone(ctx, 659.25, 0.0, 0.24, { type: 'sine', volume: 0.2 });
         break;
     }
   } catch {

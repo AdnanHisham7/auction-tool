@@ -59,8 +59,9 @@ export const LiveEventOverlay: React.FC<{
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes broadcastShimmer {
-          0%   { transform: translateX(-100%); }
-          100% { transform: translateX(100%); }
+          0%   { transform: translateX(-110%); }
+          65%  { transform: translateX(110%); }
+          100% { transform: translateX(110%); }
         }
         @keyframes broadcastProgress {
           from { width: 100%; }
@@ -97,19 +98,20 @@ export const LiveEventOverlay: React.FC<{
         role="status"
         aria-live="assertive"
       >
-        {/* Full-width sweeping broadcast glaze */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {/* Full-width sweeping broadcast glaze (runs over banner surface, twice per alert) */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none z-20 rounded-2xl">
           <div
             className="absolute inset-0 w-full h-full"
             style={{
               background:
-                'linear-gradient(110deg, transparent 32%, rgba(255,255,255,0.38) 50%, transparent 68%)',
-              animation: 'broadcastShimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s 1 both',
+                'linear-gradient(105deg, transparent 25%, rgba(255,255,255,0.22) 40%, rgba(255,255,255,0.58) 50%, rgba(255,255,255,0.22) 60%, transparent 75%)',
+              animation: 'broadcastShimmer 2.4s ease-in-out 0.35s 2 both',
+              willChange: 'transform',
             }}
           />
         </div>
 
-        <div className="relative flex items-center gap-4 px-5 py-4">
+        <div className="relative z-10 flex items-center gap-4 px-5 py-4">
           {/* Animated Icon Visual */}
           <div className="relative flex-shrink-0 w-14 h-14 flex items-center justify-center">
             {(alert.type === 'goal' || alert.type === 'penalty_goal') && (

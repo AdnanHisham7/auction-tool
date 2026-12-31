@@ -11,7 +11,7 @@ import confetti from 'canvas-confetti';
 import { tournamentApi } from '../../services/api';
 import { MatchEventIcon, FootballIcon } from '../../components/match/MatchEventIcon';
 import { LiveEventOverlay, LiveBroadcastAlert } from '../../components/match/LiveEventOverlay';
-import { isLiveSoundMuted, setLiveSoundMuted, unlockLiveSound } from '../../utils/broadcastSound';
+import { isLiveSoundMuted, setLiveSoundMuted, unlockLiveSound, playLiveEventSound } from '../../utils/broadcastSound';
 import { clsx } from 'clsx';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
@@ -518,7 +518,10 @@ export const PublicTournamentPage: React.FC = () => {
     const next = !soundMuted;
     setSoundMuted(next);
     setLiveSoundMuted(next);
-    if (!next) unlockLiveSound();
+    if (!next) {
+      unlockLiveSound();
+      playLiveEventSound('substitution');
+    }
   };
   const activeAlert = liveAlertQueue[0] || null;
   const dismissAlert = useCallback(() => {
