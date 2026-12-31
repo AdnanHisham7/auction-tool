@@ -152,6 +152,10 @@ export const AppLayout: React.FC = () => {
   // ==================== Association Topbar-only Layout ====================
   if (isAssociation) {
     const showTournamentBar = canUseTournaments && Boolean(activeTournament);
+    const hasAuctionAccess = portalType === 'auction_tournament';
+    const visibleSubNav = TOURNAMENT_SUB_NAV.filter(
+      (item) => item.path !== '/app/auctions' || hasAuctionAccess
+    );
     const portalBadgeLabel =
       portalType === 'auction_only'
         ? 'Auction Portal'
@@ -269,7 +273,7 @@ export const AppLayout: React.FC = () => {
                 <div className="h-4 w-px bg-white/10 flex-shrink-0" />
 
                 <nav className="flex items-center gap-1 flex-shrink-0">
-                  {TOURNAMENT_SUB_NAV.map((item) => {
+                  {visibleSubNav.map((item) => {
                     const isActive =
                       location.pathname === item.path ||
                       location.pathname.startsWith(item.path + '/');
@@ -353,7 +357,7 @@ export const AppLayout: React.FC = () => {
                   <p className="text-[10px] font-bold text-volt-400/80 uppercase tracking-widest px-3 py-1">
                     {activeTournament.name}
                   </p>
-                  {TOURNAMENT_SUB_NAV.map((item) => {
+                  {visibleSubNav.map((item) => {
                     const isActive =
                       location.pathname === item.path ||
                       location.pathname.startsWith(item.path + '/');

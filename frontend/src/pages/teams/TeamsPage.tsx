@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Shield, Users, Trophy, TrendingUp, Crown, Edit, Upload, Plus } from 'lucide-react';
 import { teamApi, tournamentApi, statsApi, associationApi } from '../../services/api';
@@ -61,7 +61,7 @@ export const TeamsPage: React.FC = () => {
       {!activeTournament && (
         <div className="bg-amber-400/10 border border-amber-400/20 rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="text-amber-400 text-sm">⚠️</span>
-          <p className="text-sm text-amber-400">No tournament selected. Go to <a href="/app/tournaments" className="underline font-bold">Tournaments</a> and click <strong>"Set Active"</strong> to view teams.</p>
+          <p className="text-sm text-amber-400">No tournament selected. Go to <Link to="/app/tournaments" className="underline font-bold">Tournaments</Link> and click <strong>"Set Active"</strong> to view teams.</p>
         </div>
       )}
 

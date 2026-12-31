@@ -40,12 +40,16 @@ const formatLabel: Record<string, string> = {
 };
 
 // ---- Date validation helper ----
-function validateTournamentDates(regDeadline: string, startDate: string, endDate: string): string | null {
-  const now = new Date();
+function validateTournamentDates(
+  regDeadline: string,
+  startDate: string,
+  endDate: string,
+  checkDeadlineFuture = true
+): string | null {
   const reg = new Date(regDeadline);
   const start = new Date(startDate);
   const end = new Date(endDate);
-  if (!isFuture(reg)) return 'Registration deadline must be in the future';
+  if (checkDeadlineFuture && !isFuture(reg)) return 'Registration deadline must be in the future';
   if (!isAfter(start, reg)) return 'Start date must be after the registration deadline';
   if (!isAfter(end, start)) return 'End date must be after the start date';
   return null;
@@ -674,7 +678,23 @@ export const TournamentDetailPage: React.FC = () => {
               )}
               {tournament.status === 'fixture_generation' && (
                 <>
-                  <Button size="sm" className="w-full sm:w-auto" onClick={() => navigate('/app/fixtures')}>Generate Fixtures</Button>
+                  <Button
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    onClick={() => {
+                      dispatch(setActiveTournament({
+                        _id: tournament._id,
+                        name: tournament.name,
+                        slug: tournament.slug,
+                        status: tournament.status,
+                        format: tournament.format,
+                        logo: tournament.logo,
+                      }));
+                      navigate('/app/fixtures');
+                    }}
+                  >
+                    Generate Fixtures
+                  </Button>
                   <Button size="sm" variant="primary" className="w-full sm:w-auto" onClick={handleStartTournament}>🏆 Start Tournament</Button>
                 </>
               )}
@@ -840,7 +860,14 @@ export const TournamentEditPage: React.FC = () => {
   }, [id]);
 
   const handleSave = async () => {
-    const dateErr = validateTournamentDates(form.registrationDeadline, form.startDate, form.endDate);
+    const originalDeadline = tournament?.registrationDeadline?.slice(0, 10) || '';
+    const deadlineChanged = form.registrationDeadline !== originalDeadline;
+    const dateErr = validateTournamentDates(
+      form.registrationDeadline,
+      form.startDate,
+      form.endDate,
+      deadlineChanged
+    );
     if (dateErr) { toast.error(dateErr); return; }
     if (Number(form.maxPlayersPerTeam) < Number(form.minPlayersPerTeam)) {
       toast.error('Max players must be ≥ min players per team');

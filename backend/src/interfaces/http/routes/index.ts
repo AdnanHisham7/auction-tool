@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuthController } from '../controllers/auth.controller';
 import { TournamentController } from '../controllers/tournament.controller';
 import { authenticate, authorize, AuthRequest } from '../middlewares/auth.middleware';
-import { checkSubscriptionActive, requireTournamentPortal } from '../middlewares/subscription.middleware';
+import { checkSubscriptionActive, requireTournamentPortal, requireAuctionPortal } from '../middlewares/subscription.middleware';
 import { multerOptions } from '../../../infrastructure/media/cloudinary.service';
 import { EnquiryService } from '../../../application/services/enquiry.service';
 import { PricingService } from '../../../application/services/pricing.service';
@@ -576,7 +576,7 @@ playerRouter.delete('/:id', authorize('association', 'super_admin'), async (req:
 
 // ---- Auction Routes ----
 export const auctionRouter = Router();
-auctionRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal);
+auctionRouter.use(authenticate, checkSubscriptionActive, requireTournamentPortal, requireAuctionPortal);
 
 auctionRouter.post('/', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {
@@ -1081,7 +1081,7 @@ auctionPortalRouter.post('/qr-register/:roomCode', validateBody(portalPlayerSche
   }
 });
 
-auctionPortalRouter.use(authenticate, checkSubscriptionActive);
+auctionPortalRouter.use(authenticate, checkSubscriptionActive, requireAuctionPortal);
 
 auctionPortalRouter.get('/', authorize('association', 'super_admin'), async (req: AuthRequest, res, next) => {
   try {
